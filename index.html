@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>E3DADI - تجهيزي</title>
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
@@ -20,11 +19,12 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        const SUPABASE_URL = "https://wbmqgwvrucytljqfxju.supabase.co";
-        const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndibXFnd3ZydWN5ZnRpanFmeGp1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU2NDM5NzksImV4cCI6MjExMTIxOTk3OX0.7HH41C0y6Vv1W-VNfCoirsNkyRr7FKWbHLxiYnx-VOs";
-        
-        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+        // ⚠️ إعدادات Cloudinary ⚠️
+        const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
+        // ✏️ غير الاسم ده لو انت اخترت اسم تاني للـ Preset
+        const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
 
+        // ... (باقي الكود كما هو)
         const loginSection = document.getElementById('login-section');
         const dashboardSection = document.getElementById('dashboard-section');
         const pinInput = document.getElementById('pin-input');
@@ -109,27 +109,30 @@
             submitTaskBtn.disabled = true;
 
             try {
-                const fileName = `${currentChildName}_${Date.now()}.jpg`;
+                const formData = new FormData();
+                formData.append("file", file);
+                formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+                formData.append("folder", "e3dadi_proofs");
+
+                const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
                 
-                // الحل: تحويل الملف إلى ArrayBuffer قبل الرفع
-                const arrayBuffer = await file.arrayBuffer();
+                const response = await fetch(cloudinaryUrl, {
+                    method: "POST",
+                    body: formData
+                });
 
-                const { data, error } = await supabaseClient.storage
-                    .from('proofs')
-                    .upload(fileName, arrayBuffer, {
-                        cacheControl: '3600',
-                        upsert: false,
-                        contentType: file.type || 'image/jpeg'
-                    });
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error("فشل رفع الصورة: " + (errorData.error?.message || "خطأ غير معروف"));
+                }
 
-                if (error) throw new Error("مشكلة Supabase: " + error.message);
-
-                const { data: urlData } = supabaseClient.storage.from('proofs').getPublicUrl(fileName);
+                const data = await response.json();
+                const photoURL = data.secure_url;
 
                 await addDoc(collection(db, "Submissions"), {
                     childName: currentChildName,
                     taskName: selectedTaskName,
-                    photoURL: urlData.publicUrl,
+                    photoURL: photoURL,
                     status: "pending",
                     timestamp: new Date()
                 });
