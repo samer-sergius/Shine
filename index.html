@@ -5,8 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>E3DADI - تجهيزي</title>
     <script type="module">
+        // تم إضافة getDoc هنا ⬇️
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -50,7 +51,6 @@
         const storeItemsContainer = document.getElementById('store-items');
         const storeCoinsValue = document.getElementById('store-coins-value');
 
-        // لوحة الصدارة
         const leaderboardBtn = document.getElementById('leaderboard-btn');
         const leaderboardModal = document.getElementById('leaderboard-modal');
         const closeLeaderboardBtn = document.getElementById('close-leaderboard-btn');
@@ -71,7 +71,6 @@
         const childrenList = document.getElementById('children-list');
         const adminStoreList = document.getElementById('admin-store-list');
         const adminTeamsList = document.getElementById('admin-teams-list');
-        const childTeamSelect = document.getElementById('child-team-select');
 
         let currentChildName = "";
         let currentChildId = "";
@@ -135,7 +134,6 @@
             childrenLbList.innerHTML = "جاري التحميل..."; teamsLbList.innerHTML = "جاري التحميل...";
             
             try {
-                // ترتيب الأطفال
                 const childSnap = await getDocs(collection(db, "Children"));
                 let children = [];
                 childSnap.forEach(d => children.push(d.data()));
@@ -147,7 +145,6 @@
                     childrenLbList.innerHTML += `<div class="lb-item"><span>${medal} ${c.name}</span> <strong>${c.xp || 0} XP</strong></div>`;
                 });
 
-                // ترتيب الفرق
                 const teamSnap = await getDocs(collection(db, "Teams"));
                 let teams = [];
                 teamSnap.forEach(d => teams.push(d.data()));
@@ -316,12 +313,11 @@
             try {
                 await updateDoc(doc(db, "Submissions", subId), { status: "approved" });
                 const childRef = doc(db, "Children", childId);
-                const childSnap = await getDoc(childRef);
+                const childSnap = await getDoc(childRef); // هنا كان ناقص getDoc
                 const childData = childSnap.data();
 
                 await updateDoc(childRef, { xp: increment(xp || 10), coins: increment(coins || 10) });
                 
-                // تحديث نقط الفرقة
                 if (childData.team) {
                     const q = query(collection(db, "Teams"), where("name", "==", childData.team));
                     const teamSnap = await getDocs(q);
@@ -344,7 +340,6 @@
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
-        // إدارة المهام
         document.getElementById('add-task-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-task-name').value;
             const xp = parseInt(document.getElementById('new-task-xp').value) || 10;
@@ -365,7 +360,6 @@
         }
         window.deleteTask = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); };
 
-        // إدارة الأطفال
         async function loadChildrenList() {
             childrenList.innerHTML = "";
             const teamSnap = await getDocs(collection(db, "Teams"));
@@ -393,7 +387,6 @@
                     </div>
                 `;
                 childrenList.appendChild(card);
-                // تحديد الفريق الحالي
                 setTimeout(() => {
                     const sel = document.getElementById(`team-select-${docSnap.id}`);
                     if(sel) sel.value = data.team || "";
@@ -406,7 +399,7 @@
             try {
                 await updateDoc(doc(db, "Children", childId), { team: newTeam });
                 alert("تم تحديث الفرقة!"); loadChildrenList();
-            } catch (error) { alert("خطأ"); }
+            } catch (error) { alert("خطأ: " + error.message); }
         };
 
         window.adjustChild = async (childId, type) => {
@@ -422,7 +415,6 @@
                 const updateData = {}; updateData[type] = increment(amount);
                 await updateDoc(childRef, updateData);
                 
-                // تحديث الفرقة لو التعديل في الـ XP
                 if (type === 'xp' && childData.team) {
                     const q = query(collection(db, "Teams"), where("name", "==", childData.team));
                     const teamSnap = await getDocs(q);
@@ -435,10 +427,9 @@
                 let typeName = type === 'xp' ? "الخبرة" : "العملات";
                 await createNotification(childId, `قام القائد بـ ${actionText} ${Math.abs(amount)} من ${typeName}. السبب: ${reason}`);
                 alert("تم التعديل!"); loadChildrenList();
-            } catch (error) { alert("خطأ"); }
+            } catch (error) { alert("خطأ: " + error.message); }
         };
 
-        // إدارة الفرق
         async function loadAdminTeams() {
             adminTeamsList.innerHTML = "";
             const querySnapshot = await getDocs(collection(db, "Teams"));
@@ -458,7 +449,6 @@
 
         window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return; await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); };
 
-        // إدارة السوق
         document.getElementById('add-store-item-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-item-name').value;
             const price = parseInt(document.getElementById('new-item-price').value);
@@ -545,7 +535,6 @@
 </head>
 <body>
     <div class="container">
-        <!-- شاشة الدخول -->
         <div id="login-section">
             <h1>E3DADI</h1>
             <h2>ادخل رقمك السري</h2>
@@ -556,7 +545,6 @@
             <button id="leader-btn">دخول القادة ⚙️</button>
         </div>
 
-        <!-- لوحة الطفل -->
         <div id="dashboard-section">
             <div class="header-bar">
                 <div><h1 id="welcome-name" style="font-size: 20px;">Welcome!</h1></div>
@@ -583,7 +571,6 @@
             <button id="logout-btn">تسجيل خروج</button>
         </div>
 
-        <!-- لوحة القائد -->
         <div id="leader-section">
             <h1>لوحة القائد 👑</h1>
             
@@ -644,7 +631,6 @@
         </div>
     </div>
 
-    <!-- مودال رفع الصورة -->
     <div id="task-modal">
         <div class="modal-content">
             <h2>مهمة: <span id="modal-task-name"></span></h2>
@@ -655,7 +641,6 @@
         </div>
     </div>
 
-    <!-- مودال الإشعارات -->
     <div id="notif-modal">
         <div class="modal-content">
             <h2>مركز الإشعارات 📬</h2>
@@ -664,7 +649,6 @@
         </div>
     </div>
 
-    <!-- مودال السوق -->
     <div id="store-modal">
         <div class="modal-content">
             <h2>السوق 🛒</h2>
@@ -675,7 +659,6 @@
         </div>
     </div>
 
-    <!-- مودال لوحة الصدارة -->
     <div id="leaderboard-modal">
         <div class="modal-content">
             <h2>لوحة الصدارة 🏆</h2>
