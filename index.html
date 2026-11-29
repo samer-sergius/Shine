@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>E3DADI - تجهيزي</title>
     <script type="module">
-        // تم إضافة getDoc هنا ⬇️
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
         import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -51,6 +50,16 @@
         const storeItemsContainer = document.getElementById('store-items');
         const storeCoinsValue = document.getElementById('store-coins-value');
 
+        // منطقة الفريق
+        const teamZoneBtn = document.getElementById('team-zone-btn');
+        const teamZoneModal = document.getElementById('team-zone-modal');
+        const closeTeamZoneBtn = document.getElementById('close-team-zone-btn');
+        const teamZoneName = document.getElementById('team-zone-name');
+        const teamCoinsValue = document.getElementById('team-coins-value');
+        const donateInput = document.getElementById('donate-input');
+        const donateBtn = document.getElementById('donate-btn');
+        const teamStoreItemsContainer = document.getElementById('team-store-items');
+
         const leaderboardBtn = document.getElementById('leaderboard-btn');
         const leaderboardModal = document.getElementById('leaderboard-modal');
         const closeLeaderboardBtn = document.getElementById('close-leaderboard-btn');
@@ -71,11 +80,14 @@
         const childrenList = document.getElementById('children-list');
         const adminStoreList = document.getElementById('admin-store-list');
         const adminTeamsList = document.getElementById('admin-teams-list');
+        const adminTeamStoreList = document.getElementById('admin-team-store-list');
 
         let currentChildName = "";
         let currentChildId = "";
         let currentChildCoins = 0;
         let currentChildTeam = "";
+        let currentChildTeamId = ""; // ID الفريق في الداتابيز
+        let currentTeamCoins = 0;
         let selectedTaskName = "";
         let selectedTaskXp = 0;
         let selectedTaskCoins = 0;
@@ -116,6 +128,16 @@
                     xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
                     progressBar.style.width = `${progress}%`;
 
+                    // جلب بيانات الفريق
+                    if (currentChildTeam !== "بدون فريق") {
+                        const q = query(collection(db, "Teams"), where("name", "==", currentChildTeam));
+                        const teamSnap = await getDocs(q);
+                        if (!teamSnap.empty) {
+                            currentChildTeamId = teamSnap.docs[0].id;
+                            currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
+                        }
+                    }
+
                     loginSection.style.display = 'none'; dashboardSection.style.display = 'block';
                     loadChildTasks(); checkUnreadNotifications();
                 } else {
@@ -127,18 +149,91 @@
 
         logoutBtn.addEventListener('click', () => { pinInput.value = ''; dashboardSection.style.display = 'none'; loginSection.style.display = 'block'; errorMsg.style.display = 'none'; });
 
-        // --- 2. لوحة الصدارة ---
+        // --- 2. منطقة الفريق ---
+        teamZoneBtn.addEventListener('click', async () => {
+            if (currentChildTeam === "بدون فريق") return alert("إنت لسه مش في فريق! كلم القائد.");
+            teamZoneModal.style.display = 'flex';
+            teamZoneName.innerText = currentChildTeam;
+            teamCoinsValue.innerText = currentTeamCoins;
+            loadTeamStore();
+        });
+
+        closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
+
+        donateBtn.addEventListener('click', async () => {
+            const amount = parseInt(donateInput.value);
+            if (isNaN(amount) || amount <= 0) return alert("اكتب عدد عملات صحيح!");
+            if (amount > currentChildCoins) return alert("معكش عملات كفاية!");
+            
+            if(!confirm(`متأكد إنك عايز تتبرع بـ ${amount} عملة للفريق؟`)) return;
+
+            try {
+                // خصم من الطفل
+                await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-amount) });
+                // إضافة للفريق
+                await updateDoc(doc(db, "Teams", currentChildTeamId), { teamCoins: increment(amount) });
+                
+                currentChildCoins -= amount;
+                currentTeamCoins += amount;
+                coinsValue.innerText = currentChildCoins;
+                teamCoinsValue.innerText = currentTeamCoins;
+                donateInput.value = "";
+                alert("عاش! شكراً لتبرعك للفريق. ❤️");
+            } catch (error) { alert("خطأ: " + error.message); }
+        });
+
+        async function loadTeamStore() {
+            teamStoreItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+            try {
+                const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
+                teamStoreItemsContainer.innerHTML = "";
+                if (querySnapshot.empty) { teamStoreItemsContainer.innerHTML = "<p>مفيش منتجات للفريق حالياً.</p>"; return; }
+                
+                querySnapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const card = document.createElement('div'); card.className = 'store-card';
+                    const canAfford = currentTeamCoins >= data.price;
+                    card.innerHTML = `
+                        <div style="text-align: right;"><h4>${data.name}</h4><p style="color:${canAfford ? '#2ed573' : '#ff4757'}; font-weight:bold;">${data.price} Coins 💰</p></div>
+                        <button class="buy-btn" ${canAfford ? '' : 'disabled'}>شراء للفريق</button>
+                    `;
+                    card.querySelector('.buy-btn').addEventListener('click', () => window.buyTeamItem(docSnap.id, data.name, data.price));
+                    teamStoreItemsContainer.appendChild(card);
+                });
+            } catch (error) { teamStoreItemsContainer.innerHTML = "خطأ"; }
+        }
+
+        window.buyTeamItem = async (itemId, itemName, price) => {
+            if(!confirm(`متأكد إنك عايز تشتري ${itemName} للفريق كله بـ ${price} عملة؟`)) return;
+            if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش عملات كفاية!");
+            
+            try {
+                await updateDoc(doc(db, "Teams", currentChildTeamId), { teamCoins: increment(-price) });
+                await addDoc(collection(db, "TeamPurchases"), {
+                    teamName: currentChildTeam, itemName: itemName, price: price, boughtBy: currentChildName, timestamp: new Date(), status: "pending"
+                });
+                
+                // إشعار لكل الفريق (هنبعت إشعار للطفل اللي اشترى كمثال، عملياً ممكن نبعت للكل بس الكود ده مبسط)
+                await createNotification(currentChildId, `مبروك للفريق! تم شراء ${itemName} بحصالة الفريق. 🎉`);
+                
+                alert("تم الشراء بنجاح! كلم القائد عشان تستلموا الجائزة.");
+                currentTeamCoins -= price;
+                teamCoinsValue.innerText = currentTeamCoins;
+                teamZoneModal.style.display = 'none';
+            } catch (error) { alert("خطأ: " + error.message); }
+        };
+
+        // --- باقي الكود (لوحة الصدارة، السوق، الإشعارات، المهام) ---
+        // (نفس الكود السابق بدون تغيير)
+
         leaderboardBtn.addEventListener('click', async () => {
             leaderboardModal.style.display = 'flex';
             myTeamName.innerText = currentChildTeam;
             childrenLbList.innerHTML = "جاري التحميل..."; teamsLbList.innerHTML = "جاري التحميل...";
-            
             try {
                 const childSnap = await getDocs(collection(db, "Children"));
-                let children = [];
-                childSnap.forEach(d => children.push(d.data()));
+                let children = []; childSnap.forEach(d => children.push(d.data()));
                 children.sort((a, b) => (b.xp || 0) - (a.xp || 0));
-                
                 childrenLbList.innerHTML = "";
                 children.slice(0, 10).forEach((c, index) => {
                     const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
@@ -146,21 +241,17 @@
                 });
 
                 const teamSnap = await getDocs(collection(db, "Teams"));
-                let teams = [];
-                teamSnap.forEach(d => teams.push(d.data()));
+                let teams = []; teamSnap.forEach(d => teams.push(d.data()));
                 teams.sort((a, b) => (b.totalXP || 0) - (a.totalXP || 0));
-                
                 teamsLbList.innerHTML = "";
                 teams.forEach((t, index) => {
                     const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
                     teamsLbList.innerHTML += `<div class="lb-item"><span>${medal} ${t.name}</span> <strong>${t.totalXP || 0} XP</strong></div>`;
                 });
-
             } catch (error) { childrenLbList.innerHTML = "خطأ"; }
         });
         closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.style.display = 'none');
 
-        // --- 3. السوق ---
         storeBtn.addEventListener('click', async () => {
             storeModal.style.display = 'flex'; storeCoinsValue.innerText = currentChildCoins; storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
             try {
@@ -171,10 +262,7 @@
                     const data = docSnap.data();
                     const card = document.createElement('div'); card.className = 'store-card';
                     const canAfford = currentChildCoins >= data.price;
-                    card.innerHTML = `
-                        <div style="text-align: right;"><h4>${data.name}</h4><p style="color:${canAfford ? '#2ed573' : '#ff4757'}; font-weight:bold;">${data.price} Coins 💰</p></div>
-                        <button class="buy-btn" ${canAfford ? '' : 'disabled'}>شراء</button>
-                    `;
+                    card.innerHTML = `<div style="text-align: right;"><h4>${data.name}</h4><p style="color:${canAfford ? '#2ed573' : '#ff4757'}; font-weight:bold;">${data.price} Coins 💰</p></div><button class="buy-btn" ${canAfford ? '' : 'disabled'}>شراء</button>`;
                     card.querySelector('.buy-btn').addEventListener('click', () => window.buyItem(docSnap.id, data.name, data.price));
                     storeItemsContainer.appendChild(card);
                 });
@@ -193,7 +281,6 @@
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
-        // --- 4. الإشعارات والمهام ---
         async function checkUnreadNotifications() {
             try {
                 const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
@@ -207,8 +294,7 @@
             try {
                 const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
                 const snapshot = await getDocs(q);
-                let notifs = [];
-                snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
+                let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
                 notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
                 notifList.innerHTML = notifs.length === 0 ? "<p>مفيش إشعارات.</p>" : "";
                 notifs.forEach(n => {
@@ -231,10 +317,7 @@
                 querySnapshot.forEach((doc) => {
                     const data = doc.data();
                     const card = document.createElement('div'); card.className = 'task-card';
-                    card.innerHTML = `
-                        <div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:#888;">+${data.xp} XP | +${data.coins} Coins</small></div>
-                        <button class="task-btn">خلصتها ✅</button>
-                    `;
+                    card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:#888;">+${data.xp} XP | +${data.coins} Coins</small></div><button class="task-btn">خلصتها ✅</button>`;
                     card.querySelector('.task-btn').addEventListener('click', () => {
                         selectedTaskName = data.name; selectedTaskXp = data.xp; selectedTaskCoins = data.coins;
                         modalTaskName.innerText = selectedTaskName; taskModal.style.display = 'flex';
@@ -255,10 +338,7 @@
                 const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: "POST", body: formData });
                 if (!response.ok) throw new Error("فشل الرفع");
                 const data = await response.json();
-                await addDoc(collection(db, "Submissions"), {
-                    childId: currentChildId, childName: currentChildName, taskName: selectedTaskName,
-                    xpReward: selectedTaskXp, coinsReward: selectedTaskCoins, photoURL: data.secure_url, status: "pending", timestamp: new Date()
-                });
+                await addDoc(collection(db, "Submissions"), { childId: currentChildId, childName: currentChildName, taskName: selectedTaskName, xpReward: selectedTaskXp, coinsReward: selectedTaskCoins, photoURL: data.secure_url, status: "pending", timestamp: new Date() });
                 await createNotification(currentChildId, `تم رفع صورة مهمة (${selectedTaskName}). ⏳`);
                 alert("عاش! الصورة اترفعت."); taskModal.style.display = 'none'; photoInput.value = ''; checkUnreadNotifications();
             } catch (error) { alert("حصل خطأ: " + error.message); } 
@@ -270,7 +350,7 @@
             const password = prompt("ادخل الرقم السري للقائد:");
             if (password === "9999") {
                 dashboardSection.style.display = 'none'; loginSection.style.display = 'none'; leaderSection.style.display = 'block';
-                loadPendingTasks(); loadAvailableTasks(); loadChildrenList(); loadAdminStore(); loadAdminTeams();
+                loadPendingTasks(); loadAvailableTasks(); loadChildrenList(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore();
             }
         });
         backToAppBtn.addEventListener('click', () => { leaderSection.style.display = 'none'; loginSection.style.display = 'block'; });
@@ -313,7 +393,7 @@
             try {
                 await updateDoc(doc(db, "Submissions", subId), { status: "approved" });
                 const childRef = doc(db, "Children", childId);
-                const childSnap = await getDoc(childRef); // هنا كان ناقص getDoc
+                const childSnap = await getDoc(childRef);
                 const childData = childSnap.data();
 
                 await updateDoc(childRef, { xp: increment(xp || 10), coins: increment(coins || 10) });
@@ -387,19 +467,13 @@
                     </div>
                 `;
                 childrenList.appendChild(card);
-                setTimeout(() => {
-                    const sel = document.getElementById(`team-select-${docSnap.id}`);
-                    if(sel) sel.value = data.team || "";
-                }, 100);
+                setTimeout(() => { const sel = document.getElementById(`team-select-${docSnap.id}`); if(sel) sel.value = data.team || ""; }, 100);
             });
         }
 
         window.updateChildTeam = async (childId) => {
             const newTeam = document.getElementById(`team-select-${childId}`).value;
-            try {
-                await updateDoc(doc(db, "Children", childId), { team: newTeam });
-                alert("تم تحديث الفرقة!"); loadChildrenList();
-            } catch (error) { alert("خطأ: " + error.message); }
+            try { await updateDoc(doc(db, "Children", childId), { team: newTeam }); alert("تم التحديث!"); loadChildrenList(); } catch (error) { alert("خطأ"); }
         };
 
         window.adjustChild = async (childId, type) => {
@@ -418,9 +492,7 @@
                 if (type === 'xp' && childData.team) {
                     const q = query(collection(db, "Teams"), where("name", "==", childData.team));
                     const teamSnap = await getDocs(q);
-                    if(!teamSnap.empty) {
-                        await updateDoc(doc(db, "Teams", teamSnap.docs[0].id), { totalXP: increment(amount) });
-                    }
+                    if(!teamSnap.empty) { await updateDoc(doc(db, "Teams", teamSnap.docs[0].id), { totalXP: increment(amount) }); }
                 }
 
                 let actionText = amount > 0 ? "زيادة" : "خصم";
@@ -436,7 +508,7 @@
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const div = document.createElement('div'); div.className = "mini-task";
-                div.innerHTML = `<span>${data.name} (XP: ${data.totalXP || 0})</span><button onclick="deleteTeam('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                div.innerHTML = `<span>${data.name} (XP: ${data.totalXP || 0} | Coins: ${data.teamCoins || 0})</span><button onclick="deleteTeam('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
                 adminTeamsList.appendChild(div);
             });
         }
@@ -444,11 +516,31 @@
         document.getElementById('add-team-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-team-name').value;
             if (!name) return alert("اكتب اسم الفرقة!");
-            try { await addDoc(collection(db, "Teams"), { name, totalXP: 0 }); alert("تمت الإضافة!"); document.getElementById('new-team-name').value = ""; loadAdminTeams(); loadChildrenList(); } catch (error) { alert("خطأ"); }
+            try { await addDoc(collection(db, "Teams"), { name, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); document.getElementById('new-team-name').value = ""; loadAdminTeams(); loadChildrenList(); } catch (error) { alert("خطأ"); }
         });
-
         window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return; await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); };
 
+        // إدارة سوق الفريق للقائد
+        document.getElementById('add-team-store-item-btn').addEventListener('click', async () => {
+            const name = document.getElementById('new-team-item-name').value;
+            const price = parseInt(document.getElementById('new-team-item-price').value);
+            if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+            try { await addDoc(collection(db, "TeamStoreItems"), { name, price }); alert("تمت الإضافة!"); document.getElementById('new-team-item-name').value = ""; document.getElementById('new-team-item-price').value = ""; loadAdminTeamStore(); } catch (error) { alert("خطأ"); }
+        });
+
+        async function loadAdminTeamStore() {
+            adminTeamStoreList.innerHTML = "";
+            const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const div = document.createElement('div'); div.className = "mini-task";
+                div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button onclick="deleteTeamStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                adminTeamStoreList.appendChild(div);
+            });
+        }
+        window.deleteTeamStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); };
+
+        // إدارة السوق الشخصي للقائد
         document.getElementById('add-store-item-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-item-name').value;
             const price = parseInt(document.getElementById('new-item-price').value);
@@ -498,15 +590,16 @@
         .buy-btn:disabled { background: #ccc; cursor: not-allowed;}
         
         #logout-btn, #back-to-app { background: #747d8c; color: white; border: none; padding: 10px 20px; border-radius: 10px; margin-top: 20px; cursor: pointer; width: 100%;}
-        #store-btn, #leaderboard-btn { background: #f39c12; color: white; border: none; padding: 10px; border-radius: 10px; margin: 10px 0 0 0; cursor: pointer; width: 100%; font-weight: bold;}
-        #leaderboard-btn { background: #9b59b6; margin-bottom: 15px; }
+        #store-btn, #leaderboard-btn, #team-zone-btn { background: #f39c12; color: white; border: none; padding: 10px; border-radius: 10px; margin: 10px 0 0 0; cursor: pointer; width: 100%; font-weight: bold;}
+        #leaderboard-btn { background: #9b59b6; }
+        #team-zone-btn { background: #3498db; margin-bottom: 15px;}
         
-        #task-modal, #notif-modal, #store-modal, #leaderboard-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        #task-modal, #notif-modal, #store-modal, #leaderboard-modal, #team-zone-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
         .modal-content { background: white; padding: 20px; border-radius: 15px; width: 85%; max-width: 350px; text-align: center; max-height: 80vh; display: flex; flex-direction: column;}
         #photo-input { margin: 15px 0; }
-        #close-modal, #close-notif-btn, #close-store-btn, #close-leaderboard-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
+        #close-modal, #close-notif-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
 
-        #notif-list, #store-items, #children-lb-list, #teams-lb-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
+        #notif-list, #store-items, #children-lb-list, #teams-lb-list, #team-store-items { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
         .notif-item { background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-right: 4px solid #aaa; }
         .notif-item.unread { background: #e3f2fd; border-right-color: #0984e3; }
         .notif-item p { margin: 0 0 5px 0; font-size: 14px; color: #333; }
@@ -564,6 +657,7 @@
             </div>
             
             <button id="leaderboard-btn">لوحة الصدارة 🏆</button>
+            <button id="team-zone-btn">منطقة الفريق 🛡️</button>
             <button id="store-btn">دخول السوق 🛒</button>
 
             <h3 style="text-align: right; color: #2f3542;">مهامي (My Tasks)</h3>
@@ -613,16 +707,25 @@
                     <h4>الفرق المتاحة:</h4>
                     <div id="admin-teams-list"></div>
                 </div>
+                <div class="admin-section">
+                    <h3>إضافة منتج لسوق الفريق ➕</h3>
+                    <input type="text" id="new-team-item-name" placeholder="اسم المنتج (مثال: حفلة بيتزا)">
+                    <input type="number" id="new-team-item-price" placeholder="السعر بالعملات (Coins)">
+                    <button id="add-team-store-item-btn">إضافة المنتج</button>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
+                    <h4>منتجات سوق الفريق:</h4>
+                    <div id="admin-team-store-list"></div>
+                </div>
             </div>
 
             <div id="tab-store" class="tab-content" style="display: none;">
                 <div class="admin-section">
-                    <h3>إضافة منتج للسوق ➕</h3>
+                    <h3>إضافة منتج للسوق الشخصي ➕</h3>
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-item-price" placeholder="السعر بالعملات">
                     <button id="add-store-item-btn">إضافة المنتج</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
-                    <h4>منتجات السوق:</h4>
+                    <h4>منتجات السوق الشخصي:</h4>
                     <div id="admin-store-list"></div>
                 </div>
             </div>
@@ -651,11 +754,29 @@
 
     <div id="store-modal">
         <div class="modal-content">
-            <h2>السوق 🛒</h2>
+            <h2>السوق الشخصي 🛒</h2>
             <p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> Coins 💰</strong></p>
             <br>
             <div id="store-items"></div>
             <button id="close-store-btn">إغلاق السوق</button>
+        </div>
+    </div>
+
+    <div id="team-zone-modal">
+        <div class="modal-content">
+            <h2>منطقة الفريق 🛡️</h2>
+            <h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3>
+            <p>حصالة الفريق: <strong><span id="team-coins-value">0</span> Coins 💰</strong></p>
+            
+            <div style="display:flex; gap:5px; margin-bottom:15px;">
+                <input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;">
+                <button id="donate-btn" style="background:#2ed573; color:white; border:none; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">تبرع</button>
+            </div>
+
+            <h4 style="text-align:right; margin-bottom:5px;">سوق الفريق:</h4>
+            <div id="team-store-items" style="flex:1;"></div>
+            
+            <button id="close-team-zone-btn">إغلاق</button>
         </div>
     </div>
 
