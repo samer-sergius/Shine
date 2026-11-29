@@ -6,7 +6,7 @@
     <title>E3DADI - تجهيزي</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, addDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, addDoc, doc, updateDoc, query, where, increment } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -19,14 +19,14 @@
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
 
-        // ⚠️ إعدادات Cloudinary ⚠️
         const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
-        // ✏️ غير الاسم ده لو انت اخترت اسم تاني للـ Preset
         const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
 
-        // ... (باقي الكود كما هو)
+        // عناصر الصفحة
         const loginSection = document.getElementById('login-section');
         const dashboardSection = document.getElementById('dashboard-section');
+        const leaderSection = document.getElementById('leader-section');
+        
         const pinInput = document.getElementById('pin-input');
         const loginBtn = document.getElementById('login-btn');
         const errorMsg = document.getElementById('error-msg');
@@ -34,15 +34,23 @@
         const xpValue = document.getElementById('xp-value');
         const coinsValue = document.getElementById('coins-value');
         const logoutBtn = document.getElementById('logout-btn');
+        
         const taskModal = document.getElementById('task-modal');
         const closeModalBtn = document.getElementById('close-modal');
         const photoInput = document.getElementById('photo-input');
         const submitTaskBtn = document.getElementById('submit-task-btn');
         const modalTaskName = document.getElementById('modal-task-name');
 
+        // عناصر لوحة القائد
+        const leaderBtn = document.getElementById('leader-btn');
+        const backToAppBtn = document.getElementById('back-to-app');
+        const pendingList = document.getElementById('pending-list');
+
         let currentChildName = "";
+        let currentChildId = "";
         let selectedTaskName = "";
 
+        // --- 1. دخول الطفل ---
         loginBtn.addEventListener('click', async () => {
             const pin = pinInput.value.trim();
             if (!pin) return;
@@ -52,13 +60,18 @@
             try {
                 const querySnapshot = await getDocs(collection(db, "Children"));
                 let foundChild = null;
+                let childId = "";
+                
                 querySnapshot.forEach((doc) => {
                     const data = doc.data();
                     if (String(data.pin) === String(pin)) {
                         foundChild = data;
+                        childId = doc.id;
                         currentChildName = data.name;
+                        currentChildId = doc.id;
                     }
                 });
+                
                 if (foundChild) {
                     welcomeName.innerText = `أهلاً يا ${foundChild.name}! 👋`;
                     xpValue.innerText = foundChild.xp || 0;
@@ -84,8 +97,10 @@
             loginSection.style.display = 'block';
             errorMsg.style.display = 'none';
             currentChildName = "";
+            currentChildId = "";
         });
 
+        // --- 2. رفع المهمة (الطفل) ---
         document.querySelectorAll('.task-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 selectedTaskName = e.target.parentElement.querySelector('.task-name').innerText;
@@ -115,24 +130,16 @@
                 formData.append("folder", "e3dadi_proofs");
 
                 const cloudinaryUrl = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
-                
-                const response = await fetch(cloudinaryUrl, {
-                    method: "POST",
-                    body: formData
-                });
+                const response = await fetch(cloudinaryUrl, { method: "POST", body: formData });
 
-                if (!response.ok) {
-                    const errorData = await response.json();
-                    throw new Error("فشل رفع الصورة: " + (errorData.error?.message || "خطأ غير معروف"));
-                }
-
+                if (!response.ok) throw new Error("فشل رفع الصورة");
                 const data = await response.json();
-                const photoURL = data.secure_url;
 
                 await addDoc(collection(db, "Submissions"), {
+                    childId: currentChildId,
                     childName: currentChildName,
                     taskName: selectedTaskName,
-                    photoURL: photoURL,
+                    photoURL: data.secure_url,
                     status: "pending",
                     timestamp: new Date()
                 });
@@ -140,40 +147,129 @@
                 alert("عاش! الصورة اترفعت والقائد هيراجعها قريب.");
                 taskModal.style.display = 'none';
                 photoInput.value = '';
-
             } catch (error) {
-                console.error(error);
                 alert("حصل خطأ: " + error.message);
             } finally {
                 submitTaskBtn.innerText = "إرسال للقائد";
                 submitTaskBtn.disabled = false;
             }
         });
+
+        // --- 3. لوحة القائد ---
+        leaderBtn.addEventListener('click', () => {
+            const password = prompt("ادخل الرقم السري للقائد:");
+            if (password === "9999") { // تقدر تغير الرقم ده
+                dashboardSection.style.display = 'none';
+                loginSection.style.display = 'none';
+                leaderSection.style.display = 'block';
+                loadPendingTasks();
+            } else if (password !== null) {
+                alert("رقم سري خطأ!");
+            }
+        });
+
+        backToAppBtn.addEventListener('click', () => {
+            leaderSection.style.display = 'none';
+            loginSection.style.display = 'block';
+        });
+
+        async function loadPendingTasks() {
+            pendingList.innerHTML = "<p>جاري تحميل الطلبات...</p>";
+            try {
+                // بنجيب كل المهام اللي حالتها pending
+                const q = query(collection(db, "Submissions"), where("status", "==", "pending"));
+                const querySnapshot = await getDocs(q);
+                
+                pendingList.innerHTML = "";
+                if (querySnapshot.empty) {
+                    pendingList.innerHTML = "<p>مفيش مهام مستنية موافقة حالياً. كله تمام! ✨</p>";
+                    return;
+                }
+
+                querySnapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    const card = document.createElement('div');
+                    card.className = 'leader-card';
+                    card.innerHTML = `
+                        <h3>${data.childName} - ${data.taskName}</h3>
+                        <img src="${data.photoURL}" alt="إثبات">
+                        <div class="action-btns">
+                            <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.childId ? 10 : 10})">موافقة ✅ (+10 XP)</button>
+                            <button class="reject-btn" onclick="rejectTask('${docSnap.id}')">رفض ❌</button>
+                        </div>
+                    `;
+                    pendingList.appendChild(card);
+                });
+            } catch (error) {
+                pendingList.innerHTML = `<p style="color:red">خطأ في التحميل: ${error.message}</p>`;
+            }
+        }
+
+        // دوال الموافقة والرفض (لازم تكون في الـ Window عشان الـ HTML يقدر يشوفها)
+        window.approveTask = async (submissionId, childId) => {
+            if(!confirm("متأكد إنك عايز توافق وتدي الطفل نقط؟")) return;
+            try {
+                // 1. تحديث حالة المهمة لـ مقبولة
+                await updateDoc(doc(db, "Submissions", submissionId), { status: "approved" });
+                
+                // 2. زيادة النقط للطفل (10 خبرة و 10 عملات)
+                await updateDoc(doc(db, "Children", childId), {
+                    xp: increment(10),
+                    coins: increment(10)
+                });
+
+                alert("تمت الموافقة وإضافة النقط بنجاح!");
+                loadPendingTasks(); // تحديث القائمة
+            } catch (error) {
+                alert("خطأ في الموافقة: " + error.message);
+            }
+        };
+
+        window.rejectTask = async (submissionId) => {
+            if(!confirm("متأكد إنك عايز ترفض المهمة دي؟")) return;
+            try {
+                await updateDoc(doc(db, "Submissions", submissionId), { status: "rejected" });
+                alert("تم رفض المهمة.");
+                loadPendingTasks();
+            } catch (error) {
+                alert("خطأ في الرفض: " + error.message);
+            }
+        };
     </script>
     <style>
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%); margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
-        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 90%; max-width: 400px; text-align: center; }
+        .container { background: white; padding: 30px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 90%; max-width: 400px; text-align: center; position: relative; }
         h1 { color: #ff4757; margin-bottom: 5px; }
         #pin-input { width: 80%; padding: 15px; font-size: 18px; border: 2px solid #dfe4ea; border-radius: 10px; margin-bottom: 15px; text-align: center; letter-spacing: 5px; }
-        #login-btn { width: 90%; padding: 15px; background: #ff4757; color: white; border: none; border-radius: 10px; font-size: 18px; cursor: pointer; }
+        #login-btn, #submit-task-btn { width: 90%; padding: 15px; background: #ff4757; color: white; border: none; border-radius: 10px; font-size: 18px; cursor: pointer; }
         #error-msg { color: #ff4757; display: none; margin-top: 15px; font-weight: bold; }
-        #dashboard-section { display: none; }
+        
+        #dashboard-section, #leader-section { display: none; }
         .stats { display: flex; justify-content: space-around; margin: 20px 0; }
         .stat-card { background: #f1f2f6; padding: 15px; border-radius: 15px; width: 40%; }
         .stat-card p { font-size: 24px; font-weight: bold; color: #ff4757; margin: 5px 0 0 0; }
+        
         .task-card { background: #fff; border: 2px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
         .task-btn { background: #2ed573; color: white; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
-        #logout-btn { background: #747d8c; color: white; border: none; padding: 10px 20px; border-radius: 10px; margin-top: 20px; cursor: pointer; }
+        #logout-btn, #back-to-app { background: #747d8c; color: white; border: none; padding: 10px 20px; border-radius: 10px; margin-top: 20px; cursor: pointer; }
+        
         #task-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
         .modal-content { background: white; padding: 20px; border-radius: 15px; width: 80%; max-width: 350px; text-align: center; }
-        .modal-content h2 { color: #2f3542; }
         #photo-input { margin: 15px 0; }
-        #submit-task-btn { background: #2ed573; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; width: 100%; font-size: 16px;}
         #close-modal { background: #ff4757; color: white; border: none; padding: 8px 15px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
+
+        /* لوحة القائد */
+        #leader-btn { background: transparent; color: #aaa; border: 1px solid #ccc; padding: 5px 10px; border-radius: 5px; margin-top: 30px; cursor: pointer; font-size: 12px; }
+        .leader-card { background: #fff; border: 2px solid #ff4757; border-radius: 10px; padding: 15px; margin-bottom: 15px; text-align: center; }
+        .leader-card img { width: 100%; max-height: 200px; object-fit: cover; border-radius: 10px; margin: 10px 0; }
+        .action-btns { display: flex; justify-content: space-between; gap: 10px; }
+        .approve-btn { background: #2ed573; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; flex: 1; font-weight: bold;}
+        .reject-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; flex: 1; font-weight: bold;}
     </style>
 </head>
 <body>
     <div class="container">
+        <!-- 1. شاشة الطفل -->
         <div id="login-section">
             <h1>E3DADI</h1>
             <h2>ادخل رقمك السري</h2>
@@ -181,7 +277,9 @@
             <br>
             <button id="login-btn">دخول (Login)</button>
             <p id="error-msg"></p>
+            <button id="leader-btn">دخول القادة ⚙️</button>
         </div>
+
         <div id="dashboard-section">
             <h1 id="welcome-name">Welcome!</h1>
             <div class="stats">
@@ -199,7 +297,18 @@
             </div>
             <button id="logout-btn">تسجيل خروج</button>
         </div>
+
+        <!-- 2. لوحة القائد -->
+        <div id="leader-section">
+            <h1>لوحة القائد 👑</h1>
+            <p>المهام اللي مستنية موافقتك</p>
+            <div id="pending-list">
+                <!-- الكروت هتظهر هنا -->
+            </div>
+            <button id="back-to-app">رجوع للتطبيق</button>
+        </div>
     </div>
+
     <div id="task-modal">
         <div class="modal-content">
             <h2>مهمة: <span id="modal-task-name"></span></h2>
