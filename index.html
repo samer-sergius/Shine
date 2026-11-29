@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>E3DADI - تجريبي</title>
+    <title>E3DADI - تجهيزي</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, addDoc, doc, updateDoc, increment, deleteDoc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -22,7 +22,7 @@
         const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
         const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
 
-        // --- عناصر الواجهة ---
+        // --- العناصر ---
         const loginSection = document.getElementById('login-section');
         const dashboardSection = document.getElementById('dashboard-section');
         const leaderSection = document.getElementById('leader-section');
@@ -38,6 +38,13 @@
         const logoutBtn = document.getElementById('logout-btn');
         const tasksContainer = document.getElementById('tasks-container');
         
+        // الإشعارات
+        const notifBtn = document.getElementById('notif-btn');
+        const notifBadge = document.getElementById('notif-badge');
+        const notifModal = document.getElementById('notif-modal');
+        const closeNotifBtn = document.getElementById('close-notif-btn');
+        const notifList = document.getElementById('notif-list');
+
         const taskModal = document.getElementById('task-modal');
         const closeModalBtn = document.getElementById('close-modal');
         const photoInput = document.getElementById('photo-input');
@@ -56,12 +63,23 @@
         let selectedTaskXp = 0;
         let selectedTaskCoins = 0;
 
-        // دالة حساب الليفل (كل 100 XP = ليفل جديد)
         function calculateLevel(xp) {
             const level = Math.floor(xp / 100) + 1;
             const nextLevelXp = level * 100;
-            const progress = (xp % 100); // نسبة التقدم في الليفل الحالي
+            const progress = (xp % 100);
             return { level, nextLevelXp, progress };
+        }
+
+        // --- دالة إضافة إشعار ---
+        async function createNotification(childId, message) {
+            try {
+                await addDoc(collection(db, "Notifications"), {
+                    childId: childId,
+                    message: message,
+                    read: false,
+                    timestamp: new Date()
+                });
+            } catch (e) { console.error("خطأ في الإشعار", e); }
         }
 
         // --- 1. دخول الطفل ---
@@ -89,7 +107,6 @@
                     const xp = foundChild.xp || 0;
                     const coins = foundChild.coins || 0;
                     
-                    // حساب الليفل
                     const { level, nextLevelXp, progress } = calculateLevel(xp);
                     xpValue.innerText = xp;
                     coinsValue.innerText = coins;
@@ -101,6 +118,7 @@
                     dashboardSection.style.display = 'block';
                     
                     loadChildTasks();
+                    checkUnreadNotifications(); // فحص الإشعارات
                 } else {
                     errorMsg.innerText = "الرقم السري غير موجود!";
                     errorMsg.style.display = 'block';
@@ -121,26 +139,71 @@
             errorMsg.style.display = 'none';
         });
 
-        // --- 2. تحميل المهام للطفل ---
+        // --- 2. الإشعارات للطفل ---
+        async function checkUnreadNotifications() {
+            try {
+                const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
+                const snapshot = await getDocs(q);
+                if (snapshot.size > 0) {
+                    notifBadge.innerText = snapshot.size;
+                    notifBadge.style.display = 'block';
+                } else {
+                    notifBadge.style.display = 'none';
+                }
+            } catch (error) { console.error(error); }
+        }
+
+        notifBtn.addEventListener('click', async () => {
+            notifModal.style.display = 'flex';
+            notifList.innerHTML = "<p>جاري التحميل...</p>";
+            try {
+                const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
+                const snapshot = await getDocs(q);
+                
+                let notifs = [];
+                snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
+                notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate()); // الأحدث الأول
+
+                notifList.innerHTML = "";
+                if (notifs.length === 0) {
+                    notifList.innerHTML = "<p>مفيش إشعارات حالياً.</p>";
+                } else {
+                    notifs.forEach(n => {
+                        const div = document.createElement('div');
+                        div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
+                        div.innerHTML = `<p>${n.message}</p><small>${n.timestamp.toDate().toLocaleString('ar-EG')}</small>`;
+                        notifList.appendChild(div);
+                    });
+                }
+
+                // تعليم الكل كمقروء
+                const batch = writeBatch(db);
+                snapshot.forEach(doc => {
+                    if (!doc.data().read) {
+                        batch.update(doc.ref, { read: true });
+                    }
+                });
+                await batch.commit();
+                notifBadge.style.display = 'none';
+
+            } catch (error) { notifList.innerHTML = "خطأ في التحميل"; }
+        });
+
+        closeNotifBtn.addEventListener('click', () => notifModal.style.display = 'none');
+
+        // --- 3. تحميل ورفع المهام ---
         async function loadChildTasks() {
             tasksContainer.innerHTML = "<p>جاري تحميل المهام...</p>";
             try {
                 const querySnapshot = await getDocs(collection(db, "Tasks"));
                 tasksContainer.innerHTML = "";
-                
-                if (querySnapshot.empty) {
-                    tasksContainer.innerHTML = "<p>مفيش مهام متاحة حالياً.</p>";
-                    return;
-                }
-
                 querySnapshot.forEach((doc) => {
                     const data = doc.data();
                     const card = document.createElement('div');
                     card.className = 'task-card';
                     card.innerHTML = `
                         <div style="text-align: right;">
-                            <span class="task-name" style="font-weight:bold;">${data.name}</span>
-                            <br>
+                            <span class="task-name" style="font-weight:bold;">${data.name}</span><br>
                             <small style="color:#888;">+${data.xp} XP | +${data.coins} Coins</small>
                         </div>
                         <button class="task-btn">خلصتها ✅</button>
@@ -154,12 +217,9 @@
                     });
                     tasksContainer.appendChild(card);
                 });
-            } catch (error) {
-                tasksContainer.innerHTML = `<p style="color:red">خطأ: ${error.message}</p>`;
-            }
+            } catch (error) { tasksContainer.innerHTML = `<p>خطأ: ${error.message}</p>`; }
         }
 
-        // --- 3. رفع المهمة ---
         closeModalBtn.addEventListener('click', () => {
             taskModal.style.display = 'none';
             photoInput.value = '';
@@ -168,7 +228,6 @@
         submitTaskBtn.addEventListener('click', async () => {
             const file = photoInput.files[0];
             if (!file) return alert("لازم ترفع صورة!");
-
             submitTaskBtn.innerText = "جاري الرفع...";
             submitTaskBtn.disabled = true;
 
@@ -193,9 +252,13 @@
                     timestamp: new Date()
                 });
 
+                // إضافة إشعار
+                await createNotification(currentChildId, `تم رفع صورة مهمة (${selectedTaskName}). جاري مراجعتها بواسطة القائد. ⏳`);
+
                 alert("عاش! الصورة اترفعت والقائد هيراجعها.");
                 taskModal.style.display = 'none';
                 photoInput.value = '';
+                checkUnreadNotifications();
             } catch (error) {
                 alert("حصل خطأ: " + error.message);
             } finally {
@@ -213,7 +276,7 @@
                 leaderSection.style.display = 'block';
                 loadPendingTasks();
                 loadAvailableTasks();
-                loadChildrenList(); // تحميل قائمة الأطفال
+                loadChildrenList();
             }
         });
 
@@ -222,166 +285,161 @@
             loginSection.style.display = 'block';
         });
 
-        // تبويبات لوحة القائد
         document.querySelectorAll('.tab-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
                 document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-                
                 e.target.classList.add('active');
                 document.getElementById(e.target.dataset.target).style.display = 'block';
             });
         });
 
-        // موافقة / رفض
         async function loadPendingTasks() {
             pendingList.innerHTML = "<p>جاري تحميل الطلبات...</p>";
             try {
                 const querySnapshot = await getDocs(collection(db, "Submissions"));
                 pendingList.innerHTML = "";
-                let pendingCount = 0;
-
+                let count = 0;
                 querySnapshot.forEach((docSnap) => {
                     const data = docSnap.data();
                     if (data.status === "pending") {
-                        pendingCount++;
+                        count++;
                         const card = document.createElement('div');
                         card.className = 'leader-card';
                         card.innerHTML = `
                             <h3>${data.childName} - ${data.taskName}</h3>
-                            <img src="${data.photoURL}" alt="إثبات">
+                            <img src="${data.photoURL}">
                             <div class="action-btns">
-                                <button class="approve-btn">موافقة ✅</button>
-                                <button class="reject-btn">رفض ❌</button>
+                                <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}')">موافقة ✅</button>
+                                <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}')">رفض ❌</button>
                             </div>
                         `;
-                        card.querySelector('.approve-btn').addEventListener('click', () => window.approveTask(docSnap.id, data.childId, data.xpReward, data.coinsReward));
-                        card.querySelector('.reject-btn').addEventListener('click', () => window.rejectTask(docSnap.id));
                         pendingList.appendChild(card);
                     }
                 });
-                if (pendingCount === 0) pendingList.innerHTML = "<p>مفيش مهام مستنية موافقة حالياً. ✨</p>";
-            } catch (error) { pendingList.innerHTML = `<p style="color:red">خطأ: ${error.message}</p>`; }
+                if (count === 0) pendingList.innerHTML = "<p>مفيش مهام مستنية.</p>";
+            } catch (error) { pendingList.innerHTML = `<p>خطأ: ${error.message}</p>`; }
         }
 
-        window.approveTask = async (submissionId, childId, xp, coins) => {
-            if(!confirm("تأكيد الموافقة وإضافة النقط؟")) return;
+        window.approveTask = async (subId, childId, xp, coins, taskName) => {
+            if(!confirm("تأكيد الموافقة؟")) return;
             try {
-                await updateDoc(doc(db, "Submissions", submissionId), { status: "approved" });
-                await updateDoc(doc(db, "Children", childId), {
-                    xp: increment(xp || 10),
-                    coins: increment(coins || 10)
-                });
+                await updateDoc(doc(db, "Submissions", subId), { status: "approved" });
+                await updateDoc(doc(db, "Children", childId), { xp: increment(xp || 10), coins: increment(coins || 10) });
+                
+                await createNotification(childId, `تمت الموافقة على مهمة (${taskName})! 🎉 كسبت +${xp} خبرة و +${coins} عملة.`);
+                
                 alert("تمت الموافقة!");
                 loadPendingTasks();
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
-        window.rejectTask = async (submissionId) => {
+        window.rejectTask = async (subId, childId, taskName) => {
             if(!confirm("تأكيد الرفض؟")) return;
             try {
-                await updateDoc(doc(db, "Submissions", submissionId), { status: "rejected" });
+                await updateDoc(doc(db, "Submissions", subId), { status: "rejected" });
+                await createNotification(childId, `تم رفض صورة مهمة (${taskName}). ❌ تواصل مع القائد لمعرفة السبب.`);
                 loadPendingTasks();
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
-        // إضافة مهام
         document.getElementById('add-task-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-task-name').value;
             const xp = parseInt(document.getElementById('new-task-xp').value) || 10;
             const coins = parseInt(document.getElementById('new-task-coins').value) || 10;
-            if (!name) return alert("اكتب اسم المهمة الأول!");
+            if (!name) return alert("اكتب اسم المهمة!");
             try {
                 await addDoc(collection(db, "Tasks"), { name, xp, coins });
-                alert("تمت إضافة المهمة بنجاح!");
+                alert("تمت الإضافة!");
                 document.getElementById('new-task-name').value = "";
                 loadAvailableTasks();
             } catch (error) { alert("خطأ: " + error.message); }
         });
 
         async function loadAvailableTasks() {
-            availableTasksList.innerHTML = "<p>جاري التحميل...</p>";
-            try {
-                const querySnapshot = await getDocs(collection(db, "Tasks"));
-                availableTasksList.innerHTML = "";
-                querySnapshot.forEach((docSnap) => {
-                    const data = docSnap.data();
-                    const div = document.createElement('div');
-                    div.className = "mini-task";
-                    div.innerHTML = `<span>${data.name} (XP:${data.xp} | C:${data.coins})</span>
-                        <button onclick="deleteTask('${docSnap.id}')" style="color:red; background:none; border:none; cursor:pointer;">❌</button>`;
-                    availableTasksList.appendChild(div);
-                });
-            } catch (error) { availableTasksList.innerHTML = "خطأ في التحميل"; }
+            availableTasksList.innerHTML = "";
+            const querySnapshot = await getDocs(collection(db, "Tasks"));
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const div = document.createElement('div');
+                div.className = "mini-task";
+                div.innerHTML = `<span>${data.name} (XP:${data.xp} | C:${data.coins})</span>
+                    <button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                availableTasksList.appendChild(div);
+            });
         }
 
         window.deleteTask = async (id) => {
-            if(!confirm("حذف المهمة دي؟")) return;
+            if(!confirm("حذف المهمة؟")) return;
             await deleteDoc(doc(db, "Tasks", id));
             loadAvailableTasks();
         };
 
-        // --- 5. إدارة الأطفال (تعديل النقط والخصم) ---
         async function loadChildrenList() {
-            childrenList.innerHTML = "<p>جاري تحميل الأطفال...</p>";
-            try {
-                const querySnapshot = await getDocs(collection(db, "Children"));
-                childrenList.innerHTML = "";
-                querySnapshot.forEach((docSnap) => {
-                    const data = docSnap.data();
-                    const card = document.createElement('div');
-                    card.className = 'child-manage-card';
-                    card.innerHTML = `
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                            <h4 style="margin:0;">${data.name}</h4>
-                            <span style="font-size:12px; color:#666;">XP: ${data.xp} | C: ${data.coins}</span>
-                        </div>
-                        <input type="number" id="amount-${docSnap.id}" placeholder="العدد (مثال: 10 أو -10 للخصم)" style="width: 100%; padding:8px; margin-bottom:5px; border:1px solid #ccc; border-radius:5px;">
-                        <input type="text" id="reason-${docSnap.id}" placeholder="سبب الخصم أو الزيادة (اختياري)" style="width: 100%; padding:8px; margin-bottom:5px; border:1px solid #ccc; border-radius:5px;">
-                        <div style="display:flex; gap:5px;">
-                            <button class="adjust-btn" onclick="adjustChild('${docSnap.id}', 'xp')" style="flex:1; background:#0984e3; color:white; border:none; padding:8px; border-radius:5px; cursor:pointer;">تعديل XP</button>
-                            <button class="adjust-btn" onclick="adjustChild('${docSnap.id}', 'coins')" style="flex:1; background:#f39c12; color:white; border:none; padding:8px; border-radius:5px; cursor:pointer;">تعديل Coins</button>
-                        </div>
-                    `;
-                    childrenList.appendChild(card);
-                });
-            } catch (error) { childrenList.innerHTML = `<p style="color:red">خطأ: ${error.message}</p>`; }
+            childrenList.innerHTML = "";
+            const querySnapshot = await getDocs(collection(db, "Children"));
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const card = document.createElement('div');
+                card.className = 'child-manage-card';
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <h4 style="margin:0;">${data.name}</h4>
+                        <span style="font-size:12px; color:#666;">XP: ${data.xp} | C: ${data.coins}</span>
+                    </div>
+                    <input type="number" id="amount-${docSnap.id}" placeholder="العدد (مثال: 10 أو -10)" style="width: 100%; padding:8px; margin-bottom:5px;">
+                    <input type="text" id="reason-${docSnap.id}" placeholder="السبب (هام جداً)" style="width: 100%; padding:8px; margin-bottom:5px;">
+                    <div style="display:flex; gap:5px;">
+                        <button onclick="adjustChild('${docSnap.id}', 'xp')" style="flex:1; background:#0984e3; color:white; border:none; padding:8px; border-radius:5px;">تعديل XP</button>
+                        <button onclick="adjustChild('${docSnap.id}', 'coins')" style="flex:1; background:#f39c12; color:white; border:none; padding:8px; border-radius:5px;">تعديل Coins</button>
+                    </div>
+                `;
+                childrenList.appendChild(card);
+            });
         }
 
         window.adjustChild = async (childId, type) => {
             const amount = parseInt(document.getElementById(`amount-${childId}`).value);
-            const reason = document.getElementById(`reason-${childId}`).value;
-            if (isNaN(amount)) return alert("اكتب رقم صحيح في خانة العدد!");
+            const reason = document.getElementById(`reason-${childId}`).value || "بدون سبب محدد";
             
-            if(!confirm(`متأكد إنك عايز تعدل ${type} بمقدار ${amount}؟`)) return;
+            if (isNaN(amount)) return alert("اكتب رقم صحيح!");
+            if(!confirm(`متأكد من تعديل ${type} بمقدار ${amount}؟`)) return;
 
             try {
                 const childRef = doc(db, "Children", childId);
                 const updateData = {};
                 updateData[type] = increment(amount);
-                
-                // لو خصم، نسجل السبب في سجل خاص (اختياري، يمكن إضافته لاحقاً)
-                // حالياً هنعدل النقط مباشرة
                 await updateDoc(childRef, updateData);
                 
-                alert("تم التعديل بنجاح!");
-                loadChildrenList(); // تحديث القائمة
+                // إنشاء إشعار للطفل
+                let actionText = amount > 0 ? "زيادة" : "خصم";
+                let typeName = type === 'xp' ? "نقط الخبرة (XP)" : "العملات (Coins)";
+                await createNotification(childId, `قام القائد بـ ${actionText} ${Math.abs(amount)} من ${typeName}. السبب: ${reason}`);
+                
+                alert("تم التعديل وإرسال إشعار للطفل!");
+                loadChildrenList();
             } catch (error) { alert("خطأ: " + error.message); }
         };
     </script>
     <style>
+        /* نفس التنسيقات السابقة مع إضافة تنسيقات الإشعارات */
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%); margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px 0; }
-        .container { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 90%; max-width: 450px; text-align: center; max-height: 95vh; overflow-y: auto; }
+        .container { background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.1); width: 90%; max-width: 450px; text-align: center; max-height: 95vh; overflow-y: auto; position: relative;}
         h1 { color: #ff4757; margin-bottom: 5px; }
         #pin-input { width: 80%; padding: 15px; font-size: 18px; border: 2px solid #dfe4ea; border-radius: 10px; margin-bottom: 15px; text-align: center; letter-spacing: 5px; }
         #login-btn, #submit-task-btn { width: 90%; padding: 15px; background: #ff4757; color: white; border: none; border-radius: 10px; font-size: 18px; cursor: pointer; }
         #error-msg { color: #ff4757; display: none; margin-top: 15px; font-weight: bold; }
         
         #dashboard-section, #leader-section { display: none; }
+        
+        /* الهيدر والإشعارات */
+        .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        #notif-btn { background: #f1f2f6; border: none; padding: 10px 15px; border-radius: 50px; font-size: 20px; cursor: pointer; position: relative;}
+        #notif-badge { position: absolute; top: -5px; right: -5px; background: #ff4757; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none;}
+
         .stats { display: flex; justify-content: space-between; margin: 20px 0; gap: 10px;}
-        .stat-card { background: #f1f2f6; padding: 10px; border-radius: 15px; flex: 1; box-shadow: 0 4px 6px rgba(0,0,0,0.05);}
+        .stat-card { background: #f1f2f6; padding: 10px; border-radius: 15px; flex: 1; }
         .stat-card p { font-size: 20px; font-weight: bold; color: #ff4757; margin: 5px 0 0 0; }
-        .stat-card h3 { font-size: 12px; margin: 0; color: #555;}
         
         .level-container { background: #2f3542; color: white; padding: 15px; border-radius: 15px; margin-bottom: 20px;}
         .level-badge { font-size: 30px; margin-bottom: 5px;}
@@ -392,31 +450,35 @@
         .task-btn { background: #2ed573; color: white; border: none; padding: 8px 12px; border-radius: 8px; cursor: pointer; }
         #logout-btn, #back-to-app { background: #747d8c; color: white; border: none; padding: 10px 20px; border-radius: 10px; margin-top: 20px; cursor: pointer; width: 100%;}
         
-        #task-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
-        .modal-content { background: white; padding: 20px; border-radius: 15px; width: 80%; max-width: 350px; text-align: center; }
+        /* المودالز */
+        #task-modal, #notif-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 20px; border-radius: 15px; width: 85%; max-width: 350px; text-align: center; max-height: 80vh; display: flex; flex-direction: column;}
         #photo-input { margin: 15px 0; }
-        #close-modal { background: #ff4757; color: white; border: none; padding: 8px 15px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
+        #close-modal, #close-notif-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
+
+        /* قائمة الإشعارات */
+        #notif-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
+        .notif-item { background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-right: 4px solid #aaa; }
+        .notif-item.unread { background: #e3f2fd; border-right-color: #0984e3; }
+        .notif-item p { margin: 0 0 5px 0; font-size: 14px; color: #333; }
+        .notif-item small { color: #888; font-size: 11px; }
 
         /* لوحة القائد */
         #leader-btn { background: transparent; color: #aaa; border: 1px solid #ccc; padding: 5px 10px; border-radius: 5px; margin-top: 30px; cursor: pointer; font-size: 12px; }
-        
-        /* تبويبات القائد */
         .leader-tabs { display: flex; justify-content: space-between; margin-bottom: 20px; background: #f1f2f6; padding: 5px; border-radius: 10px;}
         .tab-btn { flex: 1; padding: 10px; border: none; background: transparent; cursor: pointer; font-weight: bold; color: #747d8c; border-radius: 8px;}
         .tab-btn.active { background: white; color: #ff4757; box-shadow: 0 2px 5px rgba(0,0,0,0.1);}
-
         .leader-card { background: #fff; border: 2px solid #ff4757; border-radius: 10px; padding: 15px; margin-bottom: 15px; text-align: center; }
         .leader-card img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 10px; margin: 10px 0; }
         .action-btns { display: flex; justify-content: space-between; gap: 10px; }
-        .approve-btn { background: #2ed573; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; flex: 1; font-weight: bold;}
-        .reject-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; flex: 1; font-weight: bold;}
-        
+        .approve-btn { background: #2ed573; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; }
+        .reject-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; }
         .admin-section { background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 20px; text-align: right; border: 1px solid #ddd; }
-        .admin-section input { width: 90%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 5px; font-family: inherit;}
-        .admin-section button { background: #0984e3; color: white; border: none; padding: 10px; border-radius: 5px; cursor: pointer; width: 100%; font-weight: bold; }
+        .admin-section input { width: 90%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 5px; }
+        .admin-section button { background: #0984e3; color: white; border: none; padding: 10px; border-radius: 5px; width: 100%; font-weight: bold; }
         .mini-task { display: flex; justify-content: space-between; background: white; padding: 8px; border-radius: 5px; margin-bottom: 5px; border: 1px solid #eee; font-size: 14px;}
-        
         .child-manage-card { background: white; border: 1px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; text-align: right;}
+        .child-manage-card input { width: 100%; padding: 8px; margin-bottom: 5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box;}
     </style>
 </head>
 <body>
@@ -434,9 +496,15 @@
 
         <!-- لوحة الطفل -->
         <div id="dashboard-section">
-            <h1 id="welcome-name">Welcome!</h1>
+            <div class="header-bar">
+                <div>
+                    <h1 id="welcome-name" style="font-size: 20px;">Welcome!</h1>
+                </div>
+                <button id="notif-btn">
+                    🔔 <span id="notif-badge">0</span>
+                </button>
+            </div>
             
-            <!-- نظام الليفل -->
             <div class="level-container">
                 <div style="font-size: 14px;">المستوى الحالي</div>
                 <div class="level-badge">🏆 <span id="level-value">1</span></div>
@@ -459,20 +527,17 @@
         <div id="leader-section">
             <h1>لوحة القائد 👑</h1>
             
-            <!-- التبويبات -->
             <div class="leader-tabs">
                 <button class="tab-btn active" data-target="tab-pending">الموافقات</button>
                 <button class="tab-btn" data-target="tab-tasks">المهام</button>
                 <button class="tab-btn" data-target="tab-children">الأطفال</button>
             </div>
 
-            <!-- تبويب الموافقات -->
             <div id="tab-pending" class="tab-content">
                 <p>المهام اللي مستنية موافقتك 👇</p>
                 <div id="pending-list"></div>
             </div>
 
-            <!-- تبويب إضافة المهام -->
             <div id="tab-tasks" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة مهمة جديدة ➕</h3>
@@ -481,14 +546,13 @@
                     <input type="number" id="new-task-coins" placeholder="العملات (Coins)" value="10">
                     <button id="add-task-btn">إضافة المهمة</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
-                    <h4>المهام المتاحة حالياً:</h4>
+                    <h4>المهام المتاحة:</h4>
                     <div id="available-tasks-list"></div>
                 </div>
             </div>
 
-            <!-- تبويب إدارة الأطفال -->
             <div id="tab-children" class="tab-content" style="display: none;">
-                <p>تحكم مباشر في نقط الأطفال (للمكافأة أو الخصم) 👇</p>
+                <p>تحكم مباشر (اكتب العدد بالسالبة للخصم) 👇</p>
                 <div id="children-list"></div>
             </div>
 
@@ -504,6 +568,15 @@
             <input type="file" id="photo-input" accept="image/*">
             <button id="submit-task-btn">إرسال للقائد</button>
             <button id="close-modal">إلغاء</button>
+        </div>
+    </div>
+
+    <!-- مودال الإشعارات -->
+    <div id="notif-modal">
+        <div class="modal-content">
+            <h2>مركز الإشعارات 📬</h2>
+            <div id="notif-list"></div>
+            <button id="close-notif-btn">إغلاق</button>
         </div>
     </div>
 </body>
