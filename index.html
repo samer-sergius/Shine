@@ -26,7 +26,7 @@
         const loginSection = document.getElementById('login-section');
         const dashboardSection = document.getElementById('dashboard-section');
         const leaderSection = document.getElementById('leader-section');
-        const superAdminSection = document.getElementById('super-admin-section'); // جديد
+        const superAdminSection = document.getElementById('super-admin-section');
         
         // متغيرات الطفل
         const pinInput = document.getElementById('pin-input');
@@ -39,7 +39,7 @@
         const progressBar = document.getElementById('progress-bar');
         const logoutBtn = document.getElementById('logout-btn');
         const tasksContainer = document.getElementById('tasks-container');
-        const childLeaderName = document.getElementById('child-leader-name'); // جديد
+        const childLeaderName = document.getElementById('child-leader-name');
         
         // إشعارات الطفل والمودالز
         const notifBtn = document.getElementById('notif-btn');
@@ -127,11 +127,38 @@
 
         // --- 1. دوال الإشعارات ---
         async function createNotification(childId, message) {
-            await addDoc(collection(db, "Notifications"), { childId, message, read: false, timestamp: new Date() });
+            const coll = collection(db, "Notifications");
+            await addDoc(coll, { childId, message, read: false, timestamp: new Date() });
+            
+            // مسح الأقدم لو زاد عن 15
+            const q = query(coll, where("childId", "==", childId));
+            const snap = await getDocs(q);
+            let notifs = [];
+            snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
+            if (notifs.length > 15) {
+                notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
+                const toDelete = notifs.slice(0, notifs.length - 15);
+                for (let n of toDelete) {
+                    await deleteDoc(doc(db, "Notifications", n.id));
+                }
+            }
         }
 
         async function createLeaderNotification(message) {
-            await addDoc(collection(db, "LeaderNotifications"), { message, read: false, timestamp: new Date() });
+            const coll = collection(db, "LeaderNotifications");
+            await addDoc(coll, { message, read: false, timestamp: new Date() });
+            
+            // مسح الأقدم لو زاد عن 15
+            const snap = await getDocs(coll);
+            let notifs = [];
+            snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
+            if (notifs.length > 15) {
+                notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
+                const toDelete = notifs.slice(0, notifs.length - 15);
+                for (let n of toDelete) {
+                    await deleteDoc(doc(db, "LeaderNotifications", n.id));
+                }
+            }
         }
 
         // --- 2. دخول الطفل ---
@@ -164,7 +191,7 @@
                         if (!teamSnap.empty) {
                             currentChildTeamId = teamSnap.docs[0].id;
                             currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
-                            childLeaderName.innerText = teamSnap.docs[0].data().leaderName || "غير محدد"; // إظهار اسم القائد
+                            childLeaderName.innerText = teamSnap.docs[0].data().leaderName || "غير محدد";
                         }
                     } else {
                         childLeaderName.innerText = "لا يوجد فريق";
@@ -226,14 +253,42 @@
         // --- 4. تصويت سوق الفريق ---
         window.voteTeamPurchase = async (purchaseId, vote) => {
             try {
+                const purchaseRef = doc(db, "TeamPurchases", purchaseId);
+                const pSnap = await getDoc(purchaseRef);
+                if (!pSnap.exists()) return;
+                const pData = pSnap.data();
+
                 if (vote) {
-                    await updateDoc(doc(db, "TeamPurchases", purchaseId), { votes: arrayUnion(currentChildId) });
-                    alert("تم تسجيل موافقتك!");
+                    await updateDoc(purchaseRef, { votes: arrayUnion(currentChildId) });
+                    
+                    const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", pData.teamName)));
+                    const totalMembers = teamMembers.size;
+                    const currentVotes = pData.votes.includes(currentChildId) ? pData.votes.length : pData.votes.length + 1;
+
+                    if (currentVotes >= totalMembers) {
+                        await updateDoc(purchaseRef, { status: "approved" });
+                        await updateDoc(doc(db, "Teams", pData.teamId), { teamCoins: increment(-pData.price) });
+                        
+                        await createLeaderNotification(`فريق ${pData.teamName} اشترى ${pData.itemName}.`);
+                        
+                        for (const member of teamMembers.docs) {
+                             await createNotification(member.id, `مبروك! تمت الموافقة على شراء ${pData.itemName} للفريق. 🎁`);
+                        }
+                        alert("تمت الموافقة من الجميع! تم خصم المبلغ وإضافة الهدية لمستودع الفرقة.");
+                    } else {
+                        alert("تم تسجيل موافقتك! بانتظار باقي الفريق.");
+                    }
                 } else {
-                    await updateDoc(doc(db, "TeamPurchases", purchaseId), { status: "rejected" });
+                    await updateDoc(purchaseRef, { status: "rejected" });
+                    const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", pData.teamName)));
+                    for (const member of teamMembers.docs) {
+                        await createNotification(member.id, `تم رفض شراء ${pData.itemName} للفريق من قبل ${currentChildName}. ❌`);
+                    }
+                    await createLeaderNotification(`الطفل ${currentChildName} رفض شراء ${pData.itemName} لفريق ${pData.teamName}.`);
                     alert("تم رفض الشراء.");
                 }
-                notifModal.style.display = 'none';
+                
+                teamZoneBtn.click(); 
             } catch (e) { alert("خطأ: " + e.message); }
         };
 
@@ -254,9 +309,10 @@
                         await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${price} عملة. محتاج موافقتك!`);
                     }
                 }
+                
                 await createLeaderNotification(`الطفل ${currentChildName} طلب شراء جماعي: ${itemName} لفريق ${currentChildTeam}. جاري التصويت.`);
                 alert("تم إرسال الطلب! سيتم الشراء عند موافقة كل أعضاء الفريق.");
-                teamZoneModal.style.display = 'none';
+                teamZoneBtn.click(); 
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
@@ -303,23 +359,6 @@
             notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
             notifList.innerHTML = notifs.length === 0 ? "<p>مفيش إشعارات.</p>" : "";
             
-            const pQuery = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "voting"));
-            const pSnap = await getDocs(pQuery);
-            
-            pSnap.forEach(pDoc => {
-                const pData = pDoc.data();
-                if (!pData.votes.includes(currentChildId)) {
-                    notifList.innerHTML += `
-                        <div class="notif-item unread" style="border-right-color: #f39c12;">
-                            <p>تصويت: شراء ${pData.itemName} للفريق بـ ${pData.price} عملة.</p>
-                            <div style="display:flex; gap:5px; margin-top:5px;">
-                                <button onclick="voteTeamPurchase('${pDoc.id}', true)" style="background:#2ed573; color:white; border:none; padding:5px 10px; border-radius:5px;">موافق ✅</button>
-                                <button onclick="voteTeamPurchase('${pDoc.id}', false)" style="background:#ff4757; color:white; border:none; padding:5px 10px; border-radius:5px;">رفض ❌</button>
-                            </div>
-                        </div>`;
-                }
-            });
-
             notifs.forEach(n => {
                 const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
                 div.innerHTML = `<p>${n.message}</p><small>${n.timestamp.toDate().toLocaleString('ar-EG')}</small>`;
@@ -367,7 +406,7 @@
             finally { submitTaskBtn.innerText = "إرسال للقائد"; submitTaskBtn.disabled = false; }
         });
 
-        // --- 7. لوحة القائد (الصلاحيات المحدودة) ---
+        // --- 7. لوحة القائد ---
         leaderBtn.addEventListener('click', () => {
             const password = prompt("ادخل الرقم السري للقائد:");
             if (password === "9999") {
@@ -380,7 +419,7 @@
         // --- 8. لوحة القائد الأعلى (Super Admin) ---
         superAdminBtn.addEventListener('click', () => {
             const password = prompt("ادخل الرقم السري للقائد الأعلى:");
-            if (password === "1111") { // تقدر تغير الرقم ده لأي رقم سري طويل
+            if (password === "1111") {
                 dashboardSection.style.display = 'none'; loginSection.style.display = 'none'; leaderSection.style.display = 'none'; superAdminSection.style.display = 'block';
                 loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore();
             }
@@ -466,9 +505,12 @@
                 const data = docSnap.data();
                 if (data.status === "pending") {
                     count++;
+                    const dateStr = data.timestamp ? data.timestamp.toDate().toLocaleString('ar-EG') : 'غير محدد';
                     const card = document.createElement('div'); card.className = 'leader-card';
                     card.innerHTML = `
-                        <h3>${data.childName} - ${data.taskName}</h3><img src="${data.photoURL}">
+                        <h3>${data.childName} - ${data.taskName}</h3>
+                        <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                        <img src="${data.photoURL}">
                         <div class="action-btns">
                             <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}')">موافقة ✅</button>
                             <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}')">رفض ❌</button>
@@ -669,6 +711,7 @@
             teamZoneModal.style.display = 'flex';
             teamZoneName.innerText = currentChildTeam;
             teamStoreItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+            
             try {
                 const teamSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
                 if (!teamSnap.empty) {
@@ -676,15 +719,64 @@
                     currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
                 }
                 teamCoinsValue.innerText = currentTeamCoins;
+
+                // حساب عدد أعضاء الفريق للتصويت
+                const membersSnap = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
+                let teamMembersCount = membersSnap.size;
+
+                // جلب طلبات الشراء المعلقة
+                const pQuery = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "voting"));
+                const pSnap = await getDocs(pQuery);
+                
+                let htmlContent = "";
+
+                if (!pSnap.empty) {
+                    htmlContent += `<h4 style="text-align:right; color:#f39c12; margin-bottom:5px;">طلبات الشراء المعلقة (التصويت):</h4>`;
+                    pSnap.forEach(pDoc => {
+                        const pData = pDoc.data();
+                        const hasVoted = pData.votes.includes(currentChildId);
+                        const votesCount = pData.votes.length;
+                        
+                        let voteStatus = `الموافقين: ${votesCount} / ${teamMembersCount}`;
+                        let buttons = "";
+                        if (!hasVoted) {
+                            buttons = `
+                                <div style="display:flex; gap:5px; margin-top:5px;">
+                                    <button onclick="voteTeamPurchase('${pDoc.id}', true)" style="flex:1; background:#2ed573; color:white; border:none; padding:5px; border-radius:5px;">موافق ✅</button>
+                                    <button onclick="voteTeamPurchase('${pDoc.id}', false)" style="flex:1; background:#ff4757; color:white; border:none; padding:5px; border-radius:5px;">رفض ❌</button>
+                                </div>`;
+                        } else {
+                            buttons = `<p style="color:#2ed573; font-size:12px; margin-top:5px;">✅ إنت وافقت، بانتظار الباقي..</p>`;
+                        }
+
+                        htmlContent += `
+                            <div class="inventory-item" style="border-right-color: #f39c12; background: #fff8e1;">
+                                <h4 style="margin:0;">${pData.itemName} - ${pData.price} Coins</h4>
+                                <small>طلبه: ${pData.boughtBy}</small>
+                                <p style="font-weight:bold; margin: 5px 0; color:#0984e3;">${voteStatus}</p>
+                                ${buttons}
+                            </div>`;
+                    });
+                    htmlContent += `<hr style="margin: 10px 0; border: 0; border-top: 1px solid #ddd;">`;
+                }
+
                 const q = await getDocs(collection(db, "TeamStoreItems"));
-                teamStoreItemsContainer.innerHTML = q.empty ? "<p>سوق الفريق فاضي.</p>" : "";
-                q.forEach(docSnap => {
-                    const data = docSnap.data();
-                    const div = document.createElement('div');
-                    div.className = 'store-card';
-                    div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>`;
-                    teamStoreItemsContainer.appendChild(div);
-                });
+                htmlContent += `<h4 style="text-align:right; margin-bottom:5px;">سوق الفريق:</h4>`;
+                if(q.empty) {
+                    htmlContent += "<p>سوق الفريق فاضي.</p>";
+                } else {
+                    q.forEach(docSnap => {
+                        const data = docSnap.data();
+                        htmlContent += `
+                            <div class="store-card" style="margin-bottom:5px;">
+                                <span>${data.name} - ${data.price} Coins</span>
+                                <button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>
+                            </div>`;
+                    });
+                }
+                
+                teamStoreItemsContainer.innerHTML = htmlContent;
+
             } catch(e) { teamStoreItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
         });
         closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
@@ -790,7 +882,6 @@
         .child-manage-card { background: white; border: 1px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; text-align: right;}
         .child-manage-card input { width: 100%; padding: 8px; margin-bottom: 5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box;}
         
-        /* تنسيق إضافي لاسم القائد */
         .leader-info-box { background: #e3f2fd; color: #0984e3; padding: 10px; border-radius: 10px; margin-bottom: 15px; font-weight: bold; }
     </style>
 </head>
@@ -930,7 +1021,7 @@
     <div id="store-modal"><div class="modal-content"><h2>السوق الشخصي 🛒</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> Coins 💰</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق السوق</button></div></div>
 
     <!-- مودال منطقة الفريق -->
-    <div id="team-zone-modal"><div class="modal-content"><h2>منطقة الفريق 🛡️</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> Coins 💰</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn" style="background:#2ed573; color:white; border:none; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">تبرع</button></div><h4 style="text-align:right; margin-bottom:5px;">سوق الفريق:</h4><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
+    <div id="team-zone-modal"><div class="modal-content"><h2>منطقة الفريق 🛡️</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> Coins 💰</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn" style="background:#2ed573; color:white; border:none; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">تبرع</button></div><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
 
     <!-- مودال المستودع الشخصي -->
     <div id="my-inventory-modal"><div class="modal-content"><h2>مستودعي الشخصي 📦</h2><div id="my-inventory-list"></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
