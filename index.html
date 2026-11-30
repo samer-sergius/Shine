@@ -281,7 +281,7 @@
             } catch (error) { alert("خطأ: " + error.message); }
         });
 
-        // --- 6. إشعارات الطفل والمهام (نفس الكود السابق مع تعديل بسيط) ---
+        // --- 6. إشعارات الطفل والمهام ---
         async function checkUnreadNotifications() {
             const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
             const snapshot = await getDocs(q);
@@ -442,7 +442,7 @@
             loadLeaderPurchases();
         };
 
-        // باقي دوال لوحة القائد (الموافقات، الأطفال، إلخ...) زي ما هي
+        // باقي دوال لوحة القائد
         async function loadPendingTasks() {
             pendingList.innerHTML = "<p>جاري التحميل...</p>";
             const querySnapshot = await getDocs(collection(db, "Submissions"));
@@ -619,84 +619,91 @@
         }
         window.deleteStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); };
 
-        // --- فتح السوق الشخصي ---
-storeBtn.addEventListener('click', async () => {
-    storeModal.style.display = 'flex';
-    storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
-    try {
-        const childSnap = await getDoc(doc(db, "Children", currentChildId));
-        if (childSnap.exists()) {
-            currentChildCoins = childSnap.data().coins || 0;
-            coinsValue.innerText = currentChildCoins;
-        }
-        storeCoinsValue.innerText = currentChildCoins;
-        const q = await getDocs(collection(db, "StoreItems"));
-        storeItemsContainer.innerHTML = q.empty ? "<p>السوق فاضي حالياً.</p>" : "";
-        q.forEach(docSnap => {
-            const data = docSnap.data();
-            const div = document.createElement('div');
-            div.className = 'store-card';
-            div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price})">شراء</button>`;
-            storeItemsContainer.appendChild(div);
+        // --- فتح وغلق السوق الشخصي ---
+        storeBtn.addEventListener('click', async () => {
+            storeModal.style.display = 'flex';
+            storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+            try {
+                const childSnap = await getDoc(doc(db, "Children", currentChildId));
+                if (childSnap.exists()) {
+                    currentChildCoins = childSnap.data().coins || 0;
+                    coinsValue.innerText = currentChildCoins;
+                }
+                storeCoinsValue.innerText = currentChildCoins;
+                const q = await getDocs(collection(db, "StoreItems"));
+                storeItemsContainer.innerHTML = q.empty ? "<p>السوق فاضي حالياً.</p>" : "";
+                q.forEach(docSnap => {
+                    const data = docSnap.data();
+                    const div = document.createElement('div');
+                    div.className = 'store-card';
+                    div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price})">شراء</button>`;
+                    storeItemsContainer.appendChild(div);
+                });
+            } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
         });
-    } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
-});
+        // السطر ده اللي كان ناقص وبيغلق السوق
+        closeStoreBtn.addEventListener('click', () => storeModal.style.display = 'none');
 
-// --- فتح منطقة الفريق ---
-teamZoneBtn.addEventListener('click', async () => {
-    if (currentChildTeam === "بدون فريق") {
-        alert("إنت لسه مش في فريق! اطلب من القائد يضيفك.");
-        return;
-    }
-    teamZoneModal.style.display = 'flex';
-    teamZoneName.innerText = currentChildTeam;
-    teamStoreItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
-    try {
-        const teamSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
-        if (!teamSnap.empty) {
-            currentChildTeamId = teamSnap.docs[0].id;
-            currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
-        }
-        teamCoinsValue.innerText = currentTeamCoins;
-        const q = await getDocs(collection(db, "TeamStoreItems"));
-        teamStoreItemsContainer.innerHTML = q.empty ? "<p>سوق الفريق فاضي.</p>" : "";
-        q.forEach(docSnap => {
-            const data = docSnap.data();
-            const div = document.createElement('div');
-            div.className = 'store-card';
-            div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>`;
-            teamStoreItemsContainer.appendChild(div);
+        // --- فتح وغلق منطقة الفريق ---
+        teamZoneBtn.addEventListener('click', async () => {
+            if (currentChildTeam === "بدون فريق") {
+                alert("إنت لسه مش في فريق! اطلب من القائد يضيفك.");
+                return;
+            }
+            teamZoneModal.style.display = 'flex';
+            teamZoneName.innerText = currentChildTeam;
+            teamStoreItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+            try {
+                const teamSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
+                if (!teamSnap.empty) {
+                    currentChildTeamId = teamSnap.docs[0].id;
+                    currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
+                }
+                teamCoinsValue.innerText = currentTeamCoins;
+                const q = await getDocs(collection(db, "TeamStoreItems"));
+                teamStoreItemsContainer.innerHTML = q.empty ? "<p>سوق الفريق فاضي.</p>" : "";
+                q.forEach(docSnap => {
+                    const data = docSnap.data();
+                    const div = document.createElement('div');
+                    div.className = 'store-card';
+                    div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>`;
+                    teamStoreItemsContainer.appendChild(div);
+                });
+            } catch(e) { teamStoreItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
         });
-    } catch(e) { teamStoreItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
-});
+        // السطر ده اللي كان ناقص وبيغلق الفريق
+        closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
 
-// --- فتح لوحة الصدارة ---
-leaderboardBtn.addEventListener('click', async () => {
-    leaderboardModal.style.display = 'flex';
-    myTeamName.innerText = currentChildTeam;
-    childrenLbList.innerHTML = "<p>جاري التحميل...</p>";
-    teamsLbList.innerHTML = "<p>جاري التحميل...</p>";
-    try {
-        const childrenSnap = await getDocs(collection(db, "Children"));
-        let children = []; childrenSnap.forEach(d => children.push(d.data()));
-        children.sort((a,b) => (b.xp||0) - (a.xp||0));
-        childrenLbList.innerHTML = "";
-        children.slice(0, 10).forEach((c, i) => {
-            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} XP</strong></div>`;
-        });
+        // --- فتح وغلق لوحة الصدارة ---
+        leaderboardBtn.addEventListener('click', async () => {
+            leaderboardModal.style.display = 'flex';
+            myTeamName.innerText = currentChildTeam;
+            childrenLbList.innerHTML = "<p>جاري التحميل...</p>";
+            teamsLbList.innerHTML = "<p>جاري التحميل...</p>";
+            try {
+                const childrenSnap = await getDocs(collection(db, "Children"));
+                let children = []; childrenSnap.forEach(d => children.push(d.data()));
+                children.sort((a,b) => (b.xp||0) - (a.xp||0));
+                childrenLbList.innerHTML = "";
+                children.slice(0, 10).forEach((c, i) => {
+                    childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} XP</strong></div>`;
+                });
 
-        const teamsSnap = await getDocs(collection(db, "Teams"));
-        let teams = []; teamsSnap.forEach(d => teams.push(d.data()));
-        teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
-        teamsLbList.innerHTML = "";
-        teams.forEach((t, i) => {
-            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} XP</strong></div>`;
+                const teamsSnap = await getDocs(collection(db, "Teams"));
+                let teams = []; teamsSnap.forEach(d => teams.push(d.data()));
+                teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
+                teamsLbList.innerHTML = "";
+                teams.forEach((t, i) => {
+                    teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} XP</strong></div>`;
+                });
+            } catch(e) {
+                childrenLbList.innerHTML = "<p>خطأ في التحميل</p>";
+                teamsLbList.innerHTML = "<p>خطأ في التحميل</p>";
+            }
         });
-    } catch(e) {
-        childrenLbList.innerHTML = "<p>خطأ في التحميل</p>";
-        teamsLbList.innerHTML = "<p>خطأ في التحميل</p>";
-    }
-});
+        // السطر ده اللي كان ناقص وبيغلق الصدارة
+        closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.style.display = 'none');
+
     </script>
     <style>
         /* نفس التنسيقات السابقة مع إضافة بعض التنسيقات للمستودع والإشعارات */
