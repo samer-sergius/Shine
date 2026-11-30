@@ -6,7 +6,7 @@
     <title>E3DADI - تجريبي</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -115,11 +115,16 @@
         // لوحة القائد الأعلى
         const superAdminBtn = document.getElementById('super-admin-btn');
         const backFromSuperBtn = document.getElementById('back-from-super');
+        
+        // عناصر القائد الأعلى
+        const superPendingList = document.getElementById('super-pending-list');
+        const superChildrenList = document.getElementById('super-children-list');
+        const superPurchasesList = document.getElementById('super-purchases-list');
         const availableTasksList = document.getElementById('available-tasks-list');
         const adminStoreList = document.getElementById('admin-store-list');
         const adminTeamsList = document.getElementById('admin-teams-list');
         const adminTeamStoreList = document.getElementById('admin-team-store-list');
-
+        const adminLeadersList = document.getElementById('admin-leaders-list');
 
         let currentChildName = "";
         let currentChildId = "";
@@ -131,6 +136,9 @@
         let selectedTaskXp = 0;
         let selectedTaskCoins = 0;
 
+        // متغيرات التعديل (Edit Modes)
+        let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = null, editLeaderId = null;
+
         function calculateLevel(xp) {
             const level = Math.floor(xp / 100) + 1;
             const progress = (xp % 100);
@@ -141,7 +149,6 @@
         async function createNotification(childId, message) {
             const coll = collection(db, "Notifications");
             await addDoc(coll, { childId, message, read: false, timestamp: new Date() });
-            
             const q = query(coll, where("childId", "==", childId));
             const snap = await getDocs(q);
             let notifs = [];
@@ -156,7 +163,6 @@
         async function createLeaderNotification(message) {
             const coll = collection(db, "LeaderNotifications");
             await addDoc(coll, { message, read: false, timestamp: new Date() });
-            
             const snap = await getDocs(coll);
             let notifs = [];
             snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
@@ -215,9 +221,7 @@
                 });
                 
                 if (foundChild) {
-                    // تسجيل آخر دخول
                     await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
-
                     welcomeName.innerText = `أهلاً يا ${foundChild.name}! 👋`;
                     const xp = foundChild.xp || 0;
                     currentChildCoins = foundChild.coins || 0;
@@ -301,7 +305,6 @@
 
                 if (vote) {
                     await updateDoc(purchaseRef, { votes: arrayUnion(currentChildId) });
-                    
                     const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", pData.teamName)));
                     const totalMembers = teamMembers.size;
                     const currentVotes = pData.votes.includes(currentChildId) ? pData.votes.length : pData.votes.length + 1;
@@ -309,9 +312,7 @@
                     if (currentVotes >= totalMembers) {
                         await updateDoc(purchaseRef, { status: "approved" });
                         await updateDoc(doc(db, "Teams", pData.teamId), { teamCoins: increment(-pData.price) });
-                        
                         await createLeaderNotification(`فريق ${pData.teamName} اشترى ${pData.itemName}.`);
-                        
                         for (const member of teamMembers.docs) {
                              await createNotification(member.id, `مبروك! تمت الموافقة على شراء ${pData.itemName} للفريق. 🎁`);
                         }
@@ -328,7 +329,6 @@
                     await createLeaderNotification(`الطفل ${currentChildName} رفض شراء ${pData.itemName} لفريق ${pData.teamName}.`);
                     alert("تم رفض الشراء.");
                 }
-                
                 teamZoneBtn.click(); 
             } catch (e) { alert("خطأ: " + e.message); }
         };
@@ -336,21 +336,18 @@
         window.buyTeamItem = async (itemId, itemName, price) => {
             if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش عملات كفاية!");
             if(!confirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟ (هيتم خصم المبلغ بعد موافقة الجميع)`)) return;
-            
             try {
                 const purchaseRef = await addDoc(collection(db, "TeamPurchases"), {
                     teamId: currentChildTeamId, teamName: currentChildTeam, itemName: itemName, price: price,
                     boughtBy: currentChildName, boughtById: currentChildId,
                     votes: [currentChildId], status: "voting", delivered: false, timestamp: new Date()
                 });
-
                 const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
                 for (const member of teamMembers.docs) {
                     if (member.id !== currentChildId) {
                         await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${price} عملة. محتاج موافقتك!`);
                     }
                 }
-                
                 await createLeaderNotification(`الطفل ${currentChildName} طلب شراء جماعي: ${itemName} لفريق ${currentChildTeam}. جاري التصويت.`);
                 alert("تم إرسال الطلب! سيتم الشراء عند موافقة كل أعضاء الفريق.");
                 teamZoneBtn.click(); 
@@ -399,13 +396,11 @@
             let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
             notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
             notifList.innerHTML = notifs.length === 0 ? "<p>مفيش إشعارات.</p>" : "";
-            
             notifs.forEach(n => {
                 const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
                 div.innerHTML = `<p>${n.message}</p><small>${n.timestamp.toDate().toLocaleString('ar-EG')}</small>`;
                 notifList.appendChild(div);
             });
-
             const batch = writeBatch(db);
             snapshot.forEach(doc => { if (!doc.data().read) { batch.update(doc.ref, { read: true }); } });
             await batch.commit(); notifBadge.style.display = 'none';
@@ -447,12 +442,25 @@
             finally { submitTaskBtn.innerText = "إرسال للقائد"; submitTaskBtn.disabled = false; }
         });
 
-        // --- 7. لوحة القائد ---
-        leaderBtn.addEventListener('click', () => {
+        // --- 7. لوحة القائد (العادي) ---
+        leaderBtn.addEventListener('click', async () => {
             const password = prompt("ادخل الرقم السري للقائد:");
-            if (password === "9999") {
+            if (!password) return;
+            
+            // فحص لو الكود 9999 (احتياطي) أو موجود في قايمة القادة
+            let isLeader = false;
+            if (password === "9999") { isLeader = true; } 
+            else {
+                const q = query(collection(db, "Leaders"), where("pin", "==", password));
+                const snap = await getDocs(q);
+                if (!snap.empty) { isLeader = true; }
+            }
+
+            if (isLeader) {
                 dashboardSection.style.display = 'none'; loginSection.style.display = 'none'; superAdminSection.style.display = 'none'; leaderSection.style.display = 'block';
                 loadPendingTasks(); loadChildrenList(); loadLeaderPurchases(); checkLeaderNotifications();
+            } else {
+                alert("كود غير صحيح!");
             }
         });
         backToAppBtn.addEventListener('click', () => { leaderSection.style.display = 'none'; loginSection.style.display = 'block'; });
@@ -462,7 +470,10 @@
             const password = prompt("ادخل الرقم السري للقائد الأعلى:");
             if (password === "1111") {
                 dashboardSection.style.display = 'none'; loginSection.style.display = 'none'; leaderSection.style.display = 'none'; superAdminSection.style.display = 'block';
-                loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore();
+                
+                // تحميل كل حاجة
+                loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases();
+                loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders();
             }
         });
         backFromSuperBtn.addEventListener('click', () => { superAdminSection.style.display = 'none'; loginSection.style.display = 'block'; });
@@ -470,13 +481,18 @@
 
         document.querySelectorAll('.tab-btn').forEach(btn => {
             btn.addEventListener('click', (e) => {
-                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-                document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-                e.target.classList.add('active'); document.getElementById(e.target.dataset.target).style.display = 'block';
+                // إزالة النشاط من كل التابات في نفس اللوحة
+                const parent = e.target.closest('.leader-tabs');
+                parent.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                const section = parent.parentElement;
+                section.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+                
+                e.target.classList.add('active'); 
+                document.getElementById(e.target.dataset.target).style.display = 'block';
             });
         });
 
-        // إشعارات القائد
+        // --- 9. دوال القائد العادي (الموافقات، الأطفال، المشتريات) ---
         async function checkLeaderNotifications() {
             const q = query(collection(db, "LeaderNotifications"), where("read", "==", false));
             const snap = await getDocs(q);
@@ -501,7 +517,6 @@
         });
         closeLeaderNotifBtn.addEventListener('click', () => leaderNotifModal.style.display = 'none');
 
-        // إدارة المشتريات (المستودع للقائد)
         async function loadLeaderPurchases() {
             leaderPurchasesList.innerHTML = "<p>جاري التحميل...</p>";
             const pSnap = await getDocs(collection(db, "Purchases"));
@@ -534,10 +549,9 @@
         window.toggleDelivery = async (id, type, currentStatus) => {
             const coll = type === 'personal' ? "Purchases" : "TeamPurchases";
             await updateDoc(doc(db, coll, id), { delivered: !currentStatus });
-            loadLeaderPurchases();
+            loadLeaderPurchases(); loadSuperPurchases();
         };
 
-        // --- باقي دوال لوحة القائد (الموافقات، الأطفال) ---
         async function loadPendingTasks() {
             pendingList.innerHTML = "<p>جاري التحميل...</p>";
             const querySnapshot = await getDocs(collection(db, "Submissions"));
@@ -574,7 +588,7 @@
                     if(!teamSnap.empty) await updateDoc(doc(db, "Teams", teamSnap.docs[0].id), { totalXP: increment(xp || 10) });
                 }
                 await createNotification(childId, `تمت الموافقة على مهمة (${taskName})! 🎉 كسبت +${xp} خبرة.`);
-                alert("تمت الموافقة!"); loadPendingTasks();
+                alert("تمت الموافقة!"); loadPendingTasks(); loadSuperPendingTasks();
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
@@ -583,7 +597,7 @@
             try {
                 await updateDoc(doc(db, "Submissions", subId), { status: "rejected" });
                 await createNotification(childId, `تم رفض صورة مهمة (${taskName}). ❌`);
-                loadPendingTasks();
+                loadPendingTasks(); loadSuperPendingTasks();
             } catch (error) { alert("خطأ: " + error.message); }
         };
 
@@ -595,7 +609,7 @@
                 const data = docSnap.data();
                 const card = document.createElement('div'); card.className = 'child-manage-card';
                 card.style.cursor = "pointer";
-                card.onclick = () => openChildProfile(docSnap.id);
+                card.onclick = () => openChildProfile(docSnap.id, 'leader');
                 card.innerHTML = `
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
@@ -607,8 +621,82 @@
             });
         }
 
-        // --- فتح ملف الطفل للقائد ---
-        window.openChildProfile = async (childId) => {
+        // --- 10. دوال القائد الأعلى (نفس الوظايف بس في لوحة تانية) ---
+        async function loadSuperPendingTasks() {
+            superPendingList.innerHTML = "<p>جاري التحميل...</p>";
+            const querySnapshot = await getDocs(collection(db, "Submissions"));
+            superPendingList.innerHTML = ""; let count = 0;
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                if (data.status === "pending") {
+                    count++;
+                    const dateStr = data.timestamp ? data.timestamp.toDate().toLocaleString('ar-EG') : 'غير محدد';
+                    const card = document.createElement('div'); card.className = 'leader-card';
+                    card.innerHTML = `
+                        <h3>${data.childName} - ${data.taskName}</h3>
+                        <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                        <img src="${data.photoURL}">
+                        <div class="action-btns">
+                            <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}')">موافقة ✅</button>
+                            <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}')">رفض ❌</button>
+                        </div>`;
+                    superPendingList.appendChild(card);
+                }
+            });
+            if (count === 0) superPendingList.innerHTML = "<p>مفيش مهام مستنية.</p>";
+        }
+
+        async function loadSuperChildrenList() {
+            superChildrenList.innerHTML = "<p>جاري التحميل...</p>";
+            const querySnapshot = await getDocs(collection(db, "Children"));
+            superChildrenList.innerHTML = "";
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const card = document.createElement('div'); card.className = 'child-manage-card';
+                card.style.cursor = "pointer";
+                card.onclick = () => openChildProfile(docSnap.id, 'super');
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
+                        <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
+                    </div>
+                    <div style="font-size:12px; color:#666; margin-top:5px;">XP: ${data.xp||0} | Coins: ${data.coins||0}</div>
+                `;
+                superChildrenList.appendChild(card);
+            });
+        }
+
+        async function loadSuperPurchases() {
+            superPurchasesList.innerHTML = "<p>جاري التحميل...</p>";
+            const pSnap = await getDocs(collection(db, "Purchases"));
+            let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
+            const tpSnap = await getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")));
+            let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
+
+            let all = [...purchases, ...teamPurchases];
+            all.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+
+            superPurchasesList.innerHTML = all.length === 0 ? "<p>مفيش مشتريات.</p>" : "";
+            all.forEach(item => {
+                let title = item.type === 'personal' ? `${item.childName} اشترى: ${item.itemName}` : `فريق ${item.teamName} اشترى: ${item.itemName}`;
+                let statusColor = item.delivered ? '#2ed573' : '#ff4757';
+                let statusText = item.delivered ? 'تم التسليم' : 'لم يتم التسليم';
+                let btnText = item.delivered ? 'إلغاء التسليم' : 'تأكيد التسليم';
+
+                superPurchasesList.innerHTML += `
+                    <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
+                        <strong>${title}</strong>
+                        <small>${item.timestamp.toDate().toLocaleString('ar-EG')}</small>
+                        <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
+                            <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
+                            <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered})" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                        </div>
+                    </div>`;
+            });
+        }
+
+        // --- 11. ملف الطفل (للقائد والقائد الأعلى) والتعديل عليه ---
+        window.openChildProfile = async (childId, mode = 'leader') => {
             currentViewingChildId = childId;
             childProfileModal.style.display = 'flex';
             profileContent.innerHTML = "<p>جاري التحميل...</p>";
@@ -634,12 +722,32 @@
 
                 profileContent.innerHTML = `
                     <div style="text-align:right;">
-                        <h3 style="color:#0984e3; margin-bottom:5px;">${child.name}</h3>
-                        <p style="font-size:13px; margin:2px 0;"><b>الفريق:</b> ${child.team || 'بدون'}</p>
-                        <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
-                        <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
-                        <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
-                        <p style="font-size:13px; margin:2px 0; color:#e67e22;"><b>آخر دخول:</b> ${lastLoginTxt}</p>
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
+                            <h3 style="color:#0984e3; margin:0;">${child.name}</h3>
+                            <button onclick="toggleChildEditForm('${childId}', true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ✏️</button>
+                        </div>
+                        
+                        <div id="child-info-view">
+                            <p style="font-size:13px; margin:2px 0;"><b>الفريق:</b> ${child.team || 'بدون'}</p>
+                            <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
+                            <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
+                            <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
+                            <p style="font-size:13px; margin:2px 0; color:#e67e22;"><b>آخر دخول:</b> ${lastLoginTxt}</p>
+                        </div>
+
+                        <div id="child-edit-form" style="display:none; background:#f9f9f9; padding:10px; border-radius:5px; margin-bottom:10px;">
+                            <input type="text" id="edit-child-name" value="${child.name}" placeholder="الاسم" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <input type="text" id="edit-child-pin" value="${child.pin}" placeholder="الكود السري" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <input type="text" id="edit-child-team" value="${child.team}" placeholder="الفريق" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <input type="text" id="edit-child-phone" value="${child.phone || ''}" placeholder="التليفون" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <input type="text" id="edit-child-address" value="${child.address || ''}" placeholder="العنوان" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <input type="text" id="edit-child-dob" value="${child.dob || ''}" placeholder="تاريخ الميلاد" style="width:100%; margin-bottom:5px; padding:5px;">
+                            <div style="display:flex; gap:5px;">
+                                <button onclick="saveChildData('${childId}')" style="flex:1; background:#2ed573; color:white; border:none; padding:5px; border-radius:5px;">حفظ</button>
+                                <button onclick="toggleChildEditForm('${childId}', false)" style="flex:1; background:#ff4757; color:white; border:none; padding:5px; border-radius:5px;">إلغاء</button>
+                            </div>
+                        </div>
+
                         <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
                         <p style="font-size:14px; margin:2px 0;"><b>XP:</b> ${child.xp||0} | <b>Coins:</b> ${child.coins||0} | <b>Level:</b> ${calculateLevel(child.xp||0).level}</p>
                         
@@ -661,6 +769,26 @@
             } catch(e) { profileContent.innerHTML = "<p>حدث خطأ.</p>"; }
         };
 
+        window.toggleChildEditForm = (childId, show) => {
+            document.getElementById('child-info-view').style.display = show ? 'none' : 'block';
+            document.getElementById('child-edit-form').style.display = show ? 'block' : 'none';
+        };
+
+        window.saveChildData = async (childId) => {
+            const name = document.getElementById('edit-child-name').value;
+            const pin = document.getElementById('edit-child-pin').value;
+            const team = document.getElementById('edit-child-team').value;
+            const phone = document.getElementById('edit-child-phone').value;
+            const address = document.getElementById('edit-child-address').value;
+            const dob = document.getElementById('edit-child-dob').value;
+
+            try {
+                await updateDoc(doc(db, "Children", childId), { name, pin, team, phone, address, dob });
+                alert("تم حفظ التعديلات!");
+                openChildProfile(childId);
+            } catch(e) { alert("خطأ: " + e.message); }
+        };
+
         window.sendEnvelope = async (childId) => {
             const type = document.getElementById('env-type').value;
             const amount = parseInt(document.getElementById('env-amount').value);
@@ -669,32 +797,57 @@
             if (isNaN(amount) || amount === 0) return alert("اكتب رقم صحيح!");
 
             try {
-                // 1. إضافة الظرف
                 await addDoc(collection(db, "Envelopes"), {
                     childId: childId, type: type, amount: amount, message: message, read: false, timestamp: new Date()
                 });
-
-                // 2. تحديث رصيد الطفل فوراً
                 const updateData = {}; 
                 updateData[type] = increment(amount);
                 await updateDoc(doc(db, "Children", childId), updateData);
-
                 alert("تم إرسال الظرف وتحديث النقط بنجاح!");
-                openChildProfile(childId); // تحديث الشاشة
+                openChildProfile(childId); 
             } catch(e) { alert("خطأ: " + e.message); }
         };
-
         closeChildProfileBtn.addEventListener('click', () => childProfileModal.style.display = 'none');
 
-        // --- 9. دوال القائد الأعلى (Super Admin) ---
-        
+
+        // --- 12. إدارة المهام (للقائد الأعلى) ---
         document.getElementById('add-task-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-task-name').value;
             const xp = parseInt(document.getElementById('new-task-xp').value) || 10;
             const coins = parseInt(document.getElementById('new-task-coins').value) || 10;
             if (!name) return alert("اكتب اسم المهمة!");
-            try { await addDoc(collection(db, "Tasks"), { name, xp, coins }); alert("تمت الإضافة!"); document.getElementById('new-task-name').value = ""; loadAvailableTasks(); } catch (error) { alert("خطأ"); }
+            
+            try {
+                if (editTaskId) {
+                    await updateDoc(doc(db, "Tasks", editTaskId), { name, xp, coins });
+                    alert("تم تعديل المهمة!");
+                } else {
+                    await addDoc(collection(db, "Tasks"), { name, xp, coins });
+                    alert("تمت الإضافة!");
+                }
+                resetTaskForm();
+                loadAvailableTasks();
+            } catch (error) { alert("خطأ"); }
         });
+
+        window.editTask = (id, name, xp, coins) => {
+            editTaskId = id;
+            document.getElementById('new-task-name').value = name;
+            document.getElementById('new-task-xp').value = xp;
+            document.getElementById('new-task-coins').value = coins;
+            document.getElementById('add-task-btn').innerText = "حفظ التعديلات ✅";
+            document.getElementById('cancel-task-edit').style.display = 'block';
+            window.scrollTo(0, 0); // طلوع لفوق
+        };
+
+        window.resetTaskForm = () => {
+            editTaskId = null;
+            document.getElementById('new-task-name').value = "";
+            document.getElementById('new-task-xp').value = 10;
+            document.getElementById('new-task-coins').value = 10;
+            document.getElementById('add-task-btn').innerText = "إضافة المهمة";
+            document.getElementById('cancel-task-edit').style.display = 'none';
+        };
 
         async function loadAvailableTasks() {
             availableTasksList.innerHTML = "";
@@ -702,11 +855,52 @@
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const div = document.createElement('div'); div.className = "mini-task";
-                div.innerHTML = `<span>${data.name} (XP:${data.xp} | C:${data.coins})</span><button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                div.innerHTML = `<span>${data.name} (XP:${data.xp} | C:${data.coins})</span>
+                                 <div>
+                                    <button onclick="editTask('${docSnap.id}', '${data.name}', ${data.xp}, ${data.coins})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                                    <button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
+                                 </div>`;
                 availableTasksList.appendChild(div);
             });
         }
         window.deleteTask = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); };
+
+        // --- 13. إدارة الفرق (للقائد الأعلى) ---
+        document.getElementById('add-team-btn').addEventListener('click', async () => {
+            const name = document.getElementById('new-team-name').value;
+            const leaderName = document.getElementById('new-team-leader').value;
+            if (!name || !leaderName) return alert("اكتب اسم الفرقة واسم القائد!");
+            
+            try {
+                if (editTeamId) {
+                    await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName });
+                    alert("تم تعديل الفرقة!");
+                } else {
+                    await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 });
+                    alert("تمت الإضافة!");
+                }
+                resetTeamForm();
+                loadAdminTeams(); 
+                loadTeamsDropdown();
+            } catch (error) { alert("خطأ"); }
+        });
+
+        window.editTeam = (id, name, leaderName) => {
+            editTeamId = id;
+            document.getElementById('new-team-name').value = name;
+            document.getElementById('new-team-leader').value = leaderName;
+            document.getElementById('add-team-btn').innerText = "حفظ التعديلات ✅";
+            document.getElementById('cancel-team-edit').style.display = 'block';
+            window.scrollTo(0, 0);
+        };
+
+        window.resetTeamForm = () => {
+            editTeamId = null;
+            document.getElementById('new-team-name').value = "";
+            document.getElementById('new-team-leader').value = "";
+            document.getElementById('add-team-btn').innerText = "إضافة الفرقة";
+            document.getElementById('cancel-team-edit').style.display = 'none';
+        };
 
         async function loadAdminTeams() {
             adminTeamsList.innerHTML = "";
@@ -714,20 +908,27 @@
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const div = document.createElement('div'); div.className = "mini-task";
-                div.innerHTML = `<span>${data.name} (القائد: ${data.leaderName || 'غير محدد'})</span><button onclick="deleteTeam('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                div.innerHTML = `<span>${data.name} (القائد: ${data.leaderName || 'غير محدد'})</span>
+                                 <div>
+                                    <button onclick="editTeam('${docSnap.id}', '${data.name}', '${data.leaderName||''}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                                    <button onclick="deleteTeam('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
+                                 </div>`;
                 adminTeamsList.appendChild(div);
             });
+            loadTeamsDropdown();
         }
-
-        document.getElementById('add-team-btn').addEventListener('click', async () => {
-            const name = document.getElementById('new-team-name').value;
-            const leaderName = document.getElementById('new-team-leader').value;
-            if (!name || !leaderName) return alert("اكتب اسم الفرقة واسم القائد!");
-            try { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); document.getElementById('new-team-name').value = ""; document.getElementById('new-team-leader').value=""; loadAdminTeams(); } catch (error) { alert("خطأ"); }
-        });
         window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return; await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); };
 
-        // إضافة طفل جديد (للقائد الأعلى)
+        async function loadTeamsDropdown() {
+            const select = document.getElementById('new-child-team');
+            if(!select) return;
+            const teamSnap = await getDocs(collection(db, "Teams"));
+            let options = `<option value="">بدون فريق</option>`;
+            teamSnap.forEach(t => { options += `<option value="${t.data().name}">${t.data().name}</option>`; });
+            select.innerHTML = options;
+        }
+
+        // --- 14. إدارة الأطفال (للقائد الأعلى) ---
         document.getElementById('add-child-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-child-name').value;
             const pin = document.getElementById('new-child-pin').value;
@@ -743,34 +944,99 @@
                 document.getElementById('new-child-name').value = ""; document.getElementById('new-child-pin').value = "";
                 document.getElementById('new-child-dob').value = ""; document.getElementById('new-child-phone').value = "";
                 document.getElementById('new-child-address').value = "";
+                loadSuperChildrenList();
             } catch(e) { alert("خطأ: " + e.message); }
         });
 
-        document.getElementById('add-team-store-item-btn').addEventListener('click', async () => {
-            const name = document.getElementById('new-team-item-name').value;
-            const price = parseInt(document.getElementById('new-team-item-price').value);
-            if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
-            try { await addDoc(collection(db, "TeamStoreItems"), { name, price }); alert("تمت الإضافة!"); document.getElementById('new-team-item-name').value = ""; document.getElementById('new-team-item-price').value = ""; loadAdminTeamStore(); } catch (error) { alert("خطأ"); }
+        // --- 15. إدارة القادة (للقائد الأعلى) ---
+        document.getElementById('add-leader-btn').addEventListener('click', async () => {
+            const name = document.getElementById('new-leader-name').value;
+            const pin = document.getElementById('new-leader-pin').value;
+            const team = document.getElementById('new-leader-team').value;
+            if (!name || !pin) return alert("اكتب اسم القائد والكود!");
+
+            try {
+                if (editLeaderId) {
+                    await updateDoc(doc(db, "Leaders", editLeaderId), { name, pin, team });
+                    alert("تم تعديل القائد!");
+                } else {
+                    await addDoc(collection(db, "Leaders"), { name, pin, team });
+                    alert("تمت إضافة القائد!");
+                }
+                resetLeaderForm();
+                loadAdminLeaders();
+            } catch(e) { alert("خطأ: " + e.message); }
         });
 
-        async function loadAdminTeamStore() {
-            adminTeamStoreList.innerHTML = "";
-            const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
+        window.editLeader = (id, name, pin, team) => {
+            editLeaderId = id;
+            document.getElementById('new-leader-name').value = name;
+            document.getElementById('new-leader-pin').value = pin;
+            document.getElementById('new-leader-team').value = team;
+            document.getElementById('add-leader-btn').innerText = "حفظ التعديلات ✅";
+            document.getElementById('cancel-leader-edit').style.display = 'block';
+            window.scrollTo(0, 0);
+        };
+
+        window.resetLeaderForm = () => {
+            editLeaderId = null;
+            document.getElementById('new-leader-name').value = "";
+            document.getElementById('new-leader-pin').value = "";
+            document.getElementById('add-leader-btn').innerText = "إضافة القائد";
+            document.getElementById('cancel-leader-edit').style.display = 'none';
+        };
+
+        async function loadAdminLeaders() {
+            adminLeadersList.innerHTML = "";
+            const querySnapshot = await getDocs(collection(db, "Leaders"));
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const div = document.createElement('div'); div.className = "mini-task";
-                div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button onclick="deleteTeamStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
-                adminTeamStoreList.appendChild(div);
+                div.innerHTML = `<span>${data.name} (كود: ${data.pin} | فريق: ${data.team || 'عام'})</span>
+                                 <div>
+                                    <button onclick="editLeader('${docSnap.id}', '${data.name}', '${data.pin}', '${data.team||''}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                                    <button onclick="deleteLeader('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
+                                 </div>`;
+                adminLeadersList.appendChild(div);
             });
         }
-        window.deleteTeamStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); };
+        window.deleteLeader = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Leaders", id)); loadAdminLeaders(); };
 
+        // --- 16. إدارة منتجات السوق (شخصي وجماعي) ---
         document.getElementById('add-store-item-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-item-name').value;
             const price = parseInt(document.getElementById('new-item-price').value);
             if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
-            try { await addDoc(collection(db, "StoreItems"), { name, price }); alert("تمت الإضافة!"); document.getElementById('new-item-name').value = ""; document.getElementById('new-item-price').value = ""; loadAdminStore(); } catch (error) { alert("خطأ"); }
+            
+            try {
+                if (editStoreId) {
+                    await updateDoc(doc(db, "StoreItems", editStoreId), { name, price });
+                    alert("تم التعديل!");
+                } else {
+                    await addDoc(collection(db, "StoreItems"), { name, price });
+                    alert("تمت الإضافة!");
+                }
+                resetStoreForm();
+                loadAdminStore();
+            } catch (error) { alert("خطأ"); }
         });
+
+        window.editStoreItem = (id, name, price) => {
+            editStoreId = id;
+            document.getElementById('new-item-name').value = name;
+            document.getElementById('new-item-price').value = price;
+            document.getElementById('add-store-item-btn').innerText = "حفظ التعديلات ✅";
+            document.getElementById('cancel-store-edit').style.display = 'block';
+            window.scrollTo(0, 0);
+        };
+
+        window.resetStoreForm = () => {
+            editStoreId = null;
+            document.getElementById('new-item-name').value = "";
+            document.getElementById('new-item-price').value = "";
+            document.getElementById('add-store-item-btn').innerText = "إضافة المنتج";
+            document.getElementById('cancel-store-edit').style.display = 'none';
+        };
 
         async function loadAdminStore() {
             adminStoreList.innerHTML = "";
@@ -778,13 +1044,70 @@
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const div = document.createElement('div'); div.className = "mini-task";
-                div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button onclick="deleteStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>`;
+                div.innerHTML = `<span>${data.name} - ${data.price} Coins</span>
+                                 <div>
+                                    <button onclick="editStoreItem('${docSnap.id}', '${data.name}', ${data.price})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                                    <button onclick="deleteStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
+                                 </div>`;
                 adminStoreList.appendChild(div);
             });
         }
         window.deleteStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); };
 
-        // --- 10. فتح وغلق المودالز (الطفل) ---
+        // --- 17. إدارة سوق الفريق ---
+        document.getElementById('add-team-store-item-btn').addEventListener('click', async () => {
+            const name = document.getElementById('new-team-item-name').value;
+            const price = parseInt(document.getElementById('new-team-item-price').value);
+            if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+            
+            try {
+                if (editTeamStoreId) {
+                    await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price });
+                    alert("تم التعديل!");
+                } else {
+                    await addDoc(collection(db, "TeamStoreItems"), { name, price });
+                    alert("تمت الإضافة!");
+                }
+                resetTeamStoreForm();
+                loadAdminTeamStore();
+            } catch (error) { alert("خطأ"); }
+        });
+
+        window.editTeamStoreItem = (id, name, price) => {
+            editTeamStoreId = id;
+            document.getElementById('new-team-item-name').value = name;
+            document.getElementById('new-team-item-price').value = price;
+            document.getElementById('add-team-store-item-btn').innerText = "حفظ التعديلات ✅";
+            document.getElementById('cancel-team-store-edit').style.display = 'block';
+            window.scrollTo(0, 0);
+        };
+
+        window.resetTeamStoreForm = () => {
+            editTeamStoreId = null;
+            document.getElementById('new-team-item-name').value = "";
+            document.getElementById('new-team-item-price').value = "";
+            document.getElementById('add-team-store-item-btn').innerText = "إضافة المنتج";
+            document.getElementById('cancel-team-store-edit').style.display = 'none';
+        };
+
+        async function loadAdminTeamStore() {
+            adminTeamStoreList.innerHTML = "";
+            const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
+            querySnapshot.forEach((docSnap) => {
+                const data = docSnap.data();
+                const div = document.createElement('div'); div.className = "mini-task";
+                div.innerHTML = `<span>${data.name} - ${data.price} Coins</span>
+                                 <div>
+                                    <button onclick="editTeamStoreItem('${docSnap.id}', '${data.name}', ${data.price})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                                    <button onclick="deleteTeamStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
+                                 </div>`;
+                adminTeamStoreList.appendChild(div);
+            });
+        }
+        window.deleteTeamStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); };
+
+
+        // --- 18. فتح وغلق المودالز للطفل ---
         storeBtn.addEventListener('click', async () => {
             storeModal.style.display = 'flex';
             storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
@@ -984,7 +1307,7 @@
         .admin-section { background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 20px; text-align: right; border: 1px solid #ddd; }
         .admin-section input, .admin-section select { width: 90%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 5px; }
         .admin-section button { background: #0984e3; color: white; border: none; padding: 10px; border-radius: 5px; width: 100%; font-weight: bold; }
-        .mini-task { display: flex; justify-content: space-between; background: white; padding: 8px; border-radius: 5px; margin-bottom: 5px; border: 1px solid #eee; font-size: 14px;}
+        .mini-task { display: flex; justify-content: space-between; background: white; padding: 8px; border-radius: 5px; margin-bottom: 5px; border: 1px solid #eee; font-size: 14px; align-items:center;}
         .child-manage-card { background: white; border: 1px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; text-align: right; transition: 0.2s;}
         .child-manage-card:hover { border-color: #0984e3; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         
@@ -1069,63 +1392,98 @@
         <div id="super-admin-section">
             <h1>لوحة القائد الأعلى 👑👑</h1>
             <div class="leader-tabs">
-                <button class="tab-btn active" data-target="super-tab-tasks">المهام</button>
-                <button class="tab-btn" data-target="super-tab-children">إدارة الفرق والأطفال</button>
+                <button class="tab-btn active" data-target="super-tab-pending">الموافقات</button>
+                <button class="tab-btn" data-target="super-tab-children">الأطفال</button>
+                <button class="tab-btn" data-target="super-tab-purchases">المشتريات</button>
+                <button class="tab-btn" data-target="super-tab-tasks">المهام</button>
+                <button class="tab-btn" data-target="super-tab-teams">الفرق</button>
+                <button class="tab-btn" data-target="super-tab-leaders">القادة</button>
                 <button class="tab-btn" data-target="super-tab-store">السوق</button>
             </div>
 
-            <!-- تبويب المهام -->
-            <div id="super-tab-tasks" class="tab-content">
-                <div class="admin-section">
-                    <h3>إضافة مهمة جديدة ➕</h3>
-                    <input type="text" id="new-task-name" placeholder="اسم المهمة">
-                    <input type="number" id="new-task-xp" placeholder="نقط الخبرة (XP)" value="10">
-                    <input type="number" id="new-task-coins" placeholder="العملات (Coins)" value="10">
-                    <button id="add-task-btn">إضافة المهمة</button>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
-                    <h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
-                </div>
+            <!-- الموافقات -->
+            <div id="super-tab-pending" class="tab-content">
+                <div id="super-pending-list"></div>
             </div>
-
-            <!-- تبويب إدارة الفرق والأطفال -->
+            
+            <!-- الأطفال -->
             <div id="super-tab-children" class="tab-content" style="display: none;">
-                <div class="admin-section">
-                    <h3>إضافة فرقة جديدة ➕</h3>
-                    <input type="text" id="new-team-name" placeholder="اسم الفرقة">
-                    <input type="text" id="new-team-leader" placeholder="اسم القائد المسؤول">
-                    <button id="add-team-btn">إضافة الفرقة</button>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>الفرق:</h4><div id="admin-teams-list"></div>
-                </div>
-
                 <div class="admin-section">
                     <h3>إضافة طفل جديد ➕</h3>
                     <input type="text" id="new-child-name" placeholder="اسم الطفل">
                     <input type="text" id="new-child-pin" placeholder="كود الدخول (PIN)">
                     <select id="new-child-team">
                         <option value="">بدون فريق</option>
-                        <!-- سيتم ملؤها بالفرق -->
                     </select>
                     <input type="text" id="new-child-dob" placeholder="تاريخ الميلاد (مثال: 2010-05-15)">
                     <input type="text" id="new-child-phone" placeholder="رقم التليفون">
                     <input type="text" id="new-child-address" placeholder="العنوان">
                     <button id="add-child-btn">إضافة الطفل</button>
                 </div>
+                <div id="super-children-list"></div>
             </div>
 
-            <!-- تبويب السوق -->
+            <!-- المشتريات -->
+            <div id="super-tab-purchases" class="tab-content" style="display: none;">
+                <h4>سجل المشتريات (للتسليم):</h4>
+                <div id="super-purchases-list"></div>
+            </div>
+
+            <!-- المهام -->
+            <div id="super-tab-tasks" class="tab-content" style="display: none;">
+                <div class="admin-section">
+                    <h3>إضافة / تعديل مهمة ➕</h3>
+                    <input type="text" id="new-task-name" placeholder="اسم المهمة">
+                    <input type="number" id="new-task-xp" placeholder="نقط الخبرة (XP)" value="10">
+                    <input type="number" id="new-task-coins" placeholder="العملات (Coins)" value="10">
+                    <button id="add-task-btn">إضافة المهمة</button>
+                    <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
+                    <h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
+                </div>
+            </div>
+
+            <!-- الفرق -->
+            <div id="super-tab-teams" class="tab-content" style="display: none;">
+                <div class="admin-section">
+                    <h3>إضافة / تعديل فرقة ➕</h3>
+                    <input type="text" id="new-team-name" placeholder="اسم الفرقة">
+                    <input type="text" id="new-team-leader" placeholder="اسم القائد المسؤول">
+                    <button id="add-team-btn">إضافة الفرقة</button>
+                    <button id="cancel-team-edit" onclick="resetTeamForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>الفرق:</h4><div id="admin-teams-list"></div>
+                </div>
+            </div>
+
+            <!-- القادة -->
+            <div id="super-tab-leaders" class="tab-content" style="display: none;">
+                <div class="admin-section">
+                    <h3>إضافة / تعديل قائد ➕</h3>
+                    <input type="text" id="new-leader-name" placeholder="اسم القائد">
+                    <input type="text" id="new-leader-pin" placeholder="الكود السري للقائد">
+                    <input type="text" id="new-leader-team" placeholder="الفرقة المسؤول عنها (اختياري)">
+                    <button id="add-leader-btn">إضافة القائد</button>
+                    <button id="cancel-leader-edit" onclick="resetLeaderForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>قائمة القادة:</h4><div id="admin-leaders-list"></div>
+                </div>
+            </div>
+
+            <!-- السوق -->
             <div id="super-tab-store" class="tab-content" style="display: none;">
                 <div class="admin-section">
-                    <h3>إضافة منتج للسوق الشخصي ➕</h3>
+                    <h3>إضافة / تعديل منتج للسوق الشخصي ➕</h3>
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-item-price" placeholder="السعر">
                     <button id="add-store-item-btn">إضافة المنتج</button>
+                    <button id="cancel-store-edit" onclick="resetStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات السوق الشخصي:</h4><div id="admin-store-list"></div>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة منتج لسوق الفريق ➕</h3>
+                    <h3>إضافة / تعديل منتج لسوق الفريق ➕</h3>
                     <input type="text" id="new-team-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-team-item-price" placeholder="السعر">
                     <button id="add-team-store-item-btn">إضافة المنتج</button>
+                    <button id="cancel-team-store-edit" onclick="resetTeamStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات سوق الفريق:</h4><div id="admin-team-store-list"></div>
                 </div>
             </div>
