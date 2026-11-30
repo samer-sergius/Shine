@@ -373,12 +373,15 @@ window.voteTeamPurchase = async (purchaseId, vote) => {
 
         if (vote) {
             await updateDoc(purchaseRef, { votes: arrayUnion(currentChildId) });
+            
+            // بنجيب البيانات المحدثة بعد ما صوتنا عشان نعد صح
+            const updatedPSnap = await getDoc(purchaseRef);
+            const currentVotes = updatedPSnap.data().votes.length;
+
             const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", pData.teamName)));
             const totalMembers = teamMembers.size;
-            // 🛠️ تم تعديل تصويت الفريق هنا لضمان الدقة
-            const updatedVotes = pData.votes.includes(currentChildId) ? pData.votes.length : pData.votes.length + 1;
 
-            if (updatedVotes >= totalMembers) {
+            if (currentVotes >= totalMembers) {
                 await updateDoc(purchaseRef, { status: "approved" });
                 await updateDoc(doc(db, "Teams", pData.teamId), { teamCoins: increment(-pData.price) });
                 await createLeaderNotification(`فريق ${pData.teamName} اشترى ${pData.itemName}.`, pData.teamName);
@@ -387,7 +390,7 @@ window.voteTeamPurchase = async (purchaseId, vote) => {
                 }
                 alert("تمت الموافقة من الجميع! تم خصم المبلغ وإضافة الهدية لمستودع الفرقة.");
             } else {
-                alert("تم تسجيل موافقتك! بانتظار باقي الفريق.");
+                alert(`تم تسجيل موافقتك! (${currentVotes} من ${totalMembers}). بانتظار باقي الفريق.`);
             }
         } else {
             await updateDoc(purchaseRef, { status: "rejected" });
