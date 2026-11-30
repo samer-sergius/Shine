@@ -3,10 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>E3DADI - تجهيزي</title>
+    <title>E3DADI - تجريبي</title>
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-        import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+        import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -41,12 +41,18 @@
         const tasksContainer = document.getElementById('tasks-container');
         const childLeaderName = document.getElementById('child-leader-name');
         
-        // إشعارات الطفل والمودالز
+        // إشعارات الطفل والظرف
         const notifBtn = document.getElementById('notif-btn');
         const notifBadge = document.getElementById('notif-badge');
         const notifModal = document.getElementById('notif-modal');
         const closeNotifBtn = document.getElementById('close-notif-btn');
         const notifList = document.getElementById('notif-list');
+
+        const envBtn = document.getElementById('env-btn');
+        const envBadge = document.getElementById('env-badge');
+        const envModal = document.getElementById('env-modal');
+        const closeEnvBtn = document.getElementById('close-env-btn');
+        const envList = document.getElementById('env-list');
 
         const storeBtn = document.getElementById('store-btn');
         const storeModal = document.getElementById('store-modal');
@@ -100,6 +106,12 @@
         const childrenList = document.getElementById('children-list');
         const leaderPurchasesList = document.getElementById('leader-purchases-list');
 
+        // مودال ملف الطفل للقائد
+        const childProfileModal = document.getElementById('child-profile-modal');
+        const closeChildProfileBtn = document.getElementById('close-child-profile-btn');
+        const profileContent = document.getElementById('profile-content');
+        let currentViewingChildId = "";
+
         // لوحة القائد الأعلى
         const superAdminBtn = document.getElementById('super-admin-btn');
         const backFromSuperBtn = document.getElementById('back-from-super');
@@ -125,12 +137,11 @@
             return { level, progress };
         }
 
-        // --- 1. دوال الإشعارات ---
+        // --- 1. دوال الإشعارات والظرف ---
         async function createNotification(childId, message) {
             const coll = collection(db, "Notifications");
             await addDoc(coll, { childId, message, read: false, timestamp: new Date() });
             
-            // مسح الأقدم لو زاد عن 15
             const q = query(coll, where("childId", "==", childId));
             const snap = await getDocs(q);
             let notifs = [];
@@ -138,9 +149,7 @@
             if (notifs.length > 15) {
                 notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
                 const toDelete = notifs.slice(0, notifs.length - 15);
-                for (let n of toDelete) {
-                    await deleteDoc(doc(db, "Notifications", n.id));
-                }
+                for (let n of toDelete) await deleteDoc(doc(db, "Notifications", n.id));
             }
         }
 
@@ -148,18 +157,47 @@
             const coll = collection(db, "LeaderNotifications");
             await addDoc(coll, { message, read: false, timestamp: new Date() });
             
-            // مسح الأقدم لو زاد عن 15
             const snap = await getDocs(coll);
             let notifs = [];
             snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
             if (notifs.length > 15) {
                 notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
                 const toDelete = notifs.slice(0, notifs.length - 15);
-                for (let n of toDelete) {
-                    await deleteDoc(doc(db, "LeaderNotifications", n.id));
-                }
+                for (let n of toDelete) await deleteDoc(doc(db, "LeaderNotifications", n.id));
             }
         }
+
+        async function checkEnvelopes() {
+            const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
+            const snap = await getDocs(q);
+            if (snap.size > 0) { envBadge.innerText = snap.size; envBadge.style.display = 'block'; } else { envBadge.style.display = 'none'; }
+        }
+
+        envBtn.addEventListener('click', async () => {
+            envModal.style.display = 'flex'; envList.innerHTML = "<p>جاري التحميل...</p>";
+            const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId));
+            const snap = await getDocs(q);
+            let envs = []; snap.forEach(d => envs.push({ id: d.id, ...d.data() }));
+            envs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+            
+            envList.innerHTML = envs.length === 0 ? "<p>مفيش ظروف جديدة.</p>" : "";
+            envs.forEach(e => {
+                let typeTxt = e.type === 'xp' ? "نقط خبرة (XP)" : "عملات (Coins)";
+                let color = e.amount > 0 ? '#2ed573' : '#ff4757';
+                let sign = e.amount > 0 ? '+' : '';
+                envList.innerHTML += `
+                    <div class="env-item ${e.read ? 'read' : 'unread'}">
+                        <h4 style="margin:0 0 5px 0; color:${color};">${sign}${e.amount} ${typeTxt}</h4>
+                        <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${e.message}</p>
+                        <small style="color:#888;">${e.timestamp.toDate().toLocaleString('ar-EG')}</small>
+                    </div>`;
+            });
+
+            const batch = writeBatch(db);
+            snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
+            await batch.commit(); envBadge.style.display = 'none';
+        });
+        closeEnvBtn.addEventListener('click', () => envModal.style.display = 'none');
 
         // --- 2. دخول الطفل ---
         loginBtn.addEventListener('click', async () => {
@@ -177,6 +215,9 @@
                 });
                 
                 if (foundChild) {
+                    // تسجيل آخر دخول
+                    await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
+
                     welcomeName.innerText = `أهلاً يا ${foundChild.name}! 👋`;
                     const xp = foundChild.xp || 0;
                     currentChildCoins = foundChild.coins || 0;
@@ -198,7 +239,7 @@
                     }
 
                     loginSection.style.display = 'none'; dashboardSection.style.display = 'block';
-                    loadChildTasks(); checkUnreadNotifications();
+                    loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
                 } else {
                     errorMsg.innerText = "الرقم السري غير موجود!"; errorMsg.style.display = 'block';
                 }
@@ -547,58 +588,103 @@
         };
 
         async function loadChildrenList() {
-            childrenList.innerHTML = "";
-            const teamSnap = await getDocs(collection(db, "Teams"));
-            let teamOptions = `<option value="">بدون فريق</option>`;
-            teamSnap.forEach(t => { teamOptions += `<option value="${t.data().name}">${t.data().name}</option>`; });
-
+            childrenList.innerHTML = "<p>جاري التحميل...</p>";
             const querySnapshot = await getDocs(collection(db, "Children"));
+            childrenList.innerHTML = "";
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
                 const card = document.createElement('div'); card.className = 'child-manage-card';
+                card.style.cursor = "pointer";
+                card.onclick = () => openChildProfile(docSnap.id);
                 card.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
-                        <h4 style="margin:0;">${data.name} (${data.team || 'بدون فريق'})</h4>
-                        <span style="font-size:12px; color:#666;">XP: ${data.xp} | C: ${data.coins}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
+                        <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
                     </div>
-                    <div style="display:flex; gap:5px; margin-bottom:10px;">
-                        <select id="team-select-${docSnap.id}" style="flex:1; padding:5px;">${teamOptions}</select>
-                        <button onclick="updateChildTeam('${docSnap.id}')" style="background:#2ed573; color:white; border:none; padding:5px; border-radius:5px; cursor:pointer;">حفظ الفرقة</button>
-                    </div>
-                    <input type="number" id="amount-${docSnap.id}" placeholder="العدد (10 أو -10)" style="width: 100%; padding:8px; margin-bottom:5px;">
-                    <input type="text" id="reason-${docSnap.id}" placeholder="السبب" style="width: 100%; padding:8px; margin-bottom:5px;">
-                    <div style="display:flex; gap:5px;">
-                        <button onclick="adjustChild('${docSnap.id}', 'xp')" style="flex:1; background:#0984e3; color:white; border:none; padding:8px; border-radius:5px;">تعديل XP</button>
-                        <button onclick="adjustChild('${docSnap.id}', 'coins')" style="flex:1; background:#f39c12; color:white; border:none; padding:8px; border-radius:5px;">تعديل Coins</button>
-                    </div>`;
+                    <div style="font-size:12px; color:#666; margin-top:5px;">XP: ${data.xp||0} | Coins: ${data.coins||0}</div>
+                `;
                 childrenList.appendChild(card);
-                setTimeout(() => { const sel = document.getElementById(`team-select-${docSnap.id}`); if(sel) sel.value = data.team || ""; }, 100);
             });
         }
 
-        window.updateChildTeam = async (childId) => {
-            const newTeam = document.getElementById(`team-select-${childId}`).value;
-            try { await updateDoc(doc(db, "Children", childId), { team: newTeam }); alert("تم التحديث!"); loadChildrenList(); } catch (error) { alert("خطأ"); }
+        // --- فتح ملف الطفل للقائد ---
+        window.openChildProfile = async (childId) => {
+            currentViewingChildId = childId;
+            childProfileModal.style.display = 'flex';
+            profileContent.innerHTML = "<p>جاري التحميل...</p>";
+
+            try {
+                const childDoc = await getDoc(doc(db, "Children", childId));
+                if (!childDoc.exists()) return;
+                const child = childDoc.data();
+
+                const subSnap = await getDocs(query(collection(db, "Submissions"), where("childId", "==", childId)));
+                let tasksHtml = "";
+                if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; } 
+                else {
+                    let subs = []; subSnap.forEach(d => subs.push(d.data()));
+                    subs.sort((a,b) => b.timestamp.toDate() - a.timestamp.toDate());
+                    subs.forEach(s => {
+                        let status = s.status === 'approved' ? "✅ مقبولة" : (s.status === 'rejected' ? "❌ مرفوضة" : "⏳ معلقة");
+                        tasksHtml += `<div style="font-size:12px; border-bottom:1px solid #eee; padding:5px 0;">${s.taskName} - ${status} <small>(${s.timestamp.toDate().toLocaleDateString('ar-EG')})</small></div>`;
+                    });
+                }
+
+                const lastLoginTxt = child.lastLogin ? child.lastLogin.toDate().toLocaleString('ar-EG') : 'لم يدخل بعد';
+
+                profileContent.innerHTML = `
+                    <div style="text-align:right;">
+                        <h3 style="color:#0984e3; margin-bottom:5px;">${child.name}</h3>
+                        <p style="font-size:13px; margin:2px 0;"><b>الفريق:</b> ${child.team || 'بدون'}</p>
+                        <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
+                        <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
+                        <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
+                        <p style="font-size:13px; margin:2px 0; color:#e67e22;"><b>آخر دخول:</b> ${lastLoginTxt}</p>
+                        <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
+                        <p style="font-size:14px; margin:2px 0;"><b>XP:</b> ${child.xp||0} | <b>Coins:</b> ${child.coins||0} | <b>Level:</b> ${calculateLevel(child.xp||0).level}</p>
+                        
+                        <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
+                        <h4 style="margin-bottom:5px;">سجل المهام:</h4>
+                        <div style="max-height:100px; overflow-y:auto; background:#f9f9f9; padding:5px; border-radius:5px;">${tasksHtml}</div>
+
+                        <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
+                        <h4 style="margin-bottom:5px; color:#2ed573;">إرسال ظرف (نقط/خصم):</h4>
+                        <select id="env-type" style="width:100%; padding:5px; margin-bottom:5px;">
+                            <option value="xp">نقط خبرة (XP)</option>
+                            <option value="coins">عملات (Coins)</option>
+                        </select>
+                        <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px;">
+                        <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px;">
+                        <button onclick="sendEnvelope('${childId}')" style="background:#2ed573; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer;">إرسال الظرف ✉️</button>
+                    </div>
+                `;
+            } catch(e) { profileContent.innerHTML = "<p>حدث خطأ.</p>"; }
         };
 
-        window.adjustChild = async (childId, type) => {
-            const amount = parseInt(document.getElementById(`amount-${childId}`).value);
-            const reason = document.getElementById(`reason-${childId}`).value || "بدون سبب";
-            if (isNaN(amount)) return alert("اكتب رقم!");
-            if(!confirm("تأكيد التعديل؟")) return;
+        window.sendEnvelope = async (childId) => {
+            const type = document.getElementById('env-type').value;
+            const amount = parseInt(document.getElementById('env-amount').value);
+            const message = document.getElementById('env-message').value || "بدون رسالة";
+
+            if (isNaN(amount) || amount === 0) return alert("اكتب رقم صحيح!");
+
             try {
-                const childRef = doc(db, "Children", childId); const childSnap = await getDoc(childRef); const childData = childSnap.data();
-                const updateData = {}; updateData[type] = increment(amount);
-                await updateDoc(childRef, updateData);
-                if (type === 'xp' && childData.team) {
-                    const q = query(collection(db, "Teams"), where("name", "==", childData.team)); const teamSnap = await getDocs(q);
-                    if(!teamSnap.empty) await updateDoc(doc(db, "Teams", teamSnap.docs[0].id), { totalXP: increment(amount) });
-                }
-                let actionText = amount > 0 ? "زيادة" : "خصم"; let typeName = type === 'xp' ? "الخبرة" : "العملات";
-                await createNotification(childId, `قام القائد بـ ${actionText} ${Math.abs(amount)} من ${typeName}. السبب: ${reason}`);
-                alert("تم التعديل!"); loadChildrenList();
-            } catch (error) { alert("خطأ: " + error.message); }
+                // 1. إضافة الظرف
+                await addDoc(collection(db, "Envelopes"), {
+                    childId: childId, type: type, amount: amount, message: message, read: false, timestamp: new Date()
+                });
+
+                // 2. تحديث رصيد الطفل فوراً
+                const updateData = {}; 
+                updateData[type] = increment(amount);
+                await updateDoc(doc(db, "Children", childId), updateData);
+
+                alert("تم إرسال الظرف وتحديث النقط بنجاح!");
+                openChildProfile(childId); // تحديث الشاشة
+            } catch(e) { alert("خطأ: " + e.message); }
         };
+
+        closeChildProfileBtn.addEventListener('click', () => childProfileModal.style.display = 'none');
 
         // --- 9. دوال القائد الأعلى (Super Admin) ---
         
@@ -640,6 +726,25 @@
             try { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); document.getElementById('new-team-name').value = ""; document.getElementById('new-team-leader').value=""; loadAdminTeams(); } catch (error) { alert("خطأ"); }
         });
         window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return; await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); };
+
+        // إضافة طفل جديد (للقائد الأعلى)
+        document.getElementById('add-child-btn').addEventListener('click', async () => {
+            const name = document.getElementById('new-child-name').value;
+            const pin = document.getElementById('new-child-pin').value;
+            const team = document.getElementById('new-child-team').value;
+            const dob = document.getElementById('new-child-dob').value;
+            const phone = document.getElementById('new-child-phone').value;
+            const address = document.getElementById('new-child-address').value;
+
+            if (!name || !pin) return alert("لازم تكتب الاسم والكود!");
+            try {
+                await addDoc(collection(db, "Children"), { name, pin, team, dob, phone, address, xp: 0, coins: 0 });
+                alert("تمت إضافة الطفل بنجاح!");
+                document.getElementById('new-child-name').value = ""; document.getElementById('new-child-pin').value = "";
+                document.getElementById('new-child-dob').value = ""; document.getElementById('new-child-phone').value = "";
+                document.getElementById('new-child-address').value = "";
+            } catch(e) { alert("خطأ: " + e.message); }
+        });
 
         document.getElementById('add-team-store-item-btn').addEventListener('click', async () => {
             const name = document.getElementById('new-team-item-name').value;
@@ -720,11 +825,9 @@
                 }
                 teamCoinsValue.innerText = currentTeamCoins;
 
-                // حساب عدد أعضاء الفريق للتصويت
                 const membersSnap = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
                 let teamMembersCount = membersSnap.size;
 
-                // جلب طلبات الشراء المعلقة
                 const pQuery = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "voting"));
                 const pSnap = await getDocs(pQuery);
                 
@@ -821,8 +924,8 @@
         #dashboard-section, #leader-section, #super-admin-section { display: none; }
         
         .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-        #notif-btn, #leader-notif-btn { background: #f1f2f6; border: none; padding: 10px 15px; border-radius: 50px; font-size: 20px; cursor: pointer; position: relative;}
-        #notif-badge, #leader-notif-badge { position: absolute; top: -5px; right: -5px; background: #ff4757; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none;}
+        #notif-btn, #env-btn, #leader-notif-btn { background: #f1f2f6; border: none; padding: 10px 15px; border-radius: 50px; font-size: 20px; cursor: pointer; position: relative;}
+        #notif-badge, #env-badge, #leader-notif-badge { position: absolute; top: -5px; right: -5px; background: #ff4757; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none;}
 
         .stats { display: flex; justify-content: space-between; margin: 20px 0; gap: 10px;}
         .stat-card { background: #f1f2f6; padding: 10px; border-radius: 15px; flex: 1; }
@@ -845,16 +948,19 @@
         #my-inventory-btn { background: #e67e22; }
         #team-inventory-btn { background: #8e44ad; margin-bottom: 15px;}
         
-        #task-modal, #notif-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
-        .modal-content { background: white; padding: 20px; border-radius: 15px; width: 85%; max-width: 350px; text-align: center; max-height: 80vh; display: flex; flex-direction: column;}
+        #task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); justify-content: center; align-items: center; z-index: 1000; }
+        .modal-content { background: white; padding: 20px; border-radius: 15px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column;}
         #photo-input { margin: 15px 0; }
-        #close-modal, #close-notif-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn, #close-my-inventory-btn, #close-team-inventory-btn, #close-leader-notif-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
+        #close-modal, #close-notif-btn, #close-env-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn, #close-my-inventory-btn, #close-team-inventory-btn, #close-leader-notif-btn, #close-child-profile-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; cursor: pointer; margin-top: 10px; width: 100%; }
 
-        #notif-list, #store-items, #children-lb-list, #teams-lb-list, #team-store-items, #my-inventory-list, #team-inventory-list, #leader-notif-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
+        #notif-list, #env-list, #store-items, #children-lb-list, #teams-lb-list, #team-store-items, #my-inventory-list, #team-inventory-list, #leader-notif-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
         .notif-item { background: #f8f9fa; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-right: 4px solid #aaa; }
         .notif-item.unread { background: #e3f2fd; border-right-color: #0984e3; }
         .notif-item p { margin: 0 0 5px 0; font-size: 14px; color: #333; }
         .notif-item small { color: #888; font-size: 11px; }
+
+        .env-item { background: #fff8e1; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-right: 4px solid #f39c12; }
+        .env-item.unread { background: #ffecb3; border-right-color: #e67e22; }
 
         .inventory-item { background: #f1f2f6; padding: 10px; border-radius: 8px; margin-bottom: 10px; border-right: 4px solid #f39c12; }
         .inventory-item h4 { margin: 0 0 5px 0; color: #2f3542;}
@@ -876,11 +982,11 @@
         .reject-btn { background: #ff4757; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; }
         
         .admin-section { background: #f8f9fa; padding: 15px; border-radius: 10px; margin-bottom: 20px; text-align: right; border: 1px solid #ddd; }
-        .admin-section input { width: 90%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 5px; }
+        .admin-section input, .admin-section select { width: 90%; padding: 8px; margin-bottom: 8px; border: 1px solid #ccc; border-radius: 5px; }
         .admin-section button { background: #0984e3; color: white; border: none; padding: 10px; border-radius: 5px; width: 100%; font-weight: bold; }
         .mini-task { display: flex; justify-content: space-between; background: white; padding: 8px; border-radius: 5px; margin-bottom: 5px; border: 1px solid #eee; font-size: 14px;}
-        .child-manage-card { background: white; border: 1px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; text-align: right;}
-        .child-manage-card input { width: 100%; padding: 8px; margin-bottom: 5px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box;}
+        .child-manage-card { background: white; border: 1px solid #dfe4ea; border-radius: 10px; padding: 15px; margin-bottom: 10px; text-align: right; transition: 0.2s;}
+        .child-manage-card:hover { border-color: #0984e3; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
         
         .leader-info-box { background: #e3f2fd; color: #0984e3; padding: 10px; border-radius: 10px; margin-bottom: 15px; font-weight: bold; }
     </style>
@@ -903,7 +1009,10 @@
         <div id="dashboard-section">
             <div class="header-bar">
                 <div><h1 id="welcome-name" style="font-size: 20px;">Welcome!</h1></div>
-                <button id="notif-btn">🔔 <span id="notif-badge">0</span></button>
+                <div>
+                    <button id="env-btn">✉️ <span id="env-badge">0</span></button>
+                    <button id="notif-btn">🔔 <span id="notif-badge">0</span></button>
+                </div>
             </div>
 
             <div class="leader-info-box">
@@ -961,7 +1070,7 @@
             <h1>لوحة القائد الأعلى 👑👑</h1>
             <div class="leader-tabs">
                 <button class="tab-btn active" data-target="super-tab-tasks">المهام</button>
-                <button class="tab-btn" data-target="super-tab-children">إدارة الفرق</button>
+                <button class="tab-btn" data-target="super-tab-children">إدارة الفرق والأطفال</button>
                 <button class="tab-btn" data-target="super-tab-store">السوق</button>
             </div>
 
@@ -978,7 +1087,7 @@
                 </div>
             </div>
 
-            <!-- تبويب إدارة الفرق -->
+            <!-- تبويب إدارة الفرق والأطفال -->
             <div id="super-tab-children" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة فرقة جديدة ➕</h3>
@@ -986,6 +1095,20 @@
                     <input type="text" id="new-team-leader" placeholder="اسم القائد المسؤول">
                     <button id="add-team-btn">إضافة الفرقة</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>الفرق:</h4><div id="admin-teams-list"></div>
+                </div>
+
+                <div class="admin-section">
+                    <h3>إضافة طفل جديد ➕</h3>
+                    <input type="text" id="new-child-name" placeholder="اسم الطفل">
+                    <input type="text" id="new-child-pin" placeholder="كود الدخول (PIN)">
+                    <select id="new-child-team">
+                        <option value="">بدون فريق</option>
+                        <!-- سيتم ملؤها بالفرق -->
+                    </select>
+                    <input type="text" id="new-child-dob" placeholder="تاريخ الميلاد (مثال: 2010-05-15)">
+                    <input type="text" id="new-child-phone" placeholder="رقم التليفون">
+                    <input type="text" id="new-child-address" placeholder="العنوان">
+                    <button id="add-child-btn">إضافة الطفل</button>
                 </div>
             </div>
 
@@ -1017,6 +1140,9 @@
     <!-- مودال الإشعارات للطفل -->
     <div id="notif-modal"><div class="modal-content"><h2>مركز الإشعارات 📬</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
 
+    <!-- مودال ظروف الطفل -->
+    <div id="env-modal"><div class="modal-content"><h2>الظروف ✉️</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
+
     <!-- مودال السوق للطفل -->
     <div id="store-modal"><div class="modal-content"><h2>السوق الشخصي 🛒</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> Coins 💰</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق السوق</button></div></div>
 
@@ -1034,6 +1160,9 @@
 
     <!-- مودال إشعارات القائد -->
     <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 📬</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+
+    <!-- مودال ملف الطفل (للقائد) -->
+    <div id="child-profile-modal"><div class="modal-content" style="max-height: 90vh;"><h2>ملف الطفل 👤</h2><div id="profile-content"></div><button id="close-child-profile-btn">إغلاق</button></div></div>
 
 </body>
 </html>
