@@ -619,8 +619,7 @@
         }
         window.deleteStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); };
 
-    </script>
-    // --- فتح السوق الشخصي ---
+        // --- فتح السوق الشخصي ---
 storeBtn.addEventListener('click', async () => {
     storeModal.style.display = 'flex';
     storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
@@ -698,6 +697,7 @@ leaderboardBtn.addEventListener('click', async () => {
         teamsLbList.innerHTML = "<p>خطأ في التحميل</p>";
     }
 });
+    </script>
     <style>
         /* نفس التنسيقات السابقة مع إضافة بعض التنسيقات للمستودع والإشعارات */
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: linear-gradient(135deg, #ff9a9e 0%, #fecfef 99%); margin: 0; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 20px 0; }
