@@ -522,7 +522,7 @@ async function loadChildTasks() {
             
             const card = document.createElement('div'); card.className = 'task-card';
             
-            let buttonHtml = `<button class="task-btn">خلصتها ✅</button>`;
+            let buttonHtml = `<button class="task-btn">خلصتها 🎁</button>`;
             
             if (isCompleted) {
                 if (submissionStatus === 'pending') {
