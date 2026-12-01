@@ -249,7 +249,7 @@ envBtn.addEventListener('click', async () => {
     
     envList.innerHTML = envs.length === 0 ? "<p>مفيش ظروف جديدة.</p>" : "";
     envs.forEach(e => {
-        let typeTxt = e.type === 'xp' ? "نقط خبرة (XP)" : "عملات (Coins)";
+        let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
         let color = e.amount > 0 ? '#2ed573' : '#ff4757';
         let sign = e.amount > 0 ? '+' : '';
         envList.innerHTML += `
@@ -290,14 +290,16 @@ loginBtn.addEventListener('click', async () => {
         
         if (foundChild) {
             await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
-            welcomeName.innerText = `أهلاً يا ${foundChild.name}! 👋`;
+            welcomeName.innerText = `أهلاً بك يا ${foundChild.name}!`;
             const xp = foundChild.xp || 0;
             currentChildCoins = foundChild.coins || 0;
             
             const { level, progress } = calculateLevel(xp);
-            document.getElementById('xp-needed').innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
             xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
             progressBar.style.width = `${progress}%`;
+            
+            // تحديث نص النقاط المتبقية للمستوى القادم
+            document.getElementById('xp-needed').innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
 
             if (currentChildTeam !== "بدون فريق") {
                 const q = query(collection(db, "Teams"), where("name", "==", currentChildTeam));
@@ -407,7 +409,7 @@ window.voteTeamPurchase = async (purchaseId, vote) => {
 };
 
 window.buyTeamItem = async (itemId, itemName, price) => {
-    if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش عملات كفاية!");
+    if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
     if(!confirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`)) return;
     try {
         const purchaseRef = await addDoc(collection(db, "TeamPurchases"), {
@@ -418,7 +420,7 @@ window.buyTeamItem = async (itemId, itemName, price) => {
         const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
         for (const member of teamMembers.docs) {
             if (member.id !== currentChildId) {
-                await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${price} عملة. محتاج موافقتك!`);
+                await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${price} شوكولاتة. محتاج موافقتك!`);
             }
         }
         await createLeaderNotification(`الطفل ${currentChildName} طلب شراء جماعي: ${itemName} لفريق ${currentChildTeam}.`, currentChildTeam);
@@ -429,8 +431,8 @@ window.buyTeamItem = async (itemId, itemName, price) => {
 
 // --- 5. السوق الشخصي والتبرع ---
 window.buyItem = async (itemId, itemName, price) => {
-    if(!confirm(`شراء ${itemName} بـ ${price} عملة؟`)) return;
-    if(currentChildCoins < price) return alert("معكش عملات كفاية!");
+    if(!confirm(`شراء ${itemName} بـ ${price} شوكولاتة؟`)) return;
+    if(currentChildCoins < price) return alert("معكش شوكولاتة كفاية!");
     try {
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-price) });
         await addDoc(collection(db, "Purchases"), { childId: currentChildId, childName: currentChildName, itemName: itemName, price: price, timestamp: new Date(), delivered: false });
@@ -442,15 +444,15 @@ window.buyItem = async (itemId, itemName, price) => {
 
 donateBtn.addEventListener('click', async () => {
     const amount = parseInt(donateInput.value);
-    if (isNaN(amount) || amount <= 0) return alert("اكتب عدد عملات صحيح!");
-    if (amount > currentChildCoins) return alert("معكش عملات كفاية!");
-    if(!confirm(`تتبرع بـ ${amount} عملة للفريق؟`)) return;
+    if (isNaN(amount) || amount <= 0) return alert("اكتب عدد شوكولاتة صحيح!");
+    if (amount > currentChildCoins) return alert("معكش شوكولاتة كفاية!");
+    if(!confirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`)) return;
     try {
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-amount) });
         await updateDoc(doc(db, "Teams", currentChildTeamId), { teamCoins: increment(amount) });
         currentChildCoins -= amount; currentTeamCoins += amount;
         coinsValue.innerText = currentChildCoins; teamCoinsValue.innerText = currentTeamCoins; donateInput.value = "";
-        await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} عملة للفريق.`, currentChildTeam);
+        await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} شوكولاتة للفريق.`, currentChildTeam);
         alert("عاش! شكراً لتبرعك للفريق. ❤️");
     } catch (error) { alert("خطأ: " + error.message); }
 });
@@ -523,7 +525,7 @@ async function loadChildTasks() {
             
             const card = document.createElement('div'); card.className = 'task-card';
             
-            let buttonHtml = `<button class="task-btn">خلصتها 🎁</button>`;
+            let buttonHtml = `<button class="task-btn">🎁 خلصتها</button>`;
             
             if (isCompleted) {
                 if (submissionStatus === 'pending') {
@@ -535,7 +537,7 @@ async function loadChildTasks() {
                 }
             }
 
-            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:#888;">+${data.xp} XP | +${data.coins} Coins</small></div>${buttonHtml}`;
+            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:#888;">+${data.xp} نجوم 🌟 | +${data.coins} شوكولاتة 🍫</small></div>${buttonHtml}`;
             
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
@@ -803,7 +805,7 @@ async function loadChildrenList() {
                     <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
                     <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
                 </div>
-                <div style="font-size:12px; color:#666; margin-top:5px;">XP: ${data.xp||0} | Coins: ${data.coins||0}</div>
+                <div style="font-size:12px; color:#666; margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
             `;
             childrenList.appendChild(card);
         }
@@ -849,7 +851,7 @@ async function loadSuperChildrenList() {
                 <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
                 <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
             </div>
-            <div style="font-size:12px; color:#666; margin-top:5px;">XP: ${data.xp||0} | Coins: ${data.coins||0}</div>
+            <div style="font-size:12px; color:#666; margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
         `;
         superChildrenList.appendChild(card);
     });
@@ -922,7 +924,6 @@ async function loadImagesToDelete() {
         superDeleteImagesList.innerHTML += `
             <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
                 <img src="${img.url}" style="width:100px; height:100px; border-radius:5px; object-fit:cover; margin-bottom:5px;">
-                <!-- 🛠️ تم تعديل رابط الصورة هنا ليفتح لوحة كلاوديناري -->
                 <small style="color:#0984e3;"><a href="https://console.cloudinary.com/console/media_library" target="_blank" style="text-decoration:underline;">افتح لوحة Cloudinary لمسح الصورة</a></small>
                 <button onclick="deleteImageRecord('${img.id}')" style="background:#2ed573; color:white; border:none; padding:5px 10px; border-radius:5px; margin-top:5px; cursor:pointer; width:100%;">تم المسح من Cloudinary ✅</button>
             </div>`;
@@ -989,7 +990,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                 </div>
 
                 <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
-                <p style="font-size:14px; margin:2px 0;"><b>XP:</b> ${child.xp||0} | <b>Coins:</b> ${child.coins||0} | <b>Level:</b> ${calculateLevel(child.xp||0).level}</p>
+                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${child.xp||0} | <b>شوكولاتة:</b> ${child.coins||0} | <b>المستوى:</b> ${calculateLevel(child.xp||0).level}</p>
                 
                 <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
@@ -998,8 +999,8 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                 <hr style="border:0; border-top:1px solid #ddd; margin:10px 0;">
                 <h4 style="margin-bottom:5px; color:#2ed573;">إرسال ظرف (نقط/خصم):</h4>
                 <select id="env-type" style="width:100%; padding:5px; margin-bottom:5px;">
-                    <option value="xp">نقط خبرة (XP)</option>
-                    <option value="coins">عملات (Coins)</option>
+                    <option value="xp">نجوم (XP)</option>
+                    <option value="coins">شوكولاتة (Coins)</option>
                 </select>
                 <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px;">
                 <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px;">
@@ -1125,7 +1126,7 @@ async function loadAvailableTasks() {
         const data = docSnap.data();
         let typeTxt = data.type === 'daily' ? 'يومية' : (data.type === 'weekly' ? 'أسبوعية' : 'لمرة واحدة');
         const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${data.name} (XP:${data.xp} | C:${data.coins}) - ${typeTxt}</span>
+        div.innerHTML = `<span>${data.name} (🌟:${data.xp} | 🍫:${data.coins}) - ${typeTxt}</span>
                          <div>
                             <button onclick="editTask('${docSnap.id}', '${data.name}', ${data.xp}, ${data.coins}, '${data.type}', '${data.recurring}', '${data.taskDate||''}', '${data.dayOfWeek||0}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
                             <button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
@@ -1365,7 +1366,7 @@ async function loadAdminTeamStore() {
     querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${data.name} - ${data.price} Coins</span>
+        div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة</span>
                          <div>
                             <button onclick="editTeamStoreItem('${docSnap.id}', '${data.name}', ${data.price})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
                             <button onclick="deleteTeamStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
@@ -1393,7 +1394,7 @@ storeBtn.addEventListener('click', async () => {
             const data = docSnap.data();
             const div = document.createElement('div');
             div.className = 'store-card';
-            div.innerHTML = `<span>${data.name} - ${data.price} Coins</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price})">شراء</button>`;
+            div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price})">شراء</button>`;
             storeItemsContainer.appendChild(div);
         });
     } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
@@ -1446,7 +1447,7 @@ teamZoneBtn.addEventListener('click', async () => {
 
                 htmlContent += `
                     <div class="inventory-item" style="border-right-color: #f39c12; background: #fff8e1;">
-                        <h4 style="margin:0;">${pData.itemName} - ${pData.price} Coins</h4>
+                        <h4 style="margin:0;">${pData.itemName} - ${pData.price} شوكولاتة 🍫</h4>
                         <small>طلبه: ${pData.boughtBy}</small>
                         <p style="font-weight:bold; margin: 5px 0; color:#0984e3;">${voteStatus}</p>
                         ${buttons}
@@ -1464,7 +1465,7 @@ teamZoneBtn.addEventListener('click', async () => {
                 const data = docSnap.data();
                 htmlContent += `
                     <div class="store-card" style="margin-bottom:5px;">
-                        <span>${data.name} - ${data.price} شوكولاتة</span>
+                        <span>${data.name} - ${data.price} شوكولاتة 🍫</span>
                         <button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>
                     </div>`;
             });
@@ -1487,7 +1488,7 @@ leaderboardBtn.addEventListener('click', async () => {
         children.sort((a,b) => (b.xp||0) - (a.xp||0));
         childrenLbList.innerHTML = "";
         children.slice(0, 10).forEach((c, i) => {
-            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} XP</strong></div>`;
+            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} نجوم 🌟</strong></div>`;
         });
 
         const teamsSnap = await getDocs(collection(db, "Teams"));
@@ -1495,7 +1496,7 @@ leaderboardBtn.addEventListener('click', async () => {
         teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
         teamsLbList.innerHTML = "";
         teams.forEach((t, i) => {
-            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} XP</strong></div>`;
+            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} نجوم 🌟</strong></div>`;
         });
     } catch(e) {
         childrenLbList.innerHTML = "<p>خطأ في التحميل</p>";
