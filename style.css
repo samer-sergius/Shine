@@ -11,7 +11,7 @@
 
 body { 
     font-family: 'Cairo', sans-serif; 
-    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); /* خلفية ليلية متدرجة */
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364);
     color: #fff; 
     margin: 0; 
     display: flex; 
@@ -67,6 +67,7 @@ body {
 .header-icons { display: flex; gap: 10px; }
 .icon-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.3); padding: 8px 12px; border-radius: 12px; font-size: 20px; cursor: pointer; position: relative; color: white; transition: 0.3s; }
 .icon-btn:hover { background: var(--xmas-red); border-color: var(--xmas-red); transform: translateY(-2px); }
+#env-badge, #notif-badge, #leader-notif-badge { position: absolute; top: -5px; right: -5px; background: #ff4757; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none;}
 
 .leader-info-box { background: rgba(0, 0, 0, 0.3); border: 1px dashed var(--xmas-gold); color: #fff; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-weight: bold; }
 .leader-info-box strong { color: var(--xmas-gold); }
@@ -90,44 +91,74 @@ body {
 /* المهام */
 .task-card { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: white; transition: 0.3s; }
 .task-card:hover { border-color: var(--xmas-gold); box-shadow: 0 0 15px rgba(255, 183, 3, 0.3); }
-.task-btn { background: var(--xmas-red); color: white; border: none; padding: 10px 15px; border-radius: 10px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 10px rgba(230, 57, 70, 0.4); }
 
-/* 🎄 شبكة الأزرار المبهجة (شكل كروت الكريسماس) */
+/* 🌟 زر المهمة (شكل بونبون كريسماس) */
+.task-btn { 
+    background: repeating-linear-gradient(45deg, #e63946, #e63946 10px, #f1faee 10px, #f1faee 20px); 
+    color: #000; 
+    border: 2px solid #fff; 
+    padding: 10px 15px; 
+    border-radius: 20px; 
+    cursor: pointer; 
+    font-weight: 900; 
+    box-shadow: 0 4px 10px rgba(0,0,0,0.5); 
+    text-shadow: 1px 1px 0px #fff;
+    transition: 0.3s;
+}
+.task-btn:hover { transform: scale(1.05); }
+.task-btn:disabled { background: #444; color: #aaa; border-color: #666; text-shadow: none; cursor: not-allowed; transform: none;}
+
+/* 🎄 شبكة الأزرار العايمة (كرات الكريسماس) */
 .festive-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 20px;
+    margin-bottom: 30px;
+    padding: 10px;
 }
 .festive-card {
-    border: none;
-    border-radius: 16px;
-    padding: 20px 10px;
+    width: 90px;
+    height: 90px;
+    border-radius: 50%; /* شكل دايرة (كرة) */
+    border: 3px solid rgba(255,255,255,0.2);
     cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    transition: 0.3s;
+    transition: all 0.4s ease;
     position: relative;
-    overflow: hidden;
     color: white;
-    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+    box-shadow: inset -5px -5px 15px rgba(0,0,0,0.5), inset 5px 5px 15px rgba(255,255,255,0.2), 0 8px 15px rgba(0,0,0,0.4);
+    animation: float 3s ease-in-out infinite; /* تأثير الطفو */
 }
-.festive-card:hover { transform: translateY(-5px) scale(1.02); }
-.card-icon { font-size: 32px; margin-bottom: 8px; }
-.card-title { font-size: 14px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+/* توقيتات مختلفة عشان ميبقوش كلهم بيطفوا مع بعض */
+.festive-card:nth-child(2) { animation-delay: 0.5s; }
+.festive-card:nth-child(3) { animation-delay: 1s; }
+.festive-card:nth-child(4) { animation-delay: 1.5s; }
 
-/* ألوان الكروت المختلفة */
-.store-card { background: linear-gradient(135deg, #e63946, #900c3f); border: 1px solid #ff8fa3; }
-.leaderboard-card { background: linear-gradient(135deg, #2a9d8f, #0b525b); border: 1px solid #3dbca9; }
-.team-card { background: linear-gradient(135deg, #ffb703, #d00000); border: 1px solid #ffea00; }
-.inventory-card { background: linear-gradient(135deg, #8338ec, #3a0ca3); border: 1px solid #c77dff; }
-.team-inv-card { background: linear-gradient(135deg, #3a86ff, #03045e); border: 1px solid #90e0ef; grid-column: span 2; flex-direction: row; justify-content: center; gap: 15px; }
+@keyframes float {
+    0% { transform: translateY(0px); }
+    50% { transform: translateY(-8px); }
+    100% { transform: translateY(0px); }
+}
+
+.festive-card:hover { transform: scale(1.1) translateY(-5px); animation-play-state: paused; border-color: var(--xmas-gold); box-shadow: 0 0 20px var(--xmas-gold); }
+.card-icon { font-size: 32px; margin-bottom: 2px; }
+.card-title { font-size: 11px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.8); }
+
+/* ألوان الكروت (كريسماسية) */
+.store-card { background: radial-gradient(circle at 30% 30%, #ff4d4d, #990000); }
+.leaderboard-card { background: radial-gradient(circle at 30% 30%, #2ecc71, #145a32); }
+.team-card { background: radial-gradient(circle at 30% 30%, #f1c40f, #b7950b); }
+.inventory-card { background: radial-gradient(circle at 30% 30%, #9b59b6, #4a235a); }
+.team-inv-card { background: radial-gradient(circle at 30% 30%, #3498db, #154360); width: 110px; height: 110px; border-radius: 50%; }
 
 /* باقي العناصر */
-#logout-btn { background: rgba(0,0,0,0.5); color: #fff; border: 1px solid rgba(255,255,255,0.3); padding: 12px; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; transition: 0.3s;}
-#logout-btn:hover { background: var(--xmas-red); border-color: var(--xmas-red); }
+#logout-btn, #back-to-app, #back-from-super, #login-btn, #submit-task-btn { background: rgba(230, 57, 70, 0.8); color: white; border: 1px solid var(--xmas-red); padding: 12px; border-radius: 12px; margin-top: 15px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s; font-size: 16px;}
+#logout-btn:hover, #back-to-app:hover, #login-btn:hover, #submit-task-btn:hover { background: var(--xmas-red); box-shadow: 0 0 15px rgba(230, 57, 70, 0.5); }
+#pin-input { width: 80%; padding: 15px; font-size: 18px; border: 2px solid var(--xmas-gold); background: rgba(0,0,0,0.3); color: #fff; border-radius: 10px; margin-bottom: 15px; text-align: center; letter-spacing: 5px; }
 
 #task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(8px); }
 .modal-content { background: linear-gradient(135deg, #1d3557, #0b1319); padding: 20px; border-radius: 20px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column; color: white; border: 2px solid var(--xmas-gold); box-shadow: 0 10px 30px rgba(0,0,0,0.8);}
@@ -147,6 +178,8 @@ body {
 .tab-btn.active { background: var(--xmas-red); color: white; }
 
 .leader-card { background: rgba(255,255,255,0.1); border: 1px solid var(--xmas-gold); border-radius: 15px; padding: 15px; margin-bottom: 15px; text-align: center; }
+.leader-card img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 10px; margin: 10px 0; }
+.action-btns { display: flex; justify-content: space-between; gap: 10px; }
 .approve-btn { background: #2a9d8f; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
 .reject-btn { background: var(--xmas-red); color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
 
