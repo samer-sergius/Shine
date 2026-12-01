@@ -295,6 +295,7 @@ loginBtn.addEventListener('click', async () => {
             currentChildCoins = foundChild.coins || 0;
             
             const { level, progress } = calculateLevel(xp);
+            document.getElementById('xp-needed').innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
             xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
             progressBar.style.width = `${progress}%`;
 
