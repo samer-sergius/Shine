@@ -1,148 +1,156 @@
-/* Christmas Magic Theme */
+/* Christmas Magic Theme - Ultimate Edition */
 @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
 
 :root {
     --xmas-red: #e63946;
     --xmas-green: #2a9d8f;
     --xmas-gold: #ffb703;
-    --bg-dark: #0b1319; /* خلفية ليلية داكنة لإبراز الألوان */
+    --xmas-dark: #1d3557;
+    --xmas-light: #f1faee;
 }
 
 body { 
     font-family: 'Cairo', sans-serif; 
-    background: radial-gradient(circle at top, #1d3557 0%, var(--bg-dark) 100%);
+    background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); /* خلفية ليلية متدرجة */
     color: #fff; 
     margin: 0; 
     display: flex; 
     justify-content: center; 
-    align-items: center; 
+    align-items: flex-start; 
     min-height: 100vh; 
-    padding: 20px 0; 
+    padding: 20px 0 0 0; 
     flex-direction: column;
     overflow-x: hidden;
 }
 
-/* تأثير الثلج */
-.snow-container {
-    position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;
-    background-image: url('https://www.transparenttextures.com/patterns/stardust.png'); /* نمط نجوم خفيف */
-    animation: snow 10s linear infinite;
+/* 🌨️ تأثير التلج الحقيقي */
+.snowflakes {
+    position: fixed; top: -50px; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;
 }
-@keyframes snow {
-    0% { background-position: 0px 0px; }
-    100% { background-position: 500px 1000px; }
+.snowflake {
+    position: absolute; top: -10px; color: #fff; font-size: 1.5em; opacity: 0.8;
+    animation: fall linear infinite;
 }
+@keyframes fall {
+    to { transform: translateY(105vh); }
+}
+.snowflake:nth-of-type(1) { left: 10%; animation-duration: 4s; animation-delay: 0s; }
+.snowflake:nth-of-type(2) { left: 20%; animation-duration: 6s; animation-delay: 1s; }
+.snowflake:nth-of-type(3) { left: 30%; animation-duration: 5s; animation-delay: 2s; }
+.snowflake:nth-of-type(4) { left: 40%; animation-duration: 7s; animation-delay: 0s; }
+.snowflake:nth-of-type(5) { left: 50%; animation-duration: 4.5s; animation-delay: 1.5s; }
+.snowflake:nth-of-type(6) { left: 60%; animation-duration: 6.5s; animation-delay: 0.5s; }
+.snowflake:nth-of-type(7) { left: 70%; animation-duration: 5.5s; animation-delay: 2.5s; }
+.snowflake:nth-of-type(8) { left: 80%; animation-duration: 8s; animation-delay: 1s; }
+.snowflake:nth-of-type(9) { left: 90%; animation-duration: 5s; animation-delay: 0s; }
+.snowflake:nth-of-type(10) { left: 95%; animation-duration: 7s; animation-delay: 3s; }
 
 .container { 
-    background: rgba(255, 255, 255, 0.05); /* تأثير زجاجي */
-    backdrop-filter: blur(15px);
-    -webkit-backdrop-filter: blur(15px);
+    background: rgba(255, 255, 255, 0.05); 
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
     padding: 20px; 
     border-radius: 24px; 
-    box-shadow: 0 20px 40px rgba(0,0,0,0.4); 
+    box-shadow: 0 20px 40px rgba(0,0,0,0.5); 
     width: 90%; 
     max-width: 450px; 
     text-align: center; 
-    max-height: 95vh; 
-    overflow-y: auto; 
+    min-height: 90vh;
     position: relative; 
     z-index: 10;
     margin-bottom: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.15);
 }
 
-h1 { color: #fff; margin: 0; font-weight: 900; text-shadow: 0 0 20px rgba(255, 183, 3, 0.6); }
-.festive-title { font-size: 20px; }
-
-/* الهيدر */
+.festive-title { font-size: 22px; color: #fff; margin: 0; font-weight: 900; text-shadow: 0 0 15px rgba(255,255,255,0.5); }
 .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-.icon-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.2); padding: 10px 15px; border-radius: 50px; font-size: 20px; cursor: pointer; position: relative; color: white; backdrop-filter: blur(5px); transition: 0.3s; }
-.icon-btn:hover { background: rgba(255, 255, 255, 0.2); transform: scale(1.05); }
+.header-icons { display: flex; gap: 10px; }
+.icon-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.3); padding: 8px 12px; border-radius: 12px; font-size: 20px; cursor: pointer; position: relative; color: white; transition: 0.3s; }
+.icon-btn:hover { background: var(--xmas-red); border-color: var(--xmas-red); transform: translateY(-2px); }
 
-/* كارت القائد */
-.leader-info-box { background: linear-gradient(90deg, rgba(42, 157, 143, 0.3) 0%, rgba(230, 57, 70, 0.3) 100%); color: #fff; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-weight: bold; border: 1px solid rgba(255,255,255,0.2); text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.leader-info-box { background: rgba(0, 0, 0, 0.3); border: 1px dashed var(--xmas-gold); color: #fff; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-weight: bold; }
+.leader-info-box strong { color: var(--xmas-gold); }
 
-/* النقط */
-.stats-container { display: flex; gap: 10px; margin-bottom: 20px; }
-.stat-card { flex: 1; padding: 15px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 16px rgba(0,0,0,0.2); }
-.xp-card { background: linear-gradient(135deg, #2a9d8f, #1e6f63); }
-.coin-card { background: linear-gradient(135deg, #e63946, #b02a37); }
-.stat-icon { font-size: 24px; }
+.stats-container { display: flex; gap: 15px; margin-bottom: 20px; }
+.stat-card { flex: 1; padding: 15px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 16px rgba(0,0,0,0.3); }
+.xp-card { background: linear-gradient(135deg, #2a9d8f, #1e6f63); border: 1px solid #3dbca9; }
+.coin-card { background: linear-gradient(135deg, #e63946, #9a031e); border: 1px solid #ff6b6b; }
+.stat-icon { font-size: 28px; }
 .stat-details { display: flex; flex-direction: column; text-align: right; }
 .stat-label { font-size: 12px; opacity: 0.9; }
-.stat-value { font-size: 20px; font-weight: bold; }
+.stat-value { font-size: 22px; font-weight: bold; }
 
-/* المستوى */
-.level-container { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); padding: 15px; border-radius: 16px; margin-bottom: 20px; }
-.level-badge { font-size: 28px; font-weight: bold; color: var(--xmas-gold); text-shadow: 0 0 10px rgba(255, 183, 3, 0.5); }
-.progress-bar-bg { background: rgba(0,0,0,0.4); height: 12px; border-radius: 6px; width: 100%; margin-top: 10px; overflow: hidden; }
-.progress-bar-fill { background: linear-gradient(90deg, var(--xmas-gold), #fff); height: 100%; width: 0%; transition: width 0.5s ease; border-radius: 6px; box-shadow: 0 0 10px var(--xmas-gold); }
+.level-container { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); padding: 15px; border-radius: 16px; margin-bottom: 20px; }
+.level-badge { font-size: 28px; font-weight: bold; color: var(--xmas-gold); text-shadow: 0 0 10px rgba(255, 183, 3, 0.6); }
+.progress-bar-bg { background: rgba(0,0,0,0.5); height: 12px; border-radius: 6px; width: 100%; margin-top: 10px; overflow: hidden; }
+.progress-bar-fill { background: linear-gradient(90deg, var(--xmas-gold), #fff); height: 100%; width: 0%; transition: width 0.5s ease; border-radius: 6px; box-shadow: 0 0 15px var(--xmas-gold); }
+
+.section-title { text-align: right; color: #fff; margin: 15px 0 10px 0; font-size: 18px; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
 
 /* المهام */
-.task-card { background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: white; transition: 0.3s; backdrop-filter: blur(5px);}
-.task-card:hover { transform: translateY(-2px); border-color: var(--xmas-gold); box-shadow: 0 5px 15px rgba(255, 183, 3, 0.2); }
-.task-btn { background: linear-gradient(135deg, #2a9d8f, #21867a); color: white; border: none; padding: 10px 15px; border-radius: 10px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 10px rgba(42, 157, 143, 0.4); transition: 0.3s; }
-.task-btn:hover { transform: scale(1.05); }
+.task-card { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: white; transition: 0.3s; }
+.task-card:hover { border-color: var(--xmas-gold); box-shadow: 0 0 15px rgba(255, 183, 3, 0.3); }
+.task-btn { background: var(--xmas-red); color: white; border: none; padding: 10px 15px; border-radius: 10px; cursor: pointer; font-weight: bold; box-shadow: 0 4px 10px rgba(230, 57, 70, 0.4); }
 
-/* شريط التنقل السفلي (Bottom Navigation) */
-.bottom-nav {
-    position: fixed;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 100%;
-    max-width: 450px;
-    background: rgba(11, 19, 25, 0.9);
-    backdrop-filter: blur(15px);
-    border-top: 1px solid rgba(255,255,255,0.1);
-    display: flex;
-    justify-content: space-around;
-    padding: 10px 0;
-    z-index: 100;
-    border-radius: 20px 20px 0 0;
-    box-shadow: 0 -5px 20px rgba(0,0,0,0.5);
+/* 🎄 شبكة الأزرار المبهجة (شكل كروت الكريسماس) */
+.festive-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 20px;
 }
-.nav-item {
-    background: transparent;
+.festive-card {
     border: none;
-    color: #a0aab5;
+    border-radius: 16px;
+    padding: 20px 10px;
+    cursor: pointer;
     display: flex;
     flex-direction: column;
     align-items: center;
-    cursor: pointer;
+    justify-content: center;
     transition: 0.3s;
-    font-family: inherit;
+    position: relative;
+    overflow: hidden;
+    color: white;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
 }
-.nav-item span { font-size: 24px; margin-bottom: 2px; transition: 0.3s;}
-.nav-item small { font-size: 10px; font-weight: bold; }
-.nav-item:hover, .nav-item:active { color: var(--xmas-gold); transform: translateY(-3px); }
+.festive-card:hover { transform: translateY(-5px) scale(1.02); }
+.card-icon { font-size: 32px; margin-bottom: 8px; }
+.card-title { font-size: 14px; font-weight: bold; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
 
-/* باقي التنسيقات */
-#logout-btn, #back-to-app, #back-from-super { background: rgba(230, 57, 70, 0.8); color: white; border: 1px solid var(--xmas-red); padding: 12px; border-radius: 12px; margin-top: 20px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s; }
-#logout-btn:hover { background: var(--xmas-red); box-shadow: 0 0 15px rgba(230, 57, 70, 0.5); }
+/* ألوان الكروت المختلفة */
+.store-card { background: linear-gradient(135deg, #e63946, #900c3f); border: 1px solid #ff8fa3; }
+.leaderboard-card { background: linear-gradient(135deg, #2a9d8f, #0b525b); border: 1px solid #3dbca9; }
+.team-card { background: linear-gradient(135deg, #ffb703, #d00000); border: 1px solid #ffea00; }
+.inventory-card { background: linear-gradient(135deg, #8338ec, #3a0ca3); border: 1px solid #c77dff; }
+.team-inv-card { background: linear-gradient(135deg, #3a86ff, #03045e); border: 1px solid #90e0ef; grid-column: span 2; flex-direction: row; justify-content: center; gap: 15px; }
 
-#task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(8px); }
-.modal-content { background: linear-gradient(135deg, #1d3557, #0b1319); padding: 20px; border-radius: 20px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column; color: white; border: 1px solid var(--xmas-gold); box-shadow: 0 10px 30px rgba(0,0,0,0.5);}
+/* باقي العناصر */
+#logout-btn { background: rgba(0,0,0,0.5); color: #fff; border: 1px solid rgba(255,255,255,0.3); padding: 12px; border-radius: 12px; width: 100%; font-weight: bold; cursor: pointer; transition: 0.3s;}
+#logout-btn:hover { background: var(--xmas-red); border-color: var(--xmas-red); }
+
+#task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(8px); }
+.modal-content { background: linear-gradient(135deg, #1d3557, #0b1319); padding: 20px; border-radius: 20px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column; color: white; border: 2px solid var(--xmas-gold); box-shadow: 0 10px 30px rgba(0,0,0,0.8);}
 #close-modal, #close-notif-btn, #close-env-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn, #close-my-inventory-btn, #close-team-inventory-btn, #close-leader-notif-btn, #close-child-profile-btn { background: var(--xmas-red); color: white; border: none; padding: 10px; border-radius: 10px; cursor: pointer; margin-top: 15px; width: 100%; font-weight: bold;}
 
 #notif-list, #env-list, #store-items, #children-lb-list, #teams-lb-list, #team-store-items, #my-inventory-list, #team-inventory-list, #leader-notif-list, #leader-archive-list, #super-archive-list, #super-delete-images-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
-.notif-item { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid #a0aab5; }
-.notif-item.unread { background: rgba(255, 183, 3, 0.1); border-right-color: var(--xmas-gold); }
-.inventory-item { background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid var(--xmas-gold); }
-.lb-item { display: flex; justify-content: space-between; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 10px; margin-bottom: 5px; font-size: 16px; border: 1px solid rgba(255,255,255,0.1);}
+.notif-item { background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid #a0aab5; }
+.notif-item.unread { background: rgba(255, 183, 3, 0.2); border-right-color: var(--xmas-gold); }
+.inventory-item { background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid var(--xmas-gold); }
+.lb-item { display: flex; justify-content: space-between; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 5px; font-size: 16px; border: 1px solid rgba(255,255,255,0.2);}
 .lb-item strong { color: var(--xmas-gold); }
 
 /* لوحات القائد */
 #leader-btn, #super-admin-btn { background: transparent; color: #a0aab5; border: 1px solid rgba(255,255,255,0.2); padding: 8px 15px; border-radius: 8px; margin-top: 15px; cursor: pointer; font-size: 14px; }
-.leader-tabs { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; background: rgba(0,0,0,0.3); padding: 5px; border-radius: 10px; gap: 5px; border: 1px solid rgba(255,255,255,0.1);}
+.leader-tabs { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; background: rgba(0,0,0,0.4); padding: 5px; border-radius: 10px; gap: 5px; border: 1px solid rgba(255,255,255,0.1);}
 .tab-btn { flex: 1 0 30%; padding: 10px; border: none; background: transparent; cursor: pointer; font-weight: bold; color: #a0aab5; border-radius: 8px; font-size: 13px;}
 .tab-btn.active { background: var(--xmas-red); color: white; }
 
-.leader-card { background: rgba(255,255,255,0.05); border: 1px solid var(--xmas-gold); border-radius: 15px; padding: 15px; margin-bottom: 15px; text-align: center; }
+.leader-card { background: rgba(255,255,255,0.1); border: 1px solid var(--xmas-gold); border-radius: 15px; padding: 15px; margin-bottom: 15px; text-align: center; }
 .approve-btn { background: #2a9d8f; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
 .reject-btn { background: var(--xmas-red); color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
 
 .admin-section { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 15px; margin-bottom: 20px; text-align: right; border: 1px solid rgba(255,255,255,0.1); }
-.admin-section input, .admin-section select { width: 90%; padding: 10px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.3); color: white; border-radius: 8px; }
+.admin-section input, .admin-section select { width: 90%; padding: 10px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4); color: white; border-radius: 8px; }
 .admin-section button { background: var(--xmas-gold); color: #000; border: none; padding: 12px; border-radius: 8px; width: 100%; font-weight: bold; cursor: pointer;}
-.mini-task { display: flex; justify-content: space-between; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px; margin-bottom: 5px; border: 1px solid rgba(255,255,255,0.1); font-size: 14px; align-items:center; color: white;}
+.mini-task { display: flex; justify-content: space-between; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 8px; margin-bottom: 5px; border: 1px solid rgba(255,255,255,0.1); font-size: 14px; align-items:center; color: white;}
