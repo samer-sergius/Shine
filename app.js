@@ -1314,7 +1314,7 @@ async function loadAdminStore() {
     querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${data.name} - ${data.price} Coins</span>
+        div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة</span>
                          <div>
                             <button onclick="editStoreItem('${docSnap.id}', '${data.name}', ${data.price})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
                             <button onclick="deleteStoreItem('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
@@ -1464,7 +1464,7 @@ teamZoneBtn.addEventListener('click', async () => {
                 const data = docSnap.data();
                 htmlContent += `
                     <div class="store-card" style="margin-bottom:5px;">
-                        <span>${data.name} - ${data.price} Coins</span>
+                        <span>${data.name} - ${data.price} شوكولاتة</span>
                         <button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button>
                     </div>`;
             });
