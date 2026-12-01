@@ -47,11 +47,13 @@
                 <div class="stat-card"><h3>النقط (Coins)</h3><p id="coins-value">0</p></div>
             </div>
             
-            <button id="leaderboard-btn">لوحة الصدارة 🏆</button>
-            <button id="team-zone-btn">منطقة الفريق 🛡️</button>
-            <button id="store-btn">دخول السوق 🛒</button>
-            <button id="my-inventory-btn">مستودعي الشخصي 📦</button>
-            <button id="team-inventory-btn">مستودع الفرقة 📦</button>
+            <div class="dashboard-grid">
+    <button id="leaderboard-btn" class="dash-card">🏆<br><span>الصدارة</span></button>
+    <button id="team-zone-btn" class="dash-card">🛡️<br><span>فريقي</span></button>
+    <button id="store-btn" class="dash-card">🛒<br><span>المتجر</span></button>
+    <button id="my-inventory-btn" class="dash-card">📦<br><span>ممتلكاتي</span></button>
+    <button id="team-inventory-btn" class="dash-card" style="grid-column: span 2;">🎁<br><span>مستودع الفريق</span></button>
+</div>
 
             <h3 style="text-align: right; color: #2f3542;">مهامي (My Tasks)</h3>
             <div id="tasks-container"></div>
