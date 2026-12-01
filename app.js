@@ -23,6 +23,8 @@ const customAlertBtn = document.getElementById('custom-alert-ok-btn');
 window.alert = function(message) {
     customAlertMsg.innerText = message;
     customAlertModal.style.display = 'flex';
+    const cancelBtn = document.getElementById('custom-alert-cancel-btn');
+    if (cancelBtn) cancelBtn.style.display = 'none'; // إخفاء زرار الإلغاء
 };
 customAlertBtn.addEventListener('click', () => { customAlertModal.style.display = 'none'; });
 
@@ -361,10 +363,31 @@ function populateChildData(data) {
 loginBtn.addEventListener('click', () => loginChild(pinInput.value.trim()));
 
 window.logoutUser = () => {
-    if(confirm("متأكد إنك عايز تسجل خروجك؟")) {
+    customAlertMsg.innerText = "متأكد إنك عايز تسجل خروجك؟";
+    customAlertModal.style.display = 'flex';
+
+    const okBtn = document.getElementById('custom-alert-ok-btn');
+    const oldOkBtn = okBtn.cloneNode(true); // عشان نمسح أي أوامر قديمة
+    okBtn.parentNode.replaceChild(oldOkBtn, okBtn);
+
+    let cancelBtn = document.getElementById('custom-alert-cancel-btn');
+    if (!cancelBtn) {
+        cancelBtn = document.createElement('button');
+        cancelBtn.id = 'custom-alert-cancel-btn';
+        cancelBtn.innerText = 'إلغاء';
+        cancelBtn.style.cssText = 'background:#555; margin-top:10px; color:white; border:none; padding:12px; border-radius:12px; width:100%; font-weight:bold;';
+        oldOkBtn.parentNode.appendChild(cancelBtn);
+    }
+    cancelBtn.style.display = 'block';
+
+    oldOkBtn.onclick = () => {
         clearSession();
         location.reload();
-    }
+    };
+    cancelBtn.onclick = () => {
+        customAlertModal.style.display = 'none';
+        cancelBtn.style.display = 'none';
+    };
 };
 document.getElementById('logout-btn').addEventListener('click', logoutUser);
 document.getElementById('leader-logout-btn').addEventListener('click', logoutUser);
