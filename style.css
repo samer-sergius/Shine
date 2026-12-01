@@ -155,3 +155,11 @@ body {
 .admin-section button { background: #fff; color: #000; border: none; padding: 12px; border-radius: 8px; width: 100%; font-weight: 700; cursor: pointer; transition: 0.3s;}
 .admin-section button:hover { background: #ddd; }
 .mini-task { display: flex; justify-content: space-between; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.05); font-size: 14px; align-items:center; color: white;}
+/* إخفاء شريط التمرير (Scrollbar) */
+::-webkit-scrollbar {
+    display: none;
+}
+body, .container {
+    -ms-overflow-style: none;  /* للإنترنت إكسبلورر */
+    scrollbar-width: none;  /* للفايرفوكس */
+}
