@@ -3,14 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>E3DADI - تجريبي</title>
-    <link rel="stylesheet" href="style.css?v=2">
-<script type="module" src="app.js?v=2"></script>
+    <title>E3DADI - Christmas Edition</title>
+    <!-- ربط ملف الستايل مع كسر الكاش -->
+    <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
     <div class="container">
+        <!-- قسم تسجيل الدخول -->
         <div id="login-section">
-            <h1>E3DADI</h1>
+            <h1>🎄 E3DADI 🎅</h1>
             <h2>ادخل رقمك السري</h2>
             <input type="password" id="pin-input" placeholder="****" maxlength="10">
             <br>
@@ -22,98 +23,101 @@
             </div>
         </div>
 
+        <!-- لوحة تحكم الطفل -->
         <div id="dashboard-section" style="display: none;">
-    <!-- تأثير التلج -->
-    <div class="snowflakes" aria-hidden="true">
-        <div class="snowflake">❅</div><div class="snowflake">❆</div>
-        <div class="snowflake">❄</div><div class="snowflake">❅</div>
-        <div class="snowflake">❆</div><div class="snowflake">❄</div>
-        <div class="snowflake">❅</div><div class="snowflake">❆</div>
-        <div class="snowflake">❄</div><div class="snowflake">❅</div>
-    </div>
-
-    <!-- الهيدر -->
-    <div class="header-bar">
-        <div>
-            <h1 id="welcome-name" class="festive-title">🎄 أهلاً بك! 🎅</h1>
-            <p style="margin:0; font-size:12px; color:#ffd700; font-weight:900; letter-spacing: 2px;">MERRY CHRISTMAS</p>
-        </div>
-        <div class="header-icons">
-            <button id="env-btn" class="icon-btn">✉️ <span id="env-badge">0</span></button>
-            <button id="notif-btn" class="icon-btn">🔔 <span id="notif-badge">0</span></button>
-        </div>
-    </div>
-
-    <!-- كارت القائد -->
-    <div class="leader-info-box">
-        <span>🎅 قائدك: <strong id="child-leader-name">جاري التحميل...</strong></span>
-    </div>
-    
-    <!-- النقط -->
-    <div class="stats-container">
-        <div class="stat-card xp-card">
-            <span class="stat-icon">⭐</span>
-            <div class="stat-details">
-                <span class="stat-label">نقط الخبرة</span>
-                <span class="stat-value" id="xp-value">0</span>
+            <!-- تأثير التلج -->
+            <div class="snowflakes" aria-hidden="true">
+                <div class="snowflake">❅</div><div class="snowflake">❆</div>
+                <div class="snowflake">❄</div><div class="snowflake">❅</div>
+                <div class="snowflake">❆</div><div class="snowflake">❄</div>
+                <div class="snowflake">❅</div><div class="snowflake">❆</div>
+                <div class="snowflake">❄</div><div class="snowflake">❅</div>
             </div>
-        </div>
-        <div class="stat-card coin-card">
-            <span class="stat-icon">🪙</span>
-            <div class="stat-details">
-                <span class="stat-label">العملات</span>
-                <span class="stat-value" id="coins-value">0</span>
+
+            <!-- الهيدر -->
+            <div class="header-bar">
+                <div>
+                    <h1 id="welcome-name" class="festive-title">🎄 أهلاً بك! 🎅</h1>
+                    <p style="margin:0; font-size:12px; color:#ffd700; font-weight:900; letter-spacing: 2px;">MERRY CHRISTMAS</p>
+                </div>
+                <div class="header-icons">
+                    <!-- الرسايل بقت هدية والجرس بقى رنة -->
+                    <button id="env-btn" class="icon-btn">🎁 <span id="env-badge">0</span></button>
+                    <button id="notif-btn" class="icon-btn">🦌 <span id="notif-badge">0</span></button>
+                </div>
             </div>
-        </div>
-    </div>
 
-    <!-- المستوى -->
-    <div class="level-container">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-            <div style="text-align:right;">
-                <div style="font-size: 14px; color:#fff;">مستواك الحالي</div>
-                <div class="level-badge">🎁 <span id="level-value">1</span></div>
+            <!-- كارت القائد -->
+            <div class="leader-info-box">
+                <span>🎅 قائدك: <strong id="child-leader-name">جاري التحميل...</strong></span>
             </div>
+            
+            <!-- النقط -->
+            <div class="stats-container">
+                <div class="stat-card xp-card">
+                    <span class="stat-icon">🌟</span>
+                    <div class="stat-details">
+                        <span class="stat-label">نقط الخبرة</span>
+                        <span class="stat-value" id="xp-value">0</span>
+                    </div>
+                </div>
+                <div class="stat-card coin-card">
+                    <span class="stat-icon">🍫</span>
+                    <div class="stat-details">
+                        <span class="stat-label">العملات</span>
+                        <span class="stat-value" id="coins-value">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- المستوى -->
+            <div class="level-container">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <div style="text-align:right;">
+                        <div style="font-size: 14px; color:#fff;">مستواك الحالي</div>
+                        <div class="level-badge">🎅 <span id="level-value">1</span></div>
+                    </div>
+                </div>
+                <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar"></div></div>
+            </div>
+
+            <!-- المهام -->
+            <h3 class="section-title">مهامك اليومية 📝</h3>
+            <div id="tasks-container" style="margin-bottom: 20px;"></div>
+
+            <!-- شبكة الأزرار الاحتفالية (كرات الكريسماس) -->
+            <h3 class="section-title">استكشف عالمك 🧭</h3>
+            <div class="festive-grid">
+                <button id="store-btn" class="festive-card store-card">
+                    <div class="card-icon">🛷</div>
+                    <div class="card-title">الهدايا</div>
+                </button>
+                <button id="leaderboard-btn" class="festive-card leaderboard-card">
+                    <div class="card-icon">🎄</div>
+                    <div class="card-title">الشجرة</div>
+                </button>
+                <button id="team-zone-btn" class="festive-card team-card">
+                    <div class="card-icon">🔥</div>
+                    <div class="card-title">البيت</div>
+                </button>
+                <button id="my-inventory-btn" class="festive-card inventory-card">
+                    <div class="card-icon">🎒</div>
+                    <div class="card-title">المخزن</div>
+                </button>
+                <button id="team-inventory-btn" class="festive-card team-inv-card">
+                    <div class="card-icon">🎁</div>
+                    <div class="card-title">مخزن الفريق</div>
+                </button>
+            </div>
+
+            <button id="logout-btn" style="margin-top: 20px;">تسجيل خروج</button>
         </div>
-        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar"></div></div>
-    </div>
 
-    <!-- المهام -->
-    <h3 class="section-title">مهامك اليومية 📝</h3>
-    <div id="tasks-container" style="margin-bottom: 20px;"></div>
-
-    <!-- شبكة الأزرار الاحتفالية (المتجر والصدارة والخ) -->
-    <h3 class="section-title">استكشف عالمك 🧭</h3>
-    <div class="festive-grid">
-        <button id="store-btn" class="festive-card store-card">
-            <div class="card-icon">🛷🦌</div>
-            <div class="card-title">متجر بابا نويل</div>
-        </button>
-        <button id="leaderboard-btn" class="festive-card leaderboard-card">
-            <div class="card-icon">🎄🏆</div>
-            <div class="card-title">شجرة الأبطال</div>
-        </button>
-        <button id="team-zone-btn" class="festive-card team-card">
-            <div class="card-icon">🏠🍪</div>
-            <div class="card-title">بيت الفريق</div>
-        </button>
-        <button id="my-inventory-btn" class="festive-card inventory-card">
-            <div class="card-icon">🎒🎁</div>
-            <div class="card-title">شنطة هداياك</div>
-        </button>
-        <button id="team-inventory-btn" class="festive-card team-inv-card">
-            <div class="card-icon">🏭🧸</div>
-            <div class="card-title">مصنع هدايا الفريق</div>
-        </button>
-    </div>
-
-    <button id="logout-btn" style="margin-top: 20px;">تسجيل خروج</button>
-</div>
-
+        <!-- لوحة القائد العادي -->
         <div id="leader-section" style="display: none;">
             <div class="header-bar">
                 <h1>لوحة القائد 👑</h1>
-                <button id="leader-notif-btn">🔔 <span id="leader-notif-badge">0</span></button>
+                <button id="leader-notif-btn" class="icon-btn">🦌 <span id="leader-notif-badge">0</span></button>
             </div>
             
             <div class="leader-tabs">
@@ -137,6 +141,7 @@
             <button id="back-to-app">رجوع للتطبيق</button>
         </div>
 
+        <!-- لوحة القائد الأعلى -->
         <div id="super-admin-section" style="display: none;">
             <h1>لوحة القائد الأعلى 👑👑</h1>
             <div class="leader-tabs">
@@ -152,10 +157,12 @@
                 <button class="tab-btn" data-target="super-tab-settings">الإعدادات</button>
             </div>
 
+            <!-- الموافقات -->
             <div id="super-tab-pending" class="tab-content">
                 <div id="super-pending-list"></div>
             </div>
             
+            <!-- الأطفال -->
             <div id="super-tab-children" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة طفل جديد ➕</h3>
@@ -172,11 +179,13 @@
                 <div id="super-children-list"></div>
             </div>
 
+            <!-- المشتريات -->
             <div id="super-tab-purchases" class="tab-content" style="display: none;">
                 <h4>سجل المشتريات (للتسليم):</h4>
                 <div id="super-purchases-list"></div>
             </div>
 
+            <!-- المهام -->
             <div id="super-tab-tasks" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل مهمة ➕</h3>
@@ -222,6 +231,7 @@
                 </div>
             </div>
 
+            <!-- الفرق -->
             <div id="super-tab-teams" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل فرقة ➕</h3>
@@ -233,6 +243,7 @@
                 </div>
             </div>
 
+            <!-- القادة -->
             <div id="super-tab-leaders" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل قائد ➕</h3>
@@ -245,6 +256,7 @@
                 </div>
             </div>
 
+            <!-- السوق -->
             <div id="super-tab-store" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل منتج للسوق الشخصي ➕</h3>
@@ -264,16 +276,19 @@
                 </div>
             </div>
 
+            <!-- الأرشيف -->
             <div id="super-tab-archive" class="tab-content" style="display: none;">
                 <h4>سجل الأرشيف الكامل (يمكنك المسح اليدوي):</h4>
                 <div id="super-archive-list"></div>
             </div>
 
+            <!-- صور الكلاود -->
             <div id="super-tab-images" class="tab-content" style="display: none;">
-                <h4>الصور المحتاجة مسح من Cloudinary (لتوفير المساحة):</h4>
+                <h4>الصور المحتاجة مسح من Cloudinary:</h4>
                 <div id="super-delete-images-list"></div>
             </div>
 
+            <!-- الإعدادات -->
             <div id="super-tab-settings" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>تغيير كود القائد الأعلى 🔐</h3>
@@ -286,17 +301,39 @@
         </div>
     </div>
     
-    <div style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.1.0.5</div>
+    <div style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.1.1</div>
 
+    <!-- مودال رفع الصورة -->
     <div id="task-modal"><div class="modal-content"><h2>مهمة: <span id="modal-task-name"></span></h2><p>ارفع صورة الإثبات 📸</p><input type="file" id="photo-input" accept="image/*"><button id="submit-task-btn">إرسال للقائد</button><button id="close-modal">إلغاء</button></div></div>
-    <div id="notif-modal"><div class="modal-content"><h2>مركز الإشعارات 📬</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
-    <div id="env-modal"><div class="modal-content"><h2>الظروف ✉️</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
-    <div id="store-modal"><div class="modal-content"><h2>السوق الشخصي 🛒</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> Coins 💰</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق السوق</button></div></div>
-    <div id="team-zone-modal"><div class="modal-content"><h2>منطقة الفريق 🛡️</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> Coins 💰</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn" style="background:#2ed573; color:white; border:none; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">تبرع</button></div><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
-    <div id="my-inventory-modal"><div class="modal-content"><h2>مستودعي الشخصي 📦</h2><div id="my-inventory-list"></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
-    <div id="team-inventory-modal"><div class="modal-content"><h2>مستودع الفرقة 📦</h2><div id="team-inventory-list"></div><button id="close-team-inventory-btn">إغلاق</button></div></div>
-    <div id="leaderboard-modal"><div class="modal-content"><h2>لوحة الصدارة 🏆</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:#9b59b6;">-</strong></p><h3 style="text-align:right; margin-bottom:5px;">أفضل الأطفال:</h3><div id="children-lb-list" style="margin-bottom:15px;"></div><h3 style="text-align:right; margin-bottom:5px;">ترتيب الفرق:</h3><div id="teams-lb-list"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
-    <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 📬</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+
+    <!-- مودال الإشعارات للطفل -->
+    <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
+
+    <!-- مودال ظروف الطفل -->
+    <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
+
+    <!-- مودال السوق للطفل -->
+    <div id="store-modal"><div class="modal-content"><h2>الهدايا 🛷</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق</button></div></div>
+
+    <!-- مودال منطقة الفريق -->
+    <div id="team-zone-modal"><div class="modal-content"><h2>البيت 🔥</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn" style="background:#2ed573; color:white; border:none; padding:8px 15px; border-radius:5px; cursor:pointer; font-weight:bold;">تبرع</button></div><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
+
+    <!-- مودال المستودع الشخصي -->
+    <div id="my-inventory-modal"><div class="modal-content"><h2>المخزن 🎒</h2><div id="my-inventory-list"></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
+
+    <!-- مودال مستودع الفرقة -->
+    <div id="team-inventory-modal"><div class="modal-content"><h2>مخزن الفريق 🎁</h2><div id="team-inventory-list"></div><button id="close-team-inventory-btn">إغلاق</button></div></div>
+
+    <!-- مودال لوحة الصدارة -->
+    <div id="leaderboard-modal"><div class="modal-content"><h2>الشجرة 🎄</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:#9b59b6;">-</strong></p><h3 style="text-align:right; margin-bottom:5px;">أفضل الأطفال:</h3><div id="children-lb-list" style="margin-bottom:15px;"></div><h3 style="text-align:right; margin-bottom:5px;">ترتيب الفرق:</h3><div id="teams-lb-list"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
+
+    <!-- مودال إشعارات القائد -->
+    <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 🦌</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+
+    <!-- مودال ملف الطفل (للقائد) -->
     <div id="child-profile-modal"><div class="modal-content" style="max-height: 90vh;"><h2>ملف الطفل 👤</h2><div id="profile-content"></div><button id="close-child-profile-btn">إغلاق</button></div></div>
+
+    <!-- ربط ملف الجافاسكريبت مع كسر الكاش -->
+    <script type="module" src="app.js?v=3"></script>
 </body>
 </html>
