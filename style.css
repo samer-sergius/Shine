@@ -1,12 +1,11 @@
-/* Christmas Magic Theme - Ultimate Edition */
-@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap');
+/* Christmas Youth Theme - Sleek Edition */
+@import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Montserrat:wght@500;700;900&display=swap');
 
 :root {
-    --xmas-red: #e63946;
+    --xmas-red: #d90429;
     --xmas-green: #2a9d8f;
     --xmas-gold: #ffb703;
-    --xmas-dark: #1d3557;
-    --xmas-light: #f1faee;
+    --bg-dark: #0b1319; 
 }
 
 body { 
@@ -23,17 +22,19 @@ body {
     overflow-x: hidden;
 }
 
-/* 🌨️ تأثير التلج الحقيقي */
-.snowflakes {
-    position: fixed; top: -50px; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0;
+.english-subtitle {
+    font-family: 'Montserrat', sans-serif;
+    font-size: 11px;
+    color: var(--xmas-gold);
+    font-weight: 700;
+    letter-spacing: 3px;
+    margin: 2px 0 0 0;
 }
-.snowflake {
-    position: absolute; top: -10px; color: #fff; font-size: 1.5em; opacity: 0.8;
-    animation: fall linear infinite;
-}
-@keyframes fall {
-    to { transform: translateY(105vh); }
-}
+
+/* 🌨️ تأثير التلج */
+.snowflakes { position: fixed; top: -50px; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.snowflake { position: absolute; top: -10px; color: #fff; font-size: 1.2em; opacity: 0.6; animation: fall linear infinite; }
+@keyframes fall { to { transform: translateY(105vh); } }
 .snowflake:nth-of-type(1) { left: 10%; animation-duration: 4s; animation-delay: 0s; }
 .snowflake:nth-of-type(2) { left: 20%; animation-duration: 6s; animation-delay: 1s; }
 .snowflake:nth-of-type(3) { left: 30%; animation-duration: 5s; animation-delay: 2s; }
@@ -46,12 +47,12 @@ body {
 .snowflake:nth-of-type(10) { left: 95%; animation-duration: 7s; animation-delay: 3s; }
 
 .container { 
-    background: rgba(255, 255, 255, 0.05); 
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: rgba(255, 255, 255, 0.03); 
+    backdrop-filter: blur(25px);
+    -webkit-backdrop-filter: blur(25px);
     padding: 20px; 
     border-radius: 24px; 
-    box-shadow: 0 20px 40px rgba(0,0,0,0.5); 
+    box-shadow: 0 20px 40px rgba(0,0,0,0.6); 
     width: 90%; 
     max-width: 450px; 
     text-align: center; 
@@ -59,148 +60,124 @@ body {
     position: relative; 
     z-index: 10;
     margin-bottom: 20px;
-    border: 1px solid rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
-.festive-title { font-size: 22px; color: #fff; margin: 0; font-weight: 900; text-shadow: 0 0 15px rgba(255,255,255,0.5); }
+.main-logo { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 32px; color: #fff; letter-spacing: 2px; margin-bottom: 5px;}
+.festive-title { font-size: 20px; color: #fff; margin: 0; font-weight: 900; }
+
 .header-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
 .header-icons { display: flex; gap: 10px; }
-.icon-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255,255,255,0.3); padding: 8px 12px; border-radius: 12px; font-size: 20px; cursor: pointer; position: relative; color: white; transition: 0.3s; }
-.icon-btn:hover { background: var(--xmas-red); border-color: var(--xmas-red); transform: translateY(-2px); }
-#env-badge, #notif-badge, #leader-notif-badge { position: absolute; top: -5px; right: -5px; background: #ff4757; color: white; border-radius: 50%; padding: 2px 6px; font-size: 12px; display: none;}
+.icon-btn { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255,255,255,0.15); padding: 8px 12px; border-radius: 12px; font-size: 18px; cursor: pointer; position: relative; color: white; transition: 0.3s; }
+.icon-btn:hover { background: rgba(255, 255, 255, 0.15); }
+#env-badge, #notif-badge, #leader-notif-badge { position: absolute; top: -5px; right: -5px; background: var(--xmas-red); color: white; border-radius: 50%; padding: 2px 6px; font-size: 11px; display: none; font-family: 'Montserrat', sans-serif;}
 
-.leader-info-box { background: rgba(0, 0, 0, 0.3); border: 1px dashed var(--xmas-gold); color: #fff; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-weight: bold; }
+.leader-info-box { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.1); color: #ccc; padding: 12px; border-radius: 12px; margin-bottom: 20px; font-size: 14px; }
 .leader-info-box strong { color: var(--xmas-gold); }
 
-/* تعديل شكل النقط */
+/* النقط */
 .stats-container { display: flex; gap: 15px; margin-bottom: 20px; }
-.stat-card { flex: 1; padding: 15px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 10px; box-shadow: 0 8px 16px rgba(0,0,0,0.3); }
-.xp-card { background: linear-gradient(135deg, #2a9d8f, #1e6f63); border: 1px solid #3dbca9; }
-.coin-card { background: linear-gradient(135deg, #e63946, #9a031e); border: 1px solid #ff6b6b; }
-.stat-icon { font-size: 30px; }
+.stat-card { flex: 1; padding: 15px; border-radius: 16px; display: flex; align-items: center; justify-content: center; gap: 12px; box-shadow: 0 8px 16px rgba(0,0,0,0.2); }
+.xp-card { background: linear-gradient(135deg, #1e6f63, #0f3b34); border: 1px solid #2a9d8f; }
+.coin-card { background: linear-gradient(135deg, #9a031e, #4a0110); border: 1px solid #d90429; }
+.stat-icon { font-size: 26px; }
 .stat-details { display: flex; flex-direction: column; text-align: right; justify-content: center;}
-.stat-label { font-size: 16px; font-weight: 900; color: #fff; margin-bottom: -2px; }
-.stat-sub { font-size: 10px; color: rgba(255,255,255,0.7); letter-spacing: 1px; }
-.stat-value { font-size: 20px; font-weight: bold; color: var(--xmas-gold); }
+.stat-label { font-size: 15px; font-weight: 900; color: #fff; margin-bottom: -2px; }
+.stat-sub { font-family: 'Montserrat', sans-serif; font-size: 9px; color: rgba(255,255,255,0.6); font-weight: 700; letter-spacing: 1px;}
+.stat-value { font-family: 'Montserrat', sans-serif; font-size: 20px; font-weight: 900; color: #fff; }
 
 /* المستوى */
-.level-container { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); padding: 15px; border-radius: 16px; margin-bottom: 20px; }
-.level-badge { font-size: 28px; font-weight: bold; color: var(--xmas-gold); text-shadow: 0 0 10px rgba(255, 183, 3, 0.6); }
-.progress-bar-bg { background: rgba(0,0,0,0.5); height: 12px; border-radius: 6px; width: 100%; margin-top: 10px; overflow: hidden; }
-.progress-bar-fill { background: linear-gradient(90deg, var(--xmas-gold), #fff); height: 100%; width: 0%; transition: width 0.5s ease; border-radius: 6px; box-shadow: 0 0 15px var(--xmas-gold); }
+.level-container { background: rgba(0, 0, 0, 0.2); border: 1px solid rgba(255, 255, 255, 0.1); padding: 15px; border-radius: 16px; margin-bottom: 20px; }
+.level-title { font-size: 12px; color: #aaa; }
+.level-badge { font-family: 'Montserrat', sans-serif; font-size: 24px; font-weight: 900; color: var(--xmas-gold); }
+.progress-bar-bg { background: rgba(0,0,0,0.6); height: 10px; border-radius: 5px; width: 100%; margin-top: 10px; overflow: hidden; }
+.progress-bar-fill { background: linear-gradient(90deg, var(--xmas-gold), #ffd700); height: 100%; width: 0%; transition: width 0.5s ease; border-radius: 5px; }
+.xp-needed-text { font-size: 12px; color: #ccc; margin-top: 8px; text-align: center; }
 
-.section-title { text-align: right; color: #fff; margin: 15px 0 10px 0; font-size: 18px; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.section-title { text-align: right; color: #fff; margin: 15px 0 10px 0; font-size: 18px; }
 
 /* المهام */
-.task-card { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 16px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: white; transition: 0.3s; }
-.task-card:hover { border-color: var(--xmas-gold); box-shadow: 0 0 15px rgba(255, 183, 3, 0.3); }
+.task-card { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 16px; padding: 15px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; color: white; transition: 0.3s; }
+.task-card:hover { border-color: rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.08); }
 
-/* 🌟 زر المهمة (شكل بونبون كريسماس) */
+/* 🌟 زر المهمة (لون سادة شيك) */
 .task-btn { 
-    background: repeating-linear-gradient(45deg, #e63946, #e63946 10px, #f1faee 10px, #f1faee 20px); 
-    color: #000; 
-    border: 2px solid #fff; 
-    padding: 10px 15px; 
-    border-radius: 20px; 
+    background: var(--xmas-red); 
+    color: white; 
+    border: none; 
+    padding: 10px 18px; 
+    border-radius: 12px; 
     cursor: pointer; 
-    font-weight: 900; 
-    box-shadow: 0 4px 10px rgba(0,0,0,0.5); 
-    text-shadow: 1px 1px 0px #fff;
+    font-weight: 700; 
+    font-size: 14px;
     transition: 0.3s;
+    box-shadow: 0 4px 10px rgba(217, 4, 41, 0.4);
 }
-.task-btn:hover { transform: scale(1.05); }
-.task-btn:disabled { background: #444; color: #aaa; border-color: #666; text-shadow: none; cursor: not-allowed; transform: none;}
+.task-btn:hover { background: #bf0423; transform: translateY(-2px); }
+.task-btn:disabled { background: #444; color: #aaa; box-shadow: none; cursor: not-allowed; transform: none;}
 
 /* 🎄 الأزرار العايمة (إيموجي فقط) */
-.festive-grid {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 25px;
-    margin-bottom: 30px;
-    padding: 10px;
-}
+.festive-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 25px; margin-bottom: 30px; padding: 10px; }
 .festive-card {
-    background: transparent;
-    border: none;
-    font-size: 50px; /* حجم الإيموجي الكبير */
-    cursor: pointer;
-    transition: all 0.3s ease;
-    animation: float 3s ease-in-out infinite;
-    padding: 0;
-    width: auto;
-    height: auto;
-    text-shadow: 0 5px 15px rgba(0,0,0,0.6); /* ظل عشان يبان */
+    background: transparent; border: none; font-size: 45px; cursor: pointer; transition: all 0.3s ease;
+    animation: float 3s ease-in-out infinite; padding: 0; width: auto; height: auto;
+    filter: drop-shadow(0 5px 10px rgba(0,0,0,0.5));
 }
-
 .festive-card:nth-child(2) { animation-delay: 0.5s; }
 .festive-card:nth-child(3) { animation-delay: 1s; }
 .festive-card:nth-child(4) { animation-delay: 1.5s; }
 .festive-card:nth-child(5) { animation-delay: 2s; }
 
-@keyframes float {
-    0% { transform: translateY(0px); }
-    50% { transform: translateY(-10px); }
-    100% { transform: translateY(0px); }
-}
-
-.festive-card:hover { transform: scale(1.2) translateY(-5px); animation-play-state: paused; }
+@keyframes float { 0% { transform: translateY(0px); } 50% { transform: translateY(-10px); } 100% { transform: translateY(0px); } }
+.festive-card:hover { transform: scale(1.15) translateY(-5px); animation-play-state: paused; }
 
 /* باقي العناصر */
-#logout-btn, #back-to-app, #back-from-super, #login-btn, #submit-task-btn { background: rgba(230, 57, 70, 0.8); color: white; border: 1px solid var(--xmas-red); padding: 12px; border-radius: 12px; margin-top: 15px; cursor: pointer; width: 100%; font-weight: bold; transition: 0.3s; font-size: 16px;}
-#logout-btn:hover, #back-to-app:hover, #login-btn:hover, #submit-task-btn:hover { background: var(--xmas-red); box-shadow: 0 0 15px rgba(230, 57, 70, 0.5); }
-#pin-input { width: 80%; padding: 15px; font-size: 18px; border: 2px solid var(--xmas-gold); background: rgba(0,0,0,0.3); color: #fff; border-radius: 10px; margin-bottom: 15px; text-align: center; letter-spacing: 5px; }
+#logout-btn, #back-to-app, #back-from-super, #login-btn, #submit-task-btn { background: var(--xmas-red); color: white; border: none; padding: 14px; border-radius: 12px; margin-top: 15px; cursor: pointer; width: 100%; font-weight: 700; transition: 0.3s; font-size: 15px; }
+#logout-btn:hover, #back-to-app:hover, #login-btn:hover, #submit-task-btn:hover { background: #bf0423; }
+#pin-input { width: 80%; padding: 15px; font-size: 18px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4); color: #fff; border-radius: 12px; margin-bottom: 15px; text-align: center; letter-spacing: 5px; outline: none;}
+#pin-input:focus { border-color: var(--xmas-gold); }
 
 #task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); justify-content: center; align-items: center; z-index: 1000; backdrop-filter: blur(8px); }
-.modal-content { background: linear-gradient(135deg, #1d3557, #0b1319); padding: 20px; border-radius: 20px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column; color: white; border: 2px solid var(--xmas-gold); box-shadow: 0 10px 30px rgba(0,0,0,0.8);}
-#close-modal, #close-notif-btn, #close-env-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn, #close-my-inventory-btn, #close-team-inventory-btn, #close-leader-notif-btn, #close-child-profile-btn { background: var(--xmas-red); color: white; border: none; padding: 10px; border-radius: 10px; cursor: pointer; margin-top: 15px; width: 100%; font-weight: bold;}
+.modal-content { background: linear-gradient(135deg, #1d3557, #0b1319); padding: 25px; border-radius: 20px; width: 85%; max-width: 350px; text-align: center; max-height: 85vh; display: flex; flex-direction: column; color: white; border: 1px solid rgba(255,255,255,0.1); box-shadow: 0 10px 30px rgba(0,0,0,0.8);}
+#close-modal, #close-notif-btn, #close-env-btn, #close-store-btn, #close-leaderboard-btn, #close-team-zone-btn, #close-my-inventory-btn, #close-team-inventory-btn, #close-leader-notif-btn, #close-child-profile-btn { background: rgba(255,255,255,0.1); color: white; border: none; padding: 12px; border-radius: 12px; cursor: pointer; margin-top: 15px; width: 100%; font-weight: 700;}
 
 /* زر تبرع للفريق */
 #donate-btn {
-    background: linear-gradient(135deg, #e63946, #9a031e) !important;
-    color: white !important;
-    border: 2px solid #ffd700 !important;
-    font-weight: bold;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.5);
-    border-radius: 10px;
-    padding: 10px 15px;
-    cursor: pointer;
-    font-family: 'Cairo', sans-serif;
+    background: var(--xmas-green) !important; color: white !important; border: none !important;
+    font-weight: 700; box-shadow: 0 4px 10px rgba(42, 157, 143, 0.4); border-radius: 8px; padding: 10px 15px; cursor: pointer; font-family: 'Cairo', sans-serif; transition: 0.3s;
 }
+#donate-btn:hover { background: #21867a !important; }
 
-/* زر طلب الشراء (شكل بونبون كريسماس) */
+/* زر طلب الشراء (لون سادة شيك) */
 .buy-btn {
-    background: repeating-linear-gradient(45deg, #e63946, #e63946 10px, #f1faee 10px, #f1faee 20px) !important; 
-    color: #000 !important; 
-    border: 2px solid #fff !important; 
-    padding: 8px 12px; 
-    border-radius: 20px; 
-    cursor: pointer; 
-    font-weight: 900; 
-    box-shadow: 0 4px 10px rgba(0,0,0,0.5); 
-    text-shadow: 1px 1px 0px #fff;
+    background: var(--xmas-green) !important; color: white !important; border: none !important; 
+    padding: 8px 15px; border-radius: 10px; cursor: pointer; font-weight: 700; transition: 0.3s;
 }
+.buy-btn:hover { background: #21867a !important; transform: translateY(-2px); }
 
 #notif-list, #env-list, #store-items, #children-lb-list, #teams-lb-list, #team-store-items, #my-inventory-list, #team-inventory-list, #leader-notif-list, #leader-archive-list, #super-archive-list, #super-delete-images-list { overflow-y: auto; text-align: right; flex: 1; padding-right: 5px;}
-.notif-item { background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid #a0aab5; }
-.notif-item.unread { background: rgba(255, 183, 3, 0.2); border-right-color: var(--xmas-gold); }
-.inventory-item { background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 10px; border-right: 4px solid var(--xmas-gold); }
-.lb-item { display: flex; justify-content: space-between; background: rgba(255,255,255,0.1); padding: 10px; border-radius: 10px; margin-bottom: 5px; font-size: 16px; border: 1px solid rgba(255,255,255,0.2);}
-.lb-item strong { color: var(--xmas-gold); }
+.notif-item { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 12px; margin-bottom: 10px; border-right: 4px solid #555; }
+.notif-item.unread { background: rgba(255, 183, 3, 0.1); border-right-color: var(--xmas-gold); }
+.inventory-item { background: rgba(255,255,255,0.05); padding: 12px; border-radius: 12px; margin-bottom: 10px; border-right: 4px solid var(--xmas-gold); }
+.lb-item { display: flex; justify-content: space-between; background: rgba(255,255,255,0.05); padding: 12px; border-radius: 12px; margin-bottom: 8px; font-size: 15px; border: 1px solid rgba(255,255,255,0.05);}
+.lb-item strong { font-family: 'Montserrat', sans-serif; color: var(--xmas-gold); }
 
 /* لوحات القائد */
-#leader-btn, #super-admin-btn { background: transparent; color: #a0aab5; border: 1px solid rgba(255,255,255,0.2); padding: 8px 15px; border-radius: 8px; margin-top: 15px; cursor: pointer; font-size: 14px; }
-.leader-tabs { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; background: rgba(0,0,0,0.4); padding: 5px; border-radius: 10px; gap: 5px; border: 1px solid rgba(255,255,255,0.1);}
-.tab-btn { flex: 1 0 30%; padding: 10px; border: none; background: transparent; cursor: pointer; font-weight: bold; color: #a0aab5; border-radius: 8px; font-size: 13px;}
-.tab-btn.active { background: var(--xmas-red); color: white; }
+#leader-btn, #super-admin-btn { background: transparent; color: #888; border: 1px solid rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 8px; margin-top: 15px; cursor: pointer; font-size: 13px; transition: 0.3s;}
+#leader-btn:hover, #super-admin-btn:hover { color: #fff; border-color: #fff; }
+.leader-tabs { display: flex; flex-wrap: wrap; justify-content: center; margin-bottom: 20px; background: rgba(0,0,0,0.4); padding: 5px; border-radius: 12px; gap: 5px; border: 1px solid rgba(255,255,255,0.05);}
+.tab-btn { flex: 1 0 30%; padding: 10px; border: none; background: transparent; cursor: pointer; font-weight: 700; color: #888; border-radius: 8px; font-size: 13px; transition: 0.3s;}
+.tab-btn.active { background: rgba(255,255,255,0.1); color: #fff; }
 
-.leader-card { background: rgba(255,255,255,0.1); border: 1px solid var(--xmas-gold); border-radius: 15px; padding: 15px; margin-bottom: 15px; text-align: center; }
+.leader-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); border-radius: 15px; padding: 15px; margin-bottom: 15px; text-align: center; }
 .leader-card img { width: 100%; max-height: 150px; object-fit: cover; border-radius: 10px; margin: 10px 0; }
 .action-btns { display: flex; justify-content: space-between; gap: 10px; }
-.approve-btn { background: #2a9d8f; color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
-.reject-btn { background: var(--xmas-red); color: white; border: none; padding: 10px; border-radius: 8px; flex: 1; font-weight: bold;}
+.approve-btn { background: var(--xmas-green); color: white; border: none; padding: 12px; border-radius: 10px; flex: 1; font-weight: 700; cursor: pointer;}
+.reject-btn { background: var(--xmas-red); color: white; border: none; padding: 12px; border-radius: 10px; flex: 1; font-weight: 700; cursor: pointer;}
 
-.admin-section { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 15px; margin-bottom: 20px; text-align: right; border: 1px solid rgba(255,255,255,0.1); }
-.admin-section input, .admin-section select { width: 90%; padding: 10px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.2); background: rgba(0,0,0,0.4); color: white; border-radius: 8px; font-family: 'Cairo', sans-serif;}
-.admin-section button { background: var(--xmas-gold); color: #000; border: none; padding: 12px; border-radius: 8px; width: 100%; font-weight: bold; cursor: pointer;}
-.mini-task { display: flex; justify-content: space-between; background: rgba(0,0,0,0.4); padding: 10px; border-radius: 8px; margin-bottom: 5px; border: 1px solid rgba(255,255,255,0.1); font-size: 14px; align-items:center; color: white;}
+.admin-section { background: rgba(255,255,255,0.03); padding: 15px; border-radius: 15px; margin-bottom: 20px; text-align: right; border: 1px solid rgba(255,255,255,0.05); }
+.admin-section input, .admin-section select { width: 90%; padding: 12px; margin-bottom: 10px; border: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.3); color: white; border-radius: 8px; font-family: 'Cairo', sans-serif; outline: none;}
+.admin-section input:focus { border-color: var(--xmas-gold); }
+.admin-section button { background: #fff; color: #000; border: none; padding: 12px; border-radius: 8px; width: 100%; font-weight: 700; cursor: pointer; transition: 0.3s;}
+.admin-section button:hover { background: #ddd; }
+.mini-task { display: flex; justify-content: space-between; background: rgba(0,0,0,0.2); padding: 12px; border-radius: 8px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.05); font-size: 14px; align-items:center; color: white;}
