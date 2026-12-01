@@ -285,7 +285,7 @@ window.attemptAdminLogin = async (type) => {
     if (type === 'super' && pin === superAdminPin) {
         loginSuperAdmin();
     } else if (type === 'leader') {
-        if (pin === "9999") {
+        if (pin === "104026") {
             currentLeaderTeam = "All";
             loginLeader();
         } else {
