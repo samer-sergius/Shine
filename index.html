@@ -3,30 +3,36 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>E3DADI - Christmas Edition</title>
+    <title>SHINE</title>
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
-    <!-- ربط ملف الستايل مع كسر الكاش v=5 -->
-    <link rel="stylesheet" href="style.css?v=5">
+    <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
     <div class="container">
         <!-- قسم تسجيل الدخول -->
         <div id="login-section">
-            <h1 class="main-logo">E3DADI</h1>
+            <h1 class="main-logo">SHINE</h1>
             <h2>ادخل رقمك السري</h2>
             <input type="password" id="pin-input" placeholder="****" maxlength="10">
             <br>
             <button id="login-btn">دخول (Login)</button>
             <p id="error-msg"></p>
-            <div class="admin-login-btns">
-                <button id="leader-btn">دخول القادة ⚙️</button>
-                <button id="super-admin-btn">دخول القائد الأعلى 👑</button>
+            
+            <!-- دخول القادة المخفي -->
+            <div class="admin-login-area">
+                <button id="admin-toggle-btn" title="دخول القادة">⚠️</button>
+                <div id="admin-pin-area" style="display: none;">
+                    <input type="password" id="admin-pin-input" placeholder="كود القائد أو القائد الأعلى">
+                    <div style="display:flex; gap:5px; justify-content:center;">
+                        <button class="admin-login-btn" onclick="attemptAdminLogin('leader')">قائد</button>
+                        <button class="admin-login-btn" onclick="attemptAdminLogin('super')">قائد أعلى</button>
+                    </div>
+                </div>
             </div>
         </div>
 
         <!-- لوحة تحكم الطفل -->
         <div id="dashboard-section" style="display: none;">
-            <!-- تأثير التلج -->
             <div class="snowflakes" aria-hidden="true">
                 <div class="snowflake">❅</div><div class="snowflake">❆</div>
                 <div class="snowflake">❄</div><div class="snowflake">❅</div>
@@ -35,7 +41,6 @@
                 <div class="snowflake">❄</div><div class="snowflake">❅</div>
             </div>
 
-            <!-- الهيدر -->
             <div class="header-bar">
                 <div>
                     <h1 id="welcome-name" class="festive-title">أهلاً بك</h1>
@@ -44,15 +49,14 @@
                 <div class="header-icons">
                     <button id="env-btn" class="icon-btn">🎁 <span id="env-badge">0</span></button>
                     <button id="notif-btn" class="icon-btn">🦌 <span id="notif-badge">0</span></button>
+                    <button id="logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
                 </div>
             </div>
 
-            <!-- كارت القائد -->
             <div class="leader-info-box">
                 <span>القائد: <strong id="child-leader-name">جاري التحميل...</strong></span>
             </div>
             
-            <!-- النقط -->
             <div class="stats-container">
                 <div class="stat-card xp-card">
                     <span class="stat-icon">🌟</span>
@@ -72,7 +76,6 @@
                 </div>
             </div>
 
-            <!-- المستوى -->
             <div class="level-container">
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <div style="text-align:right;">
@@ -84,11 +87,9 @@
                 <div id="xp-needed" class="xp-needed-text">فاضل 100 🌟 للمستوى 2</div>
             </div>
 
-            <!-- المهام -->
             <h3 class="section-title" style="text-align: center; font-size: 26px; margin-top: 10px;">⭐</h3>
             <div id="tasks-container" style="margin-bottom: 20px;"></div>
 
-            <!-- الأزرار العايمة (إيموجي شبابي) -->
             <div class="festive-grid">
                 <button id="store-btn" class="festive-card">🛷</button>
                 <button id="leaderboard-btn" class="festive-card">🎄</button>
@@ -96,15 +97,16 @@
                 <button id="my-inventory-btn" class="festive-card">🛍️</button>
                 <button id="team-inventory-btn" class="festive-card">🎁🎁</button>
             </div>
-
-            <button id="logout-btn" style="margin-top: 20px;">تسجيل خروج</button>
         </div>
 
         <!-- لوحة القائد العادي -->
         <div id="leader-section" style="display: none;">
             <div class="header-bar">
-                <h1>لوحة القائد 👑</h1>
-                <button id="leader-notif-btn" class="icon-btn">🦌 <span id="leader-notif-badge">0</span></button>
+                <h1>لوحة القائد</h1>
+                <div class="header-icons">
+                    <button id="leader-notif-btn" class="icon-btn">🦌 <span id="leader-notif-badge">0</span></button>
+                    <button id="leader-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                </div>
             </div>
             
             <div class="leader-tabs">
@@ -124,13 +126,15 @@
                 <h4>سجل الأرشيف (آخر أسبوع):</h4>
                 <div id="leader-archive-list"></div>
             </div>
-
-            <button id="back-to-app">رجوع للتطبيق</button>
         </div>
 
         <!-- لوحة القائد الأعلى -->
         <div id="super-admin-section" style="display: none;">
-            <h1>لوحة القائد الأعلى 👑👑</h1>
+            <div class="header-bar">
+                <h1>لوحة القائد الأعلى</h1>
+                <button id="super-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+            </div>
+            
             <div class="leader-tabs">
                 <button class="tab-btn active" data-target="super-tab-pending">الموافقات</button>
                 <button class="tab-btn" data-target="super-tab-children">الأطفال</button>
@@ -140,25 +144,19 @@
                 <button class="tab-btn" data-target="super-tab-leaders">القادة</button>
                 <button class="tab-btn" data-target="super-tab-store">السوق</button>
                 <button class="tab-btn" data-target="super-tab-archive">الأرشيف</button>
-                <button class="tab-btn" data-target="super-tab-images">صور الكلاود</button>
+                <button class="tab-btn" data-target="super-tab-images">الصور</button>
                 <button class="tab-btn" data-target="super-tab-settings">الإعدادات</button>
             </div>
 
-            <!-- الموافقات -->
-            <div id="super-tab-pending" class="tab-content">
-                <div id="super-pending-list"></div>
-            </div>
+            <div id="super-tab-pending" class="tab-content"><div id="super-pending-list"></div></div>
             
-            <!-- الأطفال -->
             <div id="super-tab-children" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة طفل جديد ➕</h3>
                     <input type="text" id="new-child-name" placeholder="اسم الطفل">
                     <input type="text" id="new-child-pin" placeholder="كود الدخول (PIN)">
-                    <select id="new-child-team">
-                        <option value="">بدون فريق</option>
-                    </select>
-                    <input type="text" id="new-child-dob" placeholder="تاريخ الميلاد (مثال: 2010-05-15)">
+                    <select id="new-child-team"><option value="">بدون فريق</option></select>
+                    <input type="text" id="new-child-dob" placeholder="تاريخ الميلاد">
                     <input type="text" id="new-child-phone" placeholder="رقم التليفون">
                     <input type="text" id="new-child-address" placeholder="العنوان">
                     <button id="add-child-btn">إضافة الطفل</button>
@@ -166,59 +164,38 @@
                 <div id="super-children-list"></div>
             </div>
 
-            <!-- المشتريات -->
             <div id="super-tab-purchases" class="tab-content" style="display: none;">
-                <h4>سجل المشتريات (للتسليم):</h4>
+                <h4>سجل المشتريات:</h4>
                 <div id="super-purchases-list"></div>
             </div>
 
-            <!-- المهام -->
             <div id="super-tab-tasks" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل مهمة ➕</h3>
                     <input type="text" id="new-task-name" placeholder="اسم المهمة">
-                    <input type="number" id="new-task-xp" placeholder="نقط الخبرة (XP)" value="10">
-                    <input type="number" id="new-task-coins" placeholder="العملات (Coins)" value="10">
-                    
+                    <input type="number" id="new-task-xp" placeholder="نجوم (XP)" value="10">
+                    <input type="number" id="new-task-coins" placeholder="شوكولاتة (Coins)" value="10">
                     <select id="new-task-type" onchange="toggleTaskFields()">
                         <option value="once">لمرة واحدة</option>
                         <option value="daily">يومية</option>
                         <option value="weekly">أسبوعية</option>
                     </select>
-                    
-                    <div id="date-field" style="margin-top:5px;">
-                        <label style="font-size:12px; color:#666;">تاريخ المهمة (اختياري - للمهام المستقبلية)</label>
-                        <input type="date" id="new-task-date">
-                    </div>
-                    
+                    <div id="date-field" style="margin-top:5px;"><input type="date" id="new-task-date"></div>
                     <div id="day-field" style="display:none; margin-top:5px;">
                         <select id="new-task-day">
-                            <option value="0">الأحد</option>
-                            <option value="1">الاثنين</option>
-                            <option value="2">الثلاثاء</option>
-                            <option value="3">الأربعاء</option>
-                            <option value="4">الخميس</option>
-                            <option value="5">الجمعة</option>
-                            <option value="6">السبت</option>
+                            <option value="0">الأحد</option><option value="1">الاثنين</option><option value="2">الثلاثاء</option>
+                            <option value="3">الأربعاء</option><option value="4">الخميس</option><option value="5">الجمعة</option><option value="6">السبت</option>
                         </select>
                     </div>
-                    
                     <div id="recurring-field" style="display:none; margin-top:5px;">
-                        <select id="new-task-recurring">
-                            <option value="yes">قابلة للتكرار</option>
-                            <option value="no">لمرة واحدة فقط</option>
-                        </select>
+                        <select id="new-task-recurring"><option value="yes">قابلة للتكرار</option><option value="no">لمرة واحدة</option></select>
                     </div>
-
                     <button id="add-task-btn" style="margin-top:10px;">إضافة المهمة</button>
                     <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
-                    
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
-                    <h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
                 </div>
             </div>
 
-            <!-- الفرق -->
             <div id="super-tab-teams" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل فرقة ➕</h3>
@@ -230,97 +207,86 @@
                 </div>
             </div>
 
-            <!-- القادة -->
             <div id="super-tab-leaders" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل قائد ➕</h3>
                     <input type="text" id="new-leader-name" placeholder="اسم القائد">
                     <input type="text" id="new-leader-pin" placeholder="الكود السري للقائد">
-                    <input type="text" id="new-leader-team" placeholder="الفرقة المسؤول عنها (اختياري)">
+                    <input type="text" id="new-leader-team" placeholder="الفرقة المسؤول عنها">
                     <button id="add-leader-btn">إضافة القائد</button>
                     <button id="cancel-leader-edit" onclick="resetLeaderForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>قائمة القادة:</h4><div id="admin-leaders-list"></div>
                 </div>
             </div>
 
-            <!-- السوق -->
             <div id="super-tab-store" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>إضافة / تعديل منتج للسوق الشخصي ➕</h3>
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
-                    <input type="number" id="new-item-price" placeholder="السعر">
+                    <input type="number" id="new-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-store-item-btn">إضافة المنتج</button>
                     <button id="cancel-store-edit" onclick="resetStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
-                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات السوق الشخصي:</h4><div id="admin-store-list"></div>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات السوق:</h4><div id="admin-store-list"></div>
                 </div>
                 <div class="admin-section">
                     <h3>إضافة / تعديل منتج لسوق الفريق ➕</h3>
                     <input type="text" id="new-team-item-name" placeholder="اسم المنتج">
-                    <input type="number" id="new-team-item-price" placeholder="السعر">
+                    <input type="number" id="new-team-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-team-store-item-btn">إضافة المنتج</button>
                     <button id="cancel-team-store-edit" onclick="resetTeamStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات سوق الفريق:</h4><div id="admin-team-store-list"></div>
                 </div>
             </div>
 
-            <!-- الأرشيف -->
             <div id="super-tab-archive" class="tab-content" style="display: none;">
-                <h4>سجل الأرشيف الكامل (يمكنك المسح اليدوي):</h4>
-                <div id="super-archive-list"></div>
+                <h4>الأرشيف:</h4><div id="super-archive-list"></div>
             </div>
-
-            <!-- صور الكلاود -->
             <div id="super-tab-images" class="tab-content" style="display: none;">
-                <h4>الصور المحتاجة مسح من Cloudinary:</h4>
-                <div id="super-delete-images-list"></div>
+                <h4>صور الكلاود:</h4><div id="super-delete-images-list"></div>
             </div>
-
-            <!-- الإعدادات -->
             <div id="super-tab-settings" class="tab-content" style="display: none;">
                 <div class="admin-section">
                     <h3>تغيير كود القائد الأعلى 🔐</h3>
                     <input type="password" id="new-super-pin" placeholder="الكود السري الجديد">
-                    <button id="save-super-pin-btn" style="background:#2ed573;">حفظ الكود الجديد</button>
+                    <button id="save-super-pin-btn" style="background:#2ed573;">حفظ الكود</button>
                 </div>
             </div>
-
-            <button id="back-from-super">رجوع للتطبيق</button>
         </div>
     </div>
     
-    <div style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.1.3</div>
+    <div style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.2.0</div>
 
-    <!-- مودال رفع الصورة -->
+    <!-- المودالز -->
     <div id="task-modal"><div class="modal-content"><h2>مهمة: <span id="modal-task-name"></span></h2><p>ارفع صورة الإثبات 📸</p><input type="file" id="photo-input" accept="image/*"><button id="submit-task-btn">إرسال للقائد</button><button id="close-modal">إلغاء</button></div></div>
-
-    <!-- مودال الإشعارات للطفل -->
     <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
-
-    <!-- مودال ظروف الطفل -->
     <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
-
-    <!-- مودال السوق للطفل -->
     <div id="store-modal"><div class="modal-content"><h2>الهدايا 🛷</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق</button></div></div>
-
-    <!-- مودال منطقة الفريق -->
     <div id="team-zone-modal"><div class="modal-content"><h2>البيت 🏠</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn">تبرع</button></div><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
-
-    <!-- مودال المستودع الشخصي -->
     <div id="my-inventory-modal"><div class="modal-content"><h2>المخزن 🛍️</h2><div id="my-inventory-list"></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
-
-    <!-- مودال مستودع الفرقة -->
     <div id="team-inventory-modal"><div class="modal-content"><h2>مخزن الفريق 🎁🎁</h2><div id="team-inventory-list"></div><button id="close-team-inventory-btn">إغلاق</button></div></div>
-
-    <!-- مودال لوحة الصدارة -->
     <div id="leaderboard-modal"><div class="modal-content"><h2>الشجرة 🎄</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:#9b59b6;">-</strong></p><h3 style="text-align:right; margin-bottom:5px;">أفضل الأطفال:</h3><div id="children-lb-list" style="margin-bottom:15px;"></div><h3 style="text-align:right; margin-bottom:5px;">ترتيب الفرق:</h3><div id="teams-lb-list"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
-
-    <!-- مودال إشعارات القائد -->
     <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 🦌</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+    
+    <!-- مودال ملف الطفل -->
+    <div id="child-profile-modal">
+        <div class="modal-content" style="max-height: 85vh;">
+            <h2>ملف الطفل 👤</h2>
+            <div id="profile-content" style="overflow-y: auto; flex: 1; padding-right: 5px;"></div>
+            <div style="display:flex; gap:5px;">
+                <button id="close-child-profile-btn" style="flex:2; background:#555;">رجوع للقائمة</button>
+                <button id="delete-child-btn" style="flex:1; background:#e63946; display:none;">مسح الطفل ❌</button>
+            </div>
+        </div>
+    </div>
 
-    <!-- مودال ملف الطفل (للقائد) -->
-    <div id="child-profile-modal"><div class="modal-content" style="max-height: 90vh;"><h2>ملف الطفل 👤</h2><div id="profile-content"></div><button id="close-child-profile-btn">إغلاق</button></div></div>
+    <!-- مودال الرسايل المخصصة (بدل رسايل المتصفح) -->
+    <div id="custom-alert-modal">
+        <div class="modal-content" style="max-width: 300px;">
+            <p id="custom-alert-msg" style="font-size:16px; font-weight:bold; margin-bottom:15px;"></p>
+            <button id="custom-alert-ok-btn" style="background:var(--xmas-red);">حسناً</button>
+        </div>
+    </div>
 
-    <!-- ربط ملف الجافاسكريبت مع كسر الكاش v=5 -->
-    <script type="module" src="app.js?v=5"></script>
+    <script type="module" src="app.js?v=7"></script>
 </body>
 </html>
