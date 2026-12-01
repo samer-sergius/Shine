@@ -23,26 +23,33 @@
         </div>
 
         <div id="dashboard-section" style="display: none;">
-    <!-- تأثير الثلج المتساقط -->
-    <div class="snow-container"></div>
+    <!-- تأثير التلج -->
+    <div class="snowflakes" aria-hidden="true">
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+        <div class="snowflake">❄</div><div class="snowflake">❅</div>
+        <div class="snowflake">❆</div><div class="snowflake">❄</div>
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+        <div class="snowflake">❄</div><div class="snowflake">❅</div>
+    </div>
 
     <!-- الهيدر -->
     <div class="header-bar">
         <div>
             <h1 id="welcome-name" class="festive-title">🎄 أهلاً بك! 🎅</h1>
-            <p style="margin:0; font-size:12px; color:#ffd700; font-weight:bold;">Merry Christmas</p>
+            <p style="margin:0; font-size:12px; color:#ffd700; font-weight:900; letter-spacing: 2px;">MERRY CHRISTMAS</p>
         </div>
-        <div>
+        <div class="header-icons">
             <button id="env-btn" class="icon-btn">✉️ <span id="env-badge">0</span></button>
             <button id="notif-btn" class="icon-btn">🔔 <span id="notif-badge">0</span></button>
         </div>
     </div>
 
-    <!-- كارت القائد والنقط -->
+    <!-- كارت القائد -->
     <div class="leader-info-box">
-        🎅 القائد: <span id="child-leader-name">جاري التحميل...</span>
+        <span>🎅 قائدك: <strong id="child-leader-name">جاري التحميل...</strong></span>
     </div>
     
+    <!-- النقط -->
     <div class="stats-container">
         <div class="stat-card xp-card">
             <span class="stat-icon">⭐</span>
@@ -72,19 +79,35 @@
     </div>
 
     <!-- المهام -->
-    <h3 style="text-align: right; color: #fff; margin-bottom: 10px; text-shadow: 0 2px 4px rgba(0,0,0,0.5);">مهامك اليومية 📝</h3>
-    <div id="tasks-container"></div>
+    <h3 class="section-title">مهامك اليومية 📝</h3>
+    <div id="tasks-container" style="margin-bottom: 20px;"></div>
 
-    <!-- شريط التنقل السفلي (Bottom Nav) -->
-    <div class="bottom-nav">
-        <button id="store-btn" class="nav-item"><span>🛒</span><small>المتجر</small></button>
-        <button id="team-zone-btn" class="nav-item"><span>🛡️</span><small>فريقي</small></button>
-        <button id="leaderboard-btn" class="nav-item"><span>🏆</span><small>الصدارة</small></button>
-        <button id="my-inventory-btn" class="nav-item"><span>📦</span><small>ممتلكاتي</small></button>
-        <button id="team-inventory-btn" class="nav-item"><span>🎁</span><small>هدايا الفريق</small></button>
+    <!-- شبكة الأزرار الاحتفالية (المتجر والصدارة والخ) -->
+    <h3 class="section-title">استكشف عالمك 🧭</h3>
+    <div class="festive-grid">
+        <button id="store-btn" class="festive-card store-card">
+            <div class="card-icon">🛷🦌</div>
+            <div class="card-title">متجر بابا نويل</div>
+        </button>
+        <button id="leaderboard-btn" class="festive-card leaderboard-card">
+            <div class="card-icon">🎄🏆</div>
+            <div class="card-title">شجرة الأبطال</div>
+        </button>
+        <button id="team-zone-btn" class="festive-card team-card">
+            <div class="card-icon">🏠🍪</div>
+            <div class="card-title">بيت الفريق</div>
+        </button>
+        <button id="my-inventory-btn" class="festive-card inventory-card">
+            <div class="card-icon">🎒🎁</div>
+            <div class="card-title">شنطة هداياك</div>
+        </button>
+        <button id="team-inventory-btn" class="festive-card team-inv-card">
+            <div class="card-icon">🏭🧸</div>
+            <div class="card-title">مصنع هدايا الفريق</div>
+        </button>
     </div>
 
-    <button id="logout-btn" style="margin-top: 90px;">تسجيل خروج</button>
+    <button id="logout-btn" style="margin-top: 20px;">تسجيل خروج</button>
 </div>
 
         <div id="leader-section" style="display: none;">
