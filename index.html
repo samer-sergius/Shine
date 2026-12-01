@@ -23,41 +23,61 @@
         </div>
 
         <div id="dashboard-section" style="display: none;">
-            <div class="header-bar">
-                <div><h1 id="welcome-name" style="font-size: 20px;">Welcome!</h1></div>
-                <div>
-                    <button id="env-btn">✉️ <span id="env-badge">0</span></button>
-                    <button id="notif-btn">🔔 <span id="notif-badge">0</span></button>
-                </div>
-            </div>
+    <!-- الهيدر العلوي -->
+    <div class="header-bar">
+        <div><h1 id="welcome-name" style="font-size: 18px; margin:0;">Welcome!</h1></div>
+        <div>
+            <button id="env-btn" class="icon-btn">✉️ <span id="env-badge">0</span></button>
+            <button id="notif-btn" class="icon-btn">🔔 <span id="notif-badge">0</span></button>
+        </div>
+    </div>
 
-            <div class="leader-info-box">
-                القائد المسؤول: <span id="child-leader-name">جاري التحميل...</span>
-            </div>
-            
-            <div class="level-container">
-                <div style="font-size: 14px;">المستوى الحالي</div>
+    <!-- كارت القائد والمستوى -->
+    <div class="leader-info-box">
+        القائد: <span id="child-leader-name">جاري التحميل...</span>
+    </div>
+    
+    <div class="level-container">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <div style="text-align:right;">
+                <div style="font-size: 12px; color:#aaa;">المستوى</div>
                 <div class="level-badge">🏆 <span id="level-value">1</span></div>
-                <div style="font-size: 12px; margin-top: 5px;">التقدم للمستوى القادم</div>
-                <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar"></div></div>
             </div>
-
-            <div class="stats">
-                <div class="stat-card"><h3>نقط الخبرة (XP)</h3><p id="xp-value">0</p></div>
-                <div class="stat-card"><h3>النقط (Coins)</h3><p id="coins-value">0</p></div>
+            <div style="text-align:left;">
+                <div style="font-size: 12px; color:#aaa;">XP: <span id="xp-value">0</span></div>
+                <div style="font-size: 12px; color:#ffd700;">Coins: <span id="coins-value">0</span></div>
             </div>
-            
-            <div class="dashboard-grid">
-    <button id="leaderboard-btn" class="dash-card">🏆<br><span>الصدارة</span></button>
-    <button id="team-zone-btn" class="dash-card">🛡️<br><span>فريقي</span></button>
-    <button id="store-btn" class="dash-card">🛒<br><span>المتجر</span></button>
-    <button id="my-inventory-btn" class="dash-card">📦<br><span>ممتلكاتي</span></button>
-    <button id="team-inventory-btn" class="dash-card" style="grid-column: span 2;">🎁<br><span>مستودع الفريق</span></button>
-</div>
+        </div>
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar"></div></div>
+    </div>
 
-            <h3 style="text-align: right; color: #2f3542;">مهامي (My Tasks)</h3>
-            <div id="tasks-container"></div>
-            <button id="logout-btn">تسجيل خروج</button>
+    <!-- المهام (تظهر في الوش دايماً) -->
+    <h3 style="text-align: right; color: #fff; margin-bottom: 10px;">مهامي اليومية 🎯</h3>
+    <div id="tasks-container"></div>
+
+    <!-- قسم الاستكشاف (الزراير المخفية/المنظمة) -->
+    <div class="explore-section">
+        <h3 style="text-align: right; color: #fff; margin-bottom: 10px;">استكشف التطبيق 🧭</h3>
+        <div class="explore-grid">
+            <button id="store-btn" class="explore-card">
+                <span class="icon">🛒</span><span class="text">المتجر</span>
+            </button>
+            <button id="team-zone-btn" class="explore-card">
+                <span class="icon">🛡️</span><span class="text">فريقي</span>
+            </button>
+            <button id="my-inventory-btn" class="explore-card">
+                <span class="icon">📦</span><span class="text">ممتلكاتي</span>
+            </button>
+            <button id="leaderboard-btn" class="explore-card">
+                <span class="icon">🏆</span><span class="text">الصدارة</span>
+            </button>
+            <button id="team-inventory-btn" class="explore-card full-width">
+                <span class="icon">🎁</span><span class="text">مستودع الفريق</span>
+            </button>
+        </div>
+    </div>
+
+    <button id="logout-btn">تسجيل خروج</button>
         </div>
 
         <div id="leader-section" style="display: none;">
