@@ -125,6 +125,12 @@ const adminTeamStoreList = document.getElementById('admin-team-store-list');
 const adminLeadersList = document.getElementById('admin-leaders-list');
 const superArchiveList = document.getElementById('super-archive-list');
 const superDeleteImagesList = document.getElementById('super-delete-images-list');
+const superUsageContainer = document.getElementById('super-usage-container');
+const refreshUsageBtn = document.getElementById('refresh-usage-btn');
+const leaderRefreshBtn = document.getElementById('leader-refresh-btn');
+const superRefreshBtn = document.getElementById('super-refresh-btn');
+const leaderExportBtn = document.getElementById('leader-export-btn');
+const superExportBtn = document.getElementById('super-export-btn');
 
 let currentChildName = "";
 let currentChildId = "";
@@ -149,10 +155,145 @@ function calculateLevel(xp) {
 }
 
 function getDateStr(ts) {
-    if(!ts) return '';
-    return ts.toDate().toLocaleString('ar-EG');
+    if (!ts) return '';
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    return isNaN(d.getTime()) ? '' : d.toLocaleString('ar-EG');
 }
 
+function getRelativeTimeStr(ts) {
+    if (!ts) return '';
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    if (isNaN(d.getTime())) return '';
+    const diffSec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+    if (diffSec < 60) return 'الآن';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `منذ ${diffMin} دقيقة`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `منذ ${diffHr} ساعة`;
+    const diffDays = Math.floor(diffHr / 24);
+    return `منذ ${diffDays} يوم`;
+}
+
+function formatBytes(bytes) {
+    if (bytes === null || bytes === undefined || isNaN(bytes)) return 'غير متاح';
+    if (bytes === 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+    const val = bytes / Math.pow(1024, i);
+    return `${val >= 100 ? val.toFixed(0) : val.toFixed(2)} ${units[i]}`;
+}
+
+const SPINNER_HTML = '<div class="spinner-box"><div class="spinner"></div></div>';
+
+function emptyStateHtml(msg) {
+    return `<div class="empty-state">${msg}</div>`;
+}
+
+function resetModalScroll(modalEl) {
+    if (!modalEl) return;
+    const content = modalEl.querySelector('.modal-content');
+    if (content) content.scrollTop = 0;
+    modalEl.querySelectorAll('[id$="-list"], [id$="-items"], #profile-content').forEach(el => {
+        el.scrollTop = 0;
+    });
+}
+
+function setButtonLoading(btn, isLoading, loadingText = 'جاري التنفيذ...') {
+    if (!btn) return;
+    if (isLoading) {
+        if (btn.dataset.origHtml === undefined) btn.dataset.origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.classList.add('btn-loading');
+        btn.innerHTML = `<span class="btn-spinner"></span><span>${loadingText}</span>`;
+    } else {
+        btn.disabled = false;
+        btn.classList.remove('btn-loading');
+        if (btn.dataset.origHtml !== undefined) {
+            btn.innerHTML = btn.dataset.origHtml;
+            delete btn.dataset.origHtml;
+        }
+    }
+}
+
+async function compressImage(file, maxDim = 1280, maxBytes = 500 * 1024) {
+    if (!file || !file.type || !file.type.startsWith('image/')) return file;
+    try {
+        const img = await new Promise((resolve, reject) => {
+            const url = URL.createObjectURL(file);
+            const image = new Image();
+            image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
+            image.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
+            image.src = url;
+        });
+        let { width, height } = img;
+        if (file.size <= maxBytes && width <= maxDim && height <= maxDim) {
+            return file;
+        }
+        const scale = Math.min(1, maxDim / Math.max(width, height));
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const qualities = [0.82, 0.72, 0.60, 0.48, 0.36];
+        let bestBlob = null;
+        for (const q of qualities) {
+            const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', q));
+            if (!blob) break;
+            bestBlob = blob;
+            if (blob.size <= maxBytes) break;
+        }
+        if (!bestBlob || bestBlob.size >= file.size) return file;
+        const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'proof';
+        return new File([bestBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
+    } catch {
+        return file;
+    }
+}
+
+function triggerConfetti() {
+    if (typeof confetti === 'function') {
+        confetti({
+            particleCount: 100,
+            spread: 70,
+            origin: { y: 0.6 }
+        });
+    }
+}
+
+async function exportReportCsv() {
+    try {
+        const snap = await getDocs(collection(db, "Archives"));
+        let rows = [["Action", "Details", "Team", "Timestamp"]];
+        snap.forEach(d => {
+            const data = d.data();
+            const dt = data.timestamp ? getDateStr(data.timestamp) : '';
+            rows.push([
+                `"${(data.action || '').replace(/"/g, '""')}"`,
+                `"${(data.details || '').replace(/"/g, '""')}"`,
+                `"${(data.teamName || 'All').replace(/"/g, '""')}"`,
+                `"${dt}"`
+            ]);
+        });
+        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + rows.map(e => e.join(",")).join("\n");
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", `SHINE_Report_${getTodayDateString()}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    } catch (e) {
+        alert("خطأ في تصدير التقرير: " + e.message);
+    }
+}
+
+if (leaderExportBtn) leaderExportBtn.addEventListener('click', exportReportCsv);
+if (superExportBtn) superExportBtn.addEventListener('click', exportReportCsv);
 function getTodayDateString() {
     const today = new Date();
     const yyyy = today.getFullYear();
@@ -248,13 +389,15 @@ async function checkEnvelopes() {
 }
 
 envBtn.addEventListener('click', async () => {
-    envModal.style.display = 'flex'; envList.innerHTML = "<p>جاري التحميل...</p>";
+    envModal.style.display = 'flex';
+    resetModalScroll(envModal);
+    envList.innerHTML = SPINNER_HTML;
     const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId));
     const snap = await getDocs(q);
     let envs = []; snap.forEach(d => envs.push({ id: d.id, ...d.data() }));
     envs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
     
-    envList.innerHTML = envs.length === 0 ? "<p>مفيش ظروف جديدة.</p>" : "";
+    envList.innerHTML = envs.length === 0 ? emptyStateHtml("مفيش ظروف هدايا جديدة دلوقتي.. كمل شطارتك! ✉️") : "";
     envs.forEach(e => {
         let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
         let color = e.amount > 0 ? '#2ed573' : '#ff4757';
@@ -308,8 +451,13 @@ async function autoLogin() {
     
     if (session.role === 'child') {
         currentChildId = session.data.id;
-        const snap = await getDoc(doc(db, "Children", currentChildId));
-        if (snap.exists()) { populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes(); }
+        const childRef = doc(db, "Children", currentChildId);
+        const snap = await getDoc(childRef);
+        if (snap.exists()) {
+            updateDoc(childRef, { lastLogin: new Date() }).catch(() => {});
+            populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
+            setupRealtimeListeners();
+        }
     } else if (session.role === 'leader') {
         currentLeaderTeam = session.data.team;
         loginLeader();
@@ -320,7 +468,9 @@ async function autoLogin() {
 window.addEventListener('load', autoLogin);
 
 async function loginChild(pin) {
-    loginBtn.innerText = "جاري التحقق..."; loginBtn.disabled = true; errorMsg.style.display = 'none';
+    if (!pin) return alert("ادخل رقمك السري!");
+    setButtonLoading(loginBtn, true, "جاري التحقق...");
+    errorMsg.style.display = 'none';
     try {
         const querySnapshot = await getDocs(collection(db, "Children"));
         let foundChild = null;
@@ -331,11 +481,12 @@ async function loginChild(pin) {
             await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
             populateChildData(foundChild);
             showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
+            setupRealtimeListeners();
         } else {
             errorMsg.innerText = "الرقم السري غير موجود!"; errorMsg.style.display = 'block';
         }
     } catch (error) { alert("خطأ: " + error.message); } 
-    finally { loginBtn.innerText = "دخول (Login)"; loginBtn.disabled = false; }
+    finally { setButtonLoading(loginBtn, false); }
 }
 
 function populateChildData(data) {
@@ -398,23 +549,70 @@ function showSection(section) {
     if (section === 'dashboard') dashboardSection.style.display = 'block';
     if (section === 'leader') leaderSection.style.display = 'block';
     if (section === 'super') superAdminSection.style.display = 'block';
+    window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
 
 // --- 4. لوحة الطفل (المهام والمتجر) ---
+async function setupRealtimeListeners() {
+    // Child real-time listeners for unread notifications and envelopes
+    if (currentChildId) {
+        // Notifications listener
+        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ onSnapshot, query, collection, where }) => {
+            onSnapshot(query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
+                if (snap.size > 0) {
+                    notifBadge.innerText = snap.size;
+                    notifBadge.style.display = 'block';
+                } else {
+                    notifBadge.style.display = 'none';
+                }
+            });
+
+            onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
+                if (snap.size > 0) {
+                    envBadge.innerText = snap.size;
+                    envBadge.style.display = 'block';
+                } else {
+                    envBadge.style.display = 'none';
+                }
+            });
+
+            // Child balance listener
+            onSnapshot(doc(db, "Children", currentChildId), (docSnap) => {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    const xp = data.xp || 0;
+                    currentChildCoins = data.coins || 0;
+                    const { level, progress } = calculateLevel(xp);
+                    xpValue.innerText = xp;
+                    coinsValue.innerText = currentChildCoins;
+                    levelValue.innerText = level;
+                    progressBar.style.width = `${progress}%`;
+                    const xpNeededEl = document.getElementById('xp-needed');
+                    if (xpNeededEl) xpNeededEl.innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
+                }
+            });
+        });
+    }
+}
+
+
 async function checkUnreadNotifications() {
+    if (!currentChildId) return;
     const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
     const snapshot = await getDocs(q);
     if (snapshot.size > 0) { notifBadge.innerText = snapshot.size; notifBadge.style.display = 'block'; } else { notifBadge.style.display = 'none'; }
 }
 
 notifBtn.addEventListener('click', async () => {
-    notifModal.style.display = 'flex'; notifList.innerHTML = "<p>جاري التحميل...</p>";
+    notifModal.style.display = 'flex';
+    resetModalScroll(notifModal);
+    notifList.innerHTML = SPINNER_HTML;
     const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
     const snapshot = await getDocs(q);
     let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
     notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    notifList.innerHTML = notifs.length === 0 ? "<p>مفيش إشعارات.</p>" : "";
+    notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد! 🦌") : "";
     notifs.forEach(n => {
         const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
         div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
@@ -427,7 +625,7 @@ notifBtn.addEventListener('click', async () => {
 closeNotifBtn.addEventListener('click', () => notifModal.style.display = 'none');
 
 async function loadChildTasks() {
-    tasksContainer.innerHTML = "<p>جاري تحميل المهام...</p>";
+    tasksContainer.innerHTML = SPINNER_HTML;
     const today = new Date(); today.setHours(0,0,0,0);
     const qSub = query(collection(db, "Submissions"), where("childId", "==", currentChildId));
     const subSnap = await getDocs(qSub);
@@ -466,21 +664,23 @@ async function loadChildTasks() {
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
                 selectedTaskId = doc.id; selectedTaskName = data.name; selectedTaskXp = data.xp; selectedTaskCoins = data.coins;
-                modalTaskName.innerText = selectedTaskName; taskModal.style.display = 'flex';
+                modalTaskName.innerText = selectedTaskName; taskModal.style.display = 'flex'; resetModalScroll(taskModal);
             });
             tasksContainer.appendChild(card);
         }
     });
-    if (!hasTasks) tasksContainer.innerHTML = "<p>مفيش مهام متاحة ليك النهاردة.</p>";
+    if (!hasTasks) tasksContainer.innerHTML = emptyStateHtml("خلصت كل مهامك النهاردة! استريح يا بطل 🌟");
 }
 
 closeModalBtn.addEventListener('click', () => { taskModal.style.display = 'none'; photoInput.value = ''; });
 submitTaskBtn.addEventListener('click', async () => {
+    if (submitTaskBtn.disabled) return;
     const file = photoInput.files[0];
     if (!file) return alert("لازم ترفع صورة!");
-    submitTaskBtn.innerText = "جاري الرفع..."; submitTaskBtn.disabled = true;
+    setButtonLoading(submitTaskBtn, true, "جاري ضغط ورفع الصورة...");
     try {
-        const formData = new FormData(); formData.append("file", file); formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET); formData.append("folder", "e3dadi_proofs");
+        const compressedFile = await compressImage(file);
+        const formData = new FormData(); formData.append("file", compressedFile); formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET); formData.append("folder", "e3dadi_proofs");
         const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: "POST", body: formData });
         if (!response.ok) throw new Error("فشل الرفع");
         const data = await response.json();
@@ -489,31 +689,71 @@ submitTaskBtn.addEventListener('click', async () => {
         await createLeaderNotification(`الطفل ${currentChildName} رفع صورة لمهمة (${selectedTaskName}).`, currentChildTeam);
         alert("عاش! الصورة اترفعت."); taskModal.style.display = 'none'; photoInput.value = ''; checkUnreadNotifications(); loadChildTasks();
     } catch (error) { alert("حصل خطأ: " + error.message); } 
-    finally { submitTaskBtn.innerText = "إرسال للقائد"; submitTaskBtn.disabled = false; }
+    finally { setButtonLoading(submitTaskBtn, false); }
 });
 
 storeBtn.addEventListener('click', async () => {
     storeModal.style.display = 'flex';
-    storeItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+    resetModalScroll(storeModal);
+    storeItemsContainer.innerHTML = SPINNER_HTML;
+    const teamStoreItemsEl = document.getElementById('team-store-items');
+    if (teamStoreItemsEl) teamStoreItemsEl.innerHTML = SPINNER_HTML;
     try {
         const childSnap = await getDoc(doc(db, "Children", currentChildId));
         if (childSnap.exists()) { currentChildCoins = childSnap.data().coins || 0; coinsValue.innerText = currentChildCoins; }
         storeCoinsValue.innerText = currentChildCoins;
+
+        // Load personal store items
         const q = await getDocs(collection(db, "StoreItems"));
-        storeItemsContainer.innerHTML = q.empty ? "<p>السوق فاضي حالياً.</p>" : "";
+        storeItemsContainer.innerHTML = q.empty ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع شوكولاتة! 🍫") : "";
         q.forEach(docSnap => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = 'store-card';
-            div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price})">شراء</button>`;
+            div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyItem('${docSnap.id}', '${data.name}', ${data.price}, this)">شراء</button>`;
             storeItemsContainer.appendChild(div);
         });
+
+        // Load team store items
+        const tq = await getDocs(collection(db, "TeamStoreItems"));
+        if (teamStoreItemsEl) {
+            teamStoreItemsEl.innerHTML = tq.empty ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا شوكولاتة! 🍫") : "";
+            tq.forEach(docSnap => {
+                const data = docSnap.data();
+                const div = document.createElement('div'); div.className = 'store-card';
+                div.innerHTML = `<span>${data.name} - ${data.price} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price}, this)">طلب شراء</button>`;
+                teamStoreItemsEl.appendChild(div);
+            });
+        }
+        resetModalScroll(storeModal);
     } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
 });
 closeStoreBtn.addEventListener('click', () => storeModal.style.display = 'none');
 
-window.buyItem = async (itemId, itemName, price) => {
+window.switchStoreTab = (tab, btn) => {
+    const parent = btn.parentElement;
+    parent.querySelectorAll('.store-tab-btn').forEach(b => {
+        b.style.background = 'rgba(255,255,255,0.1)';
+        b.classList.remove('active');
+    });
+    btn.style.background = 'var(--xmas-red)';
+    btn.classList.add('active');
+
+    const personalDiv = document.getElementById('store-items');
+    const teamDiv = document.getElementById('team-store-items');
+    if (tab === 'personal') {
+        personalDiv.style.display = 'block';
+        teamDiv.style.display = 'none';
+    } else {
+        personalDiv.style.display = 'none';
+        teamDiv.style.display = 'block';
+    }
+};
+
+window.buyItem = async (itemId, itemName, price, btn) => {
+    if (btn && btn.disabled) return;
     if(!confirm(`شراء ${itemName} بـ ${price} شوكولاتة؟`)) return;
     if(currentChildCoins < price) return alert("معكش شوكولاتة كفاية!");
+    setButtonLoading(btn, true, "جاري الشراء...");
     try {
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-price) });
         await addDoc(collection(db, "Purchases"), { childId: currentChildId, childName: currentChildName, itemName: itemName, price: price, timestamp: new Date(), delivered: false });
@@ -521,13 +761,16 @@ window.buyItem = async (itemId, itemName, price) => {
         await createLeaderNotification(`الطفل ${currentChildName} اشترى ${itemName} من السوق الشخصي.`, currentChildTeam);
         alert("تم الشراء!"); currentChildCoins -= price; coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; storeModal.style.display = 'none'; checkUnreadNotifications();
     } catch (error) { alert("خطأ: " + error.message); }
+    finally { setButtonLoading(btn, false); }
 };
 
 donateBtn.addEventListener('click', async () => {
+    if (donateBtn.disabled) return;
     const amount = parseInt(donateInput.value);
     if (isNaN(amount) || amount <= 0) return alert("اكتب عدد شوكولاتة صحيح!");
     if (amount > currentChildCoins) return alert("معكش شوكولاتة كفاية!");
     if(!confirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`)) return;
+    setButtonLoading(donateBtn, true, "جاري التبرع...");
     try {
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-amount) });
         await updateDoc(doc(db, "Teams", currentChildTeamId), { teamCoins: increment(amount) });
@@ -536,11 +779,16 @@ donateBtn.addEventListener('click', async () => {
         await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} شوكولاتة للفريق.`, currentChildTeam);
         alert("عاش! شكراً لتبرعك للفريق. ❤️");
     } catch (error) { alert("خطأ: " + error.message); }
+    finally { setButtonLoading(donateBtn, false); }
 });
 
 
 // --- 5. تصويت سوق الفريق والمستودعات ---
-window.voteTeamPurchase = async (purchaseId, vote) => {
+window.voteTeamPurchase = async (purchaseId, vote, btn) => {
+    if (btn && btn.disabled) return;
+    const rowBtns = btn?.parentElement ? Array.from(btn.parentElement.querySelectorAll('button')) : [];
+    rowBtns.forEach(b => { if (b !== btn) b.disabled = true; });
+    setButtonLoading(btn, true, vote ? "جاري الموافقة..." : "جاري الرفض...");
     try {
         const purchaseRef = doc(db, "TeamPurchases", purchaseId);
         const pSnap = await getDoc(purchaseRef);
@@ -576,11 +824,17 @@ window.voteTeamPurchase = async (purchaseId, vote) => {
         }
         teamZoneBtn.click(); 
     } catch (e) { alert("خطأ: " + e.message); }
+    finally {
+        setButtonLoading(btn, false);
+        rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
+    }
 };
 
-window.buyTeamItem = async (itemId, itemName, price) => {
+window.buyTeamItem = async (itemId, itemName, price, btn) => {
+    if (btn && btn.disabled) return;
     if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
     if(!confirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`)) return;
+    setButtonLoading(btn, true, "جاري الإرسال...");
     try {
         const purchaseRef = await addDoc(collection(db, "TeamPurchases"), {
             teamId: currentChildTeamId, teamName: currentChildTeam, itemName: itemName, price: price,
@@ -597,59 +851,106 @@ window.buyTeamItem = async (itemId, itemName, price) => {
         alert("تم إرسال الطلب!");
         teamZoneBtn.click(); 
     } catch (error) { alert("خطأ: " + error.message); }
+    finally { setButtonLoading(btn, false); }
 };
 
 myInventoryBtn.addEventListener('click', async () => {
-    myInventoryModal.style.display = 'flex'; myInventoryList.innerHTML = "<p>جاري التحميل...</p>";
-    const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId));
-    const snap = await getDocs(q);
-    let purchases = []; snap.forEach(d => purchases.push(d.data()));
-    purchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    
-    myInventoryList.innerHTML = purchases.length === 0 ? "<p>مستودعك فاضي.</p>" : "";
-    purchases.forEach(p => {
-        let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمك هديتك";
-        myInventoryList.innerHTML += `
-            <div class="inventory-item">
-                <h4>${p.itemName}</h4>
-                <small>${getDateStr(p.timestamp)}</small>
-                <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
-            </div>`;
-    });
+    myInventoryModal.style.display = 'flex';
+    resetModalScroll(myInventoryModal);
+    myInventoryList.innerHTML = SPINNER_HTML;
+    const teamInvEl = document.getElementById('team-inventory-list');
+    if (teamInvEl) teamInvEl.innerHTML = SPINNER_HTML;
+
+    try {
+        // Personal inventory
+        const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId));
+        const snap = await getDocs(q);
+        let purchases = []; snap.forEach(d => purchases.push(d.data()));
+        purchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+        
+        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق! 🎁") : "";
+        purchases.forEach(p => {
+            let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمك هديتك";
+            myInventoryList.innerHTML += `
+                <div class="inventory-item">
+                    <h4>${p.itemName}</h4>
+                    <small>${getDateStr(p.timestamp)}</small>
+                    <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
+                </div>`;
+        });
+
+        // Team inventory
+        if (currentChildTeam !== "بدون فريق" && teamInvEl) {
+            const tq = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"));
+            const tsnap = await getDocs(tq);
+            let tpurchases = []; tsnap.forEach(d => tpurchases.push(d.data()));
+            tpurchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+
+            teamInvEl.innerHTML = tpurchases.length === 0 ? emptyStateHtml("مخزن الفرقة لسه فاضي.. اتبرعوا لحصالة الفريق واشتروا هدايا جماعية! 🎁") : "";
+            tpurchases.forEach(p => {
+                let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمكم هديتكم";
+                teamInvEl.innerHTML += `
+                    <div class="inventory-item">
+                        <h4>${p.itemName}</h4>
+                        <small>${getDateStr(p.timestamp)} - اشتراها: ${p.boughtBy}</small>
+                        <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
+                    </div>`;
+            });
+        } else if (teamInvEl) {
+            teamInvEl.innerHTML = emptyStateHtml("إنت لسه مش في فريق!");
+        }
+
+        resetModalScroll(myInventoryModal);
+    } catch (e) {
+        myInventoryList.innerHTML = "<p>خطأ في التحميل</p>";
+    }
 });
 closeMyInventoryBtn.addEventListener('click', () => myInventoryModal.style.display = 'none');
 
-teamInventoryBtn.addEventListener('click', async () => {
-    if (currentChildTeam === "بدون فريق") return alert("إنت لسه مش في فريق!");
-    teamInventoryModal.style.display = 'flex'; teamInventoryList.innerHTML = "<p>جاري التحميل...</p>";
-    const q = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"));
-    const snap = await getDocs(q);
-    let purchases = []; snap.forEach(d => purchases.push(d.data()));
-    purchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-
-    teamInventoryList.innerHTML = purchases.length === 0 ? "<p>مستودع الفرقة فاضي.</p>" : "";
-    purchases.forEach(p => {
-        let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمكم هديتكم";
-        teamInventoryList.innerHTML += `
-            <div class="inventory-item">
-                <h4>${p.itemName}</h4>
-                <small>${getDateStr(p.timestamp)} - اشتراها: ${p.boughtBy}</small>
-                <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
-            </div>`;
+window.switchInvTab = (tab, btn) => {
+    const parent = btn.parentElement;
+    parent.querySelectorAll('.inv-tab-btn').forEach(b => {
+        b.style.background = 'rgba(255,255,255,0.1)';
+        b.style.color = '#fff';
+        b.classList.remove('active');
     });
-});
-closeTeamInventoryBtn.addEventListener('click', () => teamInventoryModal.style.display = 'none');
+    btn.style.background = 'var(--xmas-gold)';
+    btn.style.color = '#000';
+    btn.classList.add('active');
+
+    const personalDiv = document.getElementById('my-inventory-list');
+    const teamDiv = document.getElementById('team-inventory-list');
+    if (tab === 'personal') {
+        personalDiv.style.display = 'block';
+        teamDiv.style.display = 'none';
+    } else {
+        personalDiv.style.display = 'none';
+        teamDiv.style.display = 'block';
+    }
+};
+
+if (teamInventoryBtn) {
+    teamInventoryBtn.addEventListener('click', () => {
+        myInventoryBtn.click();
+        const teamTabBtn = document.querySelector('.inv-tab-btn:nth-child(2)');
+        if (teamTabBtn) teamTabBtn.click();
+    });
+}
+if (closeTeamInventoryBtn) {
+    closeTeamInventoryBtn.addEventListener('click', () => teamInventoryModal.style.display = 'none');
+}
 
 leaderboardBtn.addEventListener('click', async () => {
     leaderboardModal.style.display = 'flex';
+    resetModalScroll(leaderboardModal);
     myTeamName.innerText = currentChildTeam;
-    childrenLbList.innerHTML = "<p>جاري التحميل...</p>";
-    teamsLbList.innerHTML = "<p>جاري التحميل...</p>";
+    childrenLbList.innerHTML = SPINNER_HTML;
+    teamsLbList.innerHTML = SPINNER_HTML;
     try {
         const childrenSnap = await getDocs(collection(db, "Children"));
         let children = []; childrenSnap.forEach(d => children.push(d.data()));
         children.sort((a,b) => (b.xp||0) - (a.xp||0));
-        childrenLbList.innerHTML = "";
+        childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه 🌟") : "";
         children.slice(0, 10).forEach((c, i) => {
             childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} نجوم 🌟</strong></div>`;
         });
@@ -657,10 +958,11 @@ leaderboardBtn.addEventListener('click', async () => {
         const teamsSnap = await getDocs(collection(db, "Teams"));
         let teams = []; teamsSnap.forEach(d => teams.push(d.data()));
         teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
-        teamsLbList.innerHTML = "";
+        teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه 🎄") : "";
         teams.forEach((t, i) => {
             teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} نجوم 🌟</strong></div>`;
         });
+        resetModalScroll(leaderboardModal);
     } catch(e) {
         childrenLbList.innerHTML = "<p>خطأ في التحميل</p>"; teamsLbList.innerHTML = "<p>خطأ في التحميل</p>";
     }
@@ -669,52 +971,54 @@ closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.style.displ
 
 teamZoneBtn.addEventListener('click', async () => {
     if (currentChildTeam === "بدون فريق") { alert("إنت لسه مش في فريق! اطلب من القائد يضيفك."); return; }
-    teamZoneModal.style.display = 'flex'; teamZoneName.innerText = currentChildTeam; teamStoreItemsContainer.innerHTML = "<p>جاري التحميل...</p>";
+    teamZoneModal.style.display = 'flex';
+    resetModalScroll(teamZoneModal);
+    teamZoneName.innerText = currentChildTeam;
+    const teamLeaderDisplay = document.getElementById('team-leader-display');
+    const teamMembersList = document.getElementById('team-members-list');
+    const donateBoxArea = document.getElementById('donate-box-area');
+    const toggleDonateBtn = document.getElementById('toggle-donate-box-btn');
+
+    if (teamLeaderDisplay) teamLeaderDisplay.innerText = "جاري التحميل...";
+    if (teamMembersList) teamMembersList.innerHTML = SPINNER_HTML;
+    if (donateBoxArea) donateBoxArea.style.display = 'none';
+
+    if (toggleDonateBtn) {
+        toggleDonateBtn.onclick = () => {
+            if (donateBoxArea) {
+                donateBoxArea.style.display = donateBoxArea.style.display === 'none' ? 'flex' : 'none';
+            }
+        };
+    }
     
     try {
         const teamSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
-        if (!teamSnap.empty) { currentChildTeamId = teamSnap.docs[0].id; currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0; }
+        let leaderName = "غير محدد";
+        if (!teamSnap.empty) {
+            currentChildTeamId = teamSnap.docs[0].id;
+            currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
+            leaderName = teamSnap.docs[0].data().leaderName || "غير محدد";
+        }
         teamCoinsValue.innerText = currentTeamCoins;
+        if (teamLeaderDisplay) teamLeaderDisplay.innerText = leaderName;
 
         const membersSnap = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
-        let teamMembersCount = membersSnap.size;
+        let membersHtml = "";
+        membersSnap.forEach(mDoc => {
+            const mData = mDoc.data();
+            const mXp = mData.xp || 0;
+            const mLevel = Math.floor(mXp / 100) + 1;
+            const isMe = mDoc.id === currentChildId;
+            membersHtml += `
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px;">
+                    <span style="font-weight:bold; color:${isMe ? 'var(--xmas-gold)' : '#fff'};">${mData.name} ${isMe ? '(أنت)' : ''}</span>
+                    <span style="font-family:'Montserrat',sans-serif; color:#2ed573;">ليفل ${mLevel} (${mXp} 🌟)</span>
+                </div>`;
+        });
+        if (teamMembersList) teamMembersList.innerHTML = membersHtml || emptyStateHtml("مفيش أعضاء في الفريق لسه");
 
-        const pQuery = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "voting"));
-        const pSnap = await getDocs(pQuery);
-        let htmlContent = "";
-
-        if (!pSnap.empty) {
-            htmlContent += `<h4 style="text-align:right; color:#f39c12; margin-bottom:5px;">طلبات الشراء المعلقة (التصويت):</h4>`;
-            pSnap.forEach(pDoc => {
-                const pData = pDoc.data(); const hasVoted = pData.votes.includes(currentChildId); const votesCount = pData.votes.length;
-                let voteStatus = `الموافقين: ${votesCount} / ${teamMembersCount}`;
-                let buttons = "";
-                if (!hasVoted) {
-                    buttons = `<div style="display:flex; gap:5px; margin-top:5px;"><button onclick="voteTeamPurchase('${pDoc.id}', true)" style="flex:1; background:#2ed573; color:white; border:none; padding:5px; border-radius:5px;">موافق ✅</button><button onclick="voteTeamPurchase('${pDoc.id}', false)" style="flex:1; background:#ff4757; color:white; border:none; padding:5px; border-radius:5px;">رفض ❌</button></div>`;
-                } else { buttons = `<p style="color:#2ed573; font-size:12px; margin-top:5px;">✅ إنت وافقت، بانتظار الباقي..</p>`; }
-
-                htmlContent += `
-                    <div class="inventory-item" style="border-right-color: #f39c12; background: #fff8e1;">
-                        <h4 style="margin:0;">${pData.itemName} - ${pData.price} شوكولاتة 🍫</h4>
-                        <small>طلبه: ${pData.boughtBy}</small>
-                        <p style="font-weight:bold; margin: 5px 0; color:#0984e3;">${voteStatus}</p>
-                        ${buttons}
-                    </div>`;
-            });
-            htmlContent += `<hr style="margin: 10px 0; border: 0; border-top: 1px solid #ddd;">`;
-        }
-
-        const q = await getDocs(collection(db, "TeamStoreItems"));
-        htmlContent += `<h4 style="text-align:right; margin-bottom:5px;">سوق الفريق:</h4>`;
-        if(q.empty) { htmlContent += "<p>سوق الفريق فاضي.</p>"; } 
-        else {
-            q.forEach(docSnap => {
-                const data = docSnap.data();
-                htmlContent += `<div class="store-card" style="margin-bottom:5px;"><span>${data.name} - ${data.price} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyTeamItem('${docSnap.id}', '${data.name}', ${data.price})">طلب شراء</button></div>`;
-            });
-        }
-        teamStoreItemsContainer.innerHTML = htmlContent;
-    } catch(e) { teamStoreItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
+        resetModalScroll(teamZoneModal);
+    } catch(e) { if (teamMembersList) teamMembersList.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
 });
 closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
 
@@ -734,7 +1038,9 @@ async function checkLeaderNotifications() {
 }
 
 leaderNotifBtn.addEventListener('click', async () => {
-    leaderNotifModal.style.display = 'flex'; leaderNotifList.innerHTML = "<p>جاري التحميل...</p>";
+    leaderNotifModal.style.display = 'flex';
+    resetModalScroll(leaderNotifModal);
+    leaderNotifList.innerHTML = SPINNER_HTML;
     const q = query(collection(db, "LeaderNotifications"));
     const snap = await getDocs(q);
     let notifs = []; 
@@ -743,7 +1049,7 @@ leaderNotifBtn.addEventListener('click', async () => {
         if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
     });
     notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    leaderNotifList.innerHTML = notifs.length === 0 ? "<p>مفيش إشعارات.</p>" : "";
+    leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي 🦌") : "";
     notifs.forEach(n => {
         const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
         div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
@@ -756,7 +1062,7 @@ leaderNotifBtn.addEventListener('click', async () => {
 closeLeaderNotifBtn.addEventListener('click', () => leaderNotifModal.style.display = 'none');
 
 async function loadLeaderArchive() {
-    leaderArchiveList.innerHTML = "<p>جاري التحميل...</p>";
+    leaderArchiveList.innerHTML = SPINNER_HTML;
     const snap = await getDocs(collection(db, "Archives"));
     let arch = [];
     snap.forEach(d => {
@@ -764,14 +1070,14 @@ async function loadLeaderArchive() {
         if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
     });
     arch.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    leaderArchiveList.innerHTML = arch.length === 0 ? "<p>الأرشيف فاضي.</p>" : "";
+    leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
     arch.forEach(a => {
         leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${a.action}</strong><small>${a.details}</small><small style="color:#aaa;">${getDateStr(a.timestamp)}</small></div>`;
     });
 }
 
 async function loadLeaderPurchases() {
-    leaderPurchasesList.innerHTML = "<p>جاري التحميل...</p>";
+    leaderPurchasesList.innerHTML = SPINNER_HTML;
     const pSnap = await getDocs(collection(db, "Purchases"));
     let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
     const tpSnap = await getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")));
@@ -781,7 +1087,7 @@ async function loadLeaderPurchases() {
     if (currentLeaderTeam !== "All") all = all.filter(item => item.teamName === currentLeaderTeam || item.team === currentLeaderTeam);
     all.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
 
-    leaderPurchasesList.innerHTML = all.length === 0 ? "<p>مفيش مشتريات.</p>" : "";
+    leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
     all.forEach(item => {
         let title = item.type === 'personal' ? `${item.childName} اشترى: ${item.itemName}` : `فريق ${item.teamName} اشترى: ${item.itemName}`;
         let statusColor = item.delivered ? '#2ed573' : '#ff4757';
@@ -794,20 +1100,27 @@ async function loadLeaderPurchases() {
                 <small>${getDateStr(item.timestamp)}</small>
                 <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
                     <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered})" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
                 </div>
             </div>`;
     });
 }
 
-window.toggleDelivery = async (id, type, currentStatus) => {
-    const coll = type === 'personal' ? "Purchases" : "TeamPurchases";
-    await updateDoc(doc(db, coll, id), { delivered: !currentStatus });
-    loadLeaderPurchases(); loadSuperPurchases();
+window.toggleDelivery = async (id, type, currentStatus, btn) => {
+    if (btn && btn.disabled) return;
+    setButtonLoading(btn, true, "جاري التحديث...");
+    try {
+        const coll = type === 'personal' ? "Purchases" : "TeamPurchases";
+        await updateDoc(doc(db, coll, id), { delivered: !currentStatus });
+        loadLeaderPurchases(); loadSuperPurchases();
+    } catch (e) {
+        alert("خطأ: " + e.message);
+        setButtonLoading(btn, false);
+    }
 };
 
 async function loadPendingTasks() {
-    pendingList.innerHTML = "<p>جاري التحميل...</p>";
+    pendingList.innerHTML = SPINNER_HTML;
     const querySnapshot = await getDocs(collection(db, "Submissions"));
     pendingList.innerHTML = ""; let count = 0;
     querySnapshot.forEach((docSnap) => {
@@ -821,17 +1134,21 @@ async function loadPendingTasks() {
                 <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                 <img src="${data.photoURL}">
                 <div class="action-btns">
-                    <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}')">موافقة ✅</button>
-                    <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}')">رفض ❌</button>
+                    <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}', this)">موافقة ✅</button>
+                    <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}', this)">رفض ❌</button>
                 </div>`;
             pendingList.appendChild(card);
         }
     });
-    if (count === 0) pendingList.innerHTML = "<p>مفيش مهام مستنية.</p>";
+    if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
 }
 
-window.approveTask = async (subId, childId, xp, coins, taskName) => {
+window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
+    if (btn && btn.disabled) return;
     if(!confirm("تأكيد الموافقة؟")) return;
+    const rowBtns = btn?.parentElement ? Array.from(btn.parentElement.querySelectorAll('button')) : [];
+    rowBtns.forEach(b => { if (b !== btn) b.disabled = true; });
+    setButtonLoading(btn, true, "جاري القبول...");
     try {
         await updateDoc(doc(db, "Submissions", subId), { status: "approved", timestamp: new Date() });
         const childRef = doc(db, "Children", childId); const childSnap = await getDoc(childRef); const childData = childSnap.data();
@@ -843,12 +1160,21 @@ window.approveTask = async (subId, childId, xp, coins, taskName) => {
         }
         await createNotification(childId, `تمت الموافقة على مهمة (${taskName})! 🎉`);
         await logToArchive("قبول مهمة", `تم قبول مهمة (${taskName}) للطفل ${childData.name}`, childData.team || "All");
+        triggerConfetti();
         alert("تمت الموافقة!"); loadPendingTasks(); loadSuperPendingTasks(); loadLeaderArchive(); loadSuperArchive();
     } catch (error) { alert("خطأ: " + error.message); }
+    finally {
+        setButtonLoading(btn, false);
+        rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
+    }
 };
 
-window.rejectTask = async (subId, childId, taskName) => {
+window.rejectTask = async (subId, childId, taskName, btn) => {
+    if (btn && btn.disabled) return;
     if(!confirm("تأكيد الرفض؟")) return;
+    const rowBtns = btn?.parentElement ? Array.from(btn.parentElement.querySelectorAll('button')) : [];
+    rowBtns.forEach(b => { if (b !== btn) b.disabled = true; });
+    setButtonLoading(btn, true, "جاري الرفض...");
     try {
         const subSnap = await getDoc(doc(db, "Submissions", subId));
         const subData = subSnap.data();
@@ -857,15 +1183,21 @@ window.rejectTask = async (subId, childId, taskName) => {
         await logToArchive("رفض مهمة", `تم رفض مهمة (${taskName}) للطفل ${subData.childName}`, subData.team || "All");
         loadPendingTasks(); loadSuperPendingTasks(); loadLeaderArchive(); loadSuperArchive();
     } catch (error) { alert("خطأ: " + error.message); }
+    finally {
+        setButtonLoading(btn, false);
+        rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
+    }
 };
 
 async function loadChildrenList() {
-    childrenList.innerHTML = "<p>جاري التحميل...</p>";
+    childrenList.innerHTML = SPINNER_HTML;
     const querySnapshot = await getDocs(collection(db, "Children"));
     childrenList.innerHTML = "";
+    let count = 0;
     querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         if (currentLeaderTeam === "All" || data.team === currentLeaderTeam) {
+            count++;
             const card = document.createElement('div'); card.className = 'child-manage-card';
             card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'leader');
             card.innerHTML = `
@@ -878,18 +1210,19 @@ async function loadChildrenList() {
             childrenList.appendChild(card);
         }
     });
+    if (count === 0) childrenList.innerHTML = emptyStateHtml("مفيش أطفال مسجلين في الفريق حالياً 👧👦");
 }
 
 
 // --- 7. لوحة القائد الأعلى (كاملة) ---
 function loginSuperAdmin() {
     saveSession('super', {});
-    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete();
+    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage();
     document.getElementById('new-super-pin').value = ""; 
 }
 
 async function loadSuperPendingTasks() {
-    superPendingList.innerHTML = "<p>جاري التحميل...</p>";
+    superPendingList.innerHTML = SPINNER_HTML;
     const querySnapshot = await getDocs(collection(db, "Submissions"));
     superPendingList.innerHTML = ""; let count = 0;
     querySnapshot.forEach((docSnap) => {
@@ -903,19 +1236,19 @@ async function loadSuperPendingTasks() {
                 <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                 <img src="${data.photoURL}">
                 <div class="action-btns">
-                    <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}')">موافقة ✅</button>
-                    <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}')">رفض ❌</button>
+                    <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}', this)">موافقة ✅</button>
+                    <button class="reject-btn" onclick="rejectTask('${docSnap.id}', '${data.childId}', '${data.taskName}', this)">رفض ❌</button>
                 </div>`;
             superPendingList.appendChild(card);
         }
     });
-    if (count === 0) superPendingList.innerHTML = "<p>مفيش مهام مستنية.</p>";
+    if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
 }
 
 async function loadSuperChildrenList() {
-    superChildrenList.innerHTML = "<p>جاري التحميل...</p>";
+    superChildrenList.innerHTML = SPINNER_HTML;
     const querySnapshot = await getDocs(collection(db, "Children"));
-    superChildrenList.innerHTML = "";
+    superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه 👧👦") : "";
     querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
         const card = document.createElement('div'); card.className = 'child-manage-card';
@@ -932,7 +1265,7 @@ async function loadSuperChildrenList() {
 }
 
 async function loadSuperPurchases() {
-    superPurchasesList.innerHTML = "<p>جاري التحميل...</p>";
+    superPurchasesList.innerHTML = SPINNER_HTML;
     const pSnap = await getDocs(collection(db, "Purchases"));
     let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
     const tpSnap = await getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")));
@@ -941,7 +1274,7 @@ async function loadSuperPurchases() {
     let all = [...purchases, ...teamPurchases];
     all.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
 
-    superPurchasesList.innerHTML = all.length === 0 ? "<p>مفيش مشتريات.</p>" : "";
+    superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
     all.forEach(item => {
         let title = item.type === 'personal' ? `${item.childName} اشترى: ${item.itemName}` : `فريق ${item.teamName} اشترى: ${item.itemName}`;
         let statusColor = item.delivered ? '#2ed573' : '#ff4757';
@@ -954,20 +1287,20 @@ async function loadSuperPurchases() {
                 <small>${getDateStr(item.timestamp)}</small>
                 <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
                     <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered})" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
                 </div>
             </div>`;
     });
 }
 
 async function loadSuperArchive() {
-    superArchiveList.innerHTML = "<p>جاري التحميل...</p>";
+    superArchiveList.innerHTML = SPINNER_HTML;
     const snap = await getDocs(collection(db, "Archives"));
     let arch = [];
     snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
     arch.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
     
-    superArchiveList.innerHTML = arch.length === 0 ? "<p>الأرشيف فاضي.</p>" : "";
+    superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
     arch.forEach(a => {
         superArchiveList.innerHTML += `
             <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
@@ -988,12 +1321,12 @@ window.deleteArchiveItem = async (id) => {
 };
 
 async function loadImagesToDelete() {
-    superDeleteImagesList.innerHTML = "<p>جاري التحميل...</p>";
+    superDeleteImagesList.innerHTML = SPINNER_HTML;
     const snap = await getDocs(collection(db, "Images_To_Delete"));
     let imgs = []; snap.forEach(d => imgs.push({ id: d.id, ...d.data() }));
     imgs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
 
-    superDeleteImagesList.innerHTML = imgs.length === 0 ? "<p>مفيش صور محتاجة مسح.</p>" : "";
+    superDeleteImagesList.innerHTML = imgs.length === 0 ? emptyStateHtml("مفيش صور محتاجة مسح دلوقتي ✨") : "";
     imgs.forEach(img => {
         superDeleteImagesList.innerHTML += `
             <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
@@ -1015,7 +1348,8 @@ window.deleteImageRecord = async (id) => {
 window.openChildProfile = async (childId, mode = 'leader') => {
     currentViewingChildId = childId;
     childProfileModal.style.display = 'flex';
-    profileContent.innerHTML = "<p>جاري التحميل...</p>";
+    resetModalScroll(childProfileModal);
+    profileContent.innerHTML = SPINNER_HTML;
     deleteChildBtn.style.display = mode === 'super' ? 'block' : 'none';
 
     try {
@@ -1047,6 +1381,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                     <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
+                    <p style="font-size:13px; margin:4px 0 0 0;"><b>آخر دخول للتطبيق:</b> ${child.lastLogin ? `${getDateStr(child.lastLogin)} <small style="color:#ffb703;">(${getRelativeTimeStr(child.lastLogin)})</small>` : '<span style="color:#aaa;">لم يسجل دخول بعد</span>'}</p>
                 </div>
 
                 <div id="child-edit-form" style="display:none; background:rgba(0,0,0,0.3); padding:10px; border-radius:5px; margin-bottom:10px; border:1px solid rgba(255,255,255,0.1);">
@@ -1057,7 +1392,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                     <input type="text" id="edit-child-address" value="${child.address || ''}" placeholder="العنوان" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
                     <input type="text" id="edit-child-dob" value="${child.dob || ''}" placeholder="تاريخ الميلاد" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
                     <div style="display:flex; gap:5px;">
-                        <button onclick="saveChildData('${childId}')" style="flex:1; background:#2ed573; color:white; border:none; padding:8px; border-radius:5px;">حفظ</button>
+                        <button onclick="saveChildData('${childId}', this)" style="flex:1; background:#2ed573; color:white; border:none; padding:8px; border-radius:5px;">حفظ</button>
                         <button onclick="toggleChildEditForm(false)" style="flex:1; background:#ff4757; color:white; border:none; padding:8px; border-radius:5px;">إلغاء</button>
                     </div>
                 </div>
@@ -1076,9 +1411,10 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                 </select>
                 <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
                 <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                <button onclick="sendEnvelope('${childId}')" style="background:#2ed573; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer;">إرسال الظرف ✉️</button>
+                <button onclick="sendEnvelope('${childId}', this)" style="background:#2ed573; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer;">إرسال الظرف ✉️</button>
             </div>
         `;
+        resetModalScroll(childProfileModal);
     } catch(e) { profileContent.innerHTML = "<p>حدث خطأ.</p>"; }
 };
 
@@ -1087,7 +1423,8 @@ window.toggleChildEditForm = (show) => {
     document.getElementById('child-edit-form').style.display = show ? 'block' : 'none';
 };
 
-window.saveChildData = async (childId) => {
+window.saveChildData = async (childId, btn) => {
+    if (btn && btn.disabled) return;
     const name = document.getElementById('edit-child-name').value;
     const pin = document.getElementById('edit-child-pin').value;
     const team = document.getElementById('edit-child-team').value;
@@ -1095,21 +1432,25 @@ window.saveChildData = async (childId) => {
     const address = document.getElementById('edit-child-address').value;
     const dob = document.getElementById('edit-child-dob').value;
 
+    setButtonLoading(btn, true, "جاري الحفظ...");
     try {
         await updateDoc(doc(db, "Children", childId), { name, pin, team, phone, address, dob });
         alert("تم حفظ التعديلات!");
         openChildProfile(childId);
         loadChildrenList(); loadSuperChildrenList();
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(btn, false); }
 };
 
-window.sendEnvelope = async (childId) => {
+window.sendEnvelope = async (childId, btn) => {
+    if (btn && btn.disabled) return;
     const type = document.getElementById('env-type').value;
     const amount = parseInt(document.getElementById('env-amount').value);
     const message = document.getElementById('env-message').value || "بدون رسالة";
 
     if (isNaN(amount) || amount === 0) return alert("اكتب رقم صحيح!");
 
+    setButtonLoading(btn, true, "جاري الإرسال...");
     try {
         await addDoc(collection(db, "Envelopes"), {
             childId: childId, type: type, amount: amount, message: message, read: false, timestamp: new Date()
@@ -1122,22 +1463,28 @@ window.sendEnvelope = async (childId) => {
         alert("تم إرسال الظرف وتحديث النقط بنجاح!");
         openChildProfile(childId); loadLeaderArchive(); loadSuperArchive();
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(btn, false); }
 };
 closeChildProfileBtn.addEventListener('click', () => childProfileModal.style.display = 'none');
 
 deleteChildBtn.addEventListener('click', async () => {
+    if (deleteChildBtn.disabled) return;
     if(!confirm("هل أنت متأكد من مسح هذا الطفل نهائياً؟ لا يمكن التراجع!")) return;
+    setButtonLoading(deleteChildBtn, true, "جاري المسح...");
     try {
         await deleteDoc(doc(db, "Children", currentViewingChildId));
         alert("تم مسح الطفل بنجاح.");
         childProfileModal.style.display = 'none';
         loadChildrenList(); loadSuperChildrenList();
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(deleteChildBtn, false); }
 });
 
 
 // --- 9. إدارة المهام، الفرق، إلخ (للقائد الأعلى) ---
-document.getElementById('add-task-btn').addEventListener('click', async () => {
+const addTaskBtn = document.getElementById('add-task-btn');
+addTaskBtn.addEventListener('click', async () => {
+    if (addTaskBtn.disabled) return;
     const name = document.getElementById('new-task-name').value;
     const xp = parseInt(document.getElementById('new-task-xp').value) || 10;
     const coins = parseInt(document.getElementById('new-task-coins').value) || 10;
@@ -1147,12 +1494,14 @@ document.getElementById('add-task-btn').addEventListener('click', async () => {
     const dayOfWeek = document.getElementById('new-task-day').value;
 
     if (!name) return alert("اكتب اسم المهمة!");
+    setButtonLoading(addTaskBtn, true, "جاري الحفظ...");
     try {
         const taskData = { name, xp, coins, type, recurring, taskDate, dayOfWeek };
         if (editTaskId) { await updateDoc(doc(db, "Tasks", editTaskId), taskData); alert("تم تعديل المهمة!"); } 
         else { await addDoc(collection(db, "Tasks"), taskData); alert("تمت الإضافة!"); }
         resetTaskForm(); loadAvailableTasks();
     } catch (error) { alert("خطأ"); }
+    finally { setButtonLoading(addTaskBtn, false); }
 });
 
 window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek) => {
@@ -1208,15 +1557,19 @@ async function loadAvailableTasks() {
 }
 window.deleteTask = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); };
 
-document.getElementById('add-team-btn').addEventListener('click', async () => {
+const addTeamBtn = document.getElementById('add-team-btn');
+addTeamBtn.addEventListener('click', async () => {
+    if (addTeamBtn.disabled) return;
     const name = document.getElementById('new-team-name').value;
     const leaderName = document.getElementById('new-team-leader').value;
     if (!name || !leaderName) return alert("اكتب اسم الفرقة واسم القائد!");
+    setButtonLoading(addTeamBtn, true, "جاري الحفظ...");
     try {
         if (editTeamId) { await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName }); alert("تم تعديل الفرقة!"); } 
         else { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); }
         resetTeamForm(); loadAdminTeams(); loadTeamsDropdown();
     } catch (error) { alert("خطأ"); }
+    finally { setButtonLoading(addTeamBtn, false); }
 });
 
 window.editTeam = (id, name, leaderName) => {
@@ -1262,7 +1615,9 @@ async function loadTeamsDropdown() {
     select.innerHTML = options;
 }
 
-document.getElementById('add-child-btn').addEventListener('click', async () => {
+const addChildBtn = document.getElementById('add-child-btn');
+addChildBtn.addEventListener('click', async () => {
+    if (addChildBtn.disabled) return;
     const name = document.getElementById('new-child-name').value;
     const pin = document.getElementById('new-child-pin').value;
     const team = document.getElementById('new-child-team').value;
@@ -1271,6 +1626,7 @@ document.getElementById('add-child-btn').addEventListener('click', async () => {
     const address = document.getElementById('new-child-address').value;
 
     if (!name || !pin) return alert("لازم تكتب الاسم والكود!");
+    setButtonLoading(addChildBtn, true, "جاري الإضافة...");
     try {
         await addDoc(collection(db, "Children"), { name, pin, team, dob, phone, address, xp: 0, coins: 0 });
         alert("تمت إضافة الطفل بنجاح!");
@@ -1279,18 +1635,23 @@ document.getElementById('add-child-btn').addEventListener('click', async () => {
         document.getElementById('new-child-address').value = "";
         loadSuperChildrenList();
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(addChildBtn, false); }
 });
 
-document.getElementById('add-leader-btn').addEventListener('click', async () => {
+const addLeaderBtn = document.getElementById('add-leader-btn');
+addLeaderBtn.addEventListener('click', async () => {
+    if (addLeaderBtn.disabled) return;
     const name = document.getElementById('new-leader-name').value;
     const pin = document.getElementById('new-leader-pin').value;
     const team = document.getElementById('new-leader-team').value;
     if (!name || !pin) return alert("اكتب اسم القائد والكود!");
+    setButtonLoading(addLeaderBtn, true, "جاري الحفظ...");
     try {
         if (editLeaderId) { await updateDoc(doc(db, "Leaders", editLeaderId), { name, pin, team }); alert("تم تعديل القائد!"); } 
         else { await addDoc(collection(db, "Leaders"), { name, pin, team }); alert("تمت إضافة القائد!"); }
         resetLeaderForm(); loadAdminLeaders();
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(addLeaderBtn, false); }
 });
 
 window.editLeader = (id, name, pin, team) => {
@@ -1327,15 +1688,19 @@ async function loadAdminLeaders() {
 }
 window.deleteLeader = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Leaders", id)); loadAdminLeaders(); };
 
-document.getElementById('add-store-item-btn').addEventListener('click', async () => {
+const addStoreItemBtn = document.getElementById('add-store-item-btn');
+addStoreItemBtn.addEventListener('click', async () => {
+    if (addStoreItemBtn.disabled) return;
     const name = document.getElementById('new-item-name').value;
     const price = parseInt(document.getElementById('new-item-price').value);
     if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+    setButtonLoading(addStoreItemBtn, true, "جاري الحفظ...");
     try {
         if (editStoreId) { await updateDoc(doc(db, "StoreItems", editStoreId), { name, price }); alert("تم التعديل!"); } 
         else { await addDoc(collection(db, "StoreItems"), { name, price }); alert("تمت الإضافة!"); }
         resetStoreForm(); loadAdminStore();
     } catch (error) { alert("خطأ"); }
+    finally { setButtonLoading(addStoreItemBtn, false); }
 });
 
 window.editStoreItem = (id, name, price) => {
@@ -1371,15 +1736,19 @@ async function loadAdminStore() {
 }
 window.deleteStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); };
 
-document.getElementById('add-team-store-item-btn').addEventListener('click', async () => {
+const addTeamStoreItemBtn = document.getElementById('add-team-store-item-btn');
+addTeamStoreItemBtn.addEventListener('click', async () => {
+    if (addTeamStoreItemBtn.disabled) return;
     const name = document.getElementById('new-team-item-name').value;
     const price = parseInt(document.getElementById('new-team-item-price').value);
     if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+    setButtonLoading(addTeamStoreItemBtn, true, "جاري الحفظ...");
     try {
         if (editTeamStoreId) { await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price }); alert("تم التعديل!"); } 
         else { await addDoc(collection(db, "TeamStoreItems"), { name, price }); alert("تمت الإضافة!"); }
         resetTeamStoreForm(); loadAdminTeamStore();
     } catch (error) { alert("خطأ"); }
+    finally { setButtonLoading(addTeamStoreItemBtn, false); }
 });
 
 window.editTeamStoreItem = (id, name, price) => {
@@ -1415,15 +1784,272 @@ async function loadAdminTeamStore() {
 }
 window.deleteTeamStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); };
 
-document.getElementById('save-super-pin-btn').addEventListener('click', async () => {
+const saveSuperPinBtn = document.getElementById('save-super-pin-btn');
+saveSuperPinBtn.addEventListener('click', async () => {
+    if (saveSuperPinBtn.disabled) return;
     const newPin = document.getElementById('new-super-pin').value;
     if (!newPin || newPin.length < 4) return alert("اكتب كود سري قوي (4 أرقام على الأقل)");
+    setButtonLoading(saveSuperPinBtn, true, "جاري الحفظ...");
     try {
         await setDoc(doc(db, "Settings", "Config"), { superAdminPin: newPin });
         superAdminPin = newPin;
         alert("تم تغيير كود القائد الأعلى بنجاح!");
         document.getElementById('new-super-pin').value = "";
     } catch(e) { alert("خطأ: " + e.message); }
+    finally { setButtonLoading(saveSuperPinBtn, false); }
+});
+
+async function loadSuperUsage() {
+    if (!superUsageContainer) return;
+    superUsageContainer.innerHTML = SPINNER_HTML;
+
+    const collectionsToMeasure = [
+        "Children", "Submissions", "Tasks", "Teams", "Leaders",
+        "StoreItems", "TeamStoreItems", "Purchases", "TeamPurchases",
+        "Notifications", "LeaderNotifications", "Envelopes",
+        "Archives", "Images_To_Delete", "Settings"
+    ];
+
+    const SPARK_STORAGE_LIMIT_BYTES = 1024 * 1024 * 1024; // 1 GiB
+    const SPARK_DAILY_READS = 50000;
+    const SPARK_DAILY_WRITES = 20000;
+    const SPARK_DAILY_DELETES = 20000;
+
+    let totalDocs = 0;
+    let totalFirestoreBytes = 0;
+    let activeSubmissionImages = 0;
+    let pendingDeleteImages = 0;
+    const encoder = new TextEncoder();
+
+    let firebaseError = null;
+    try {
+        const snaps = await Promise.all(collectionsToMeasure.map(name => getDocs(collection(db, name))));
+        snaps.forEach((snap, idx) => {
+            const collName = collectionsToMeasure[idx];
+            snap.forEach(docSnap => {
+                totalDocs++;
+                const data = docSnap.data();
+                // Estimate document storage: serialized JSON UTF-8 bytes + ~64 bytes Firestore key/metadata overhead
+                totalFirestoreBytes += encoder.encode(JSON.stringify(data)).length + docSnap.id.length + 64;
+                if (collName === "Submissions" && data.photoURL) activeSubmissionImages++;
+                if (collName === "Images_To_Delete" && data.url) pendingDeleteImages++;
+            });
+        });
+    } catch (e) {
+        firebaseError = e.message;
+    }
+
+    let cloudinaryData = null;
+    let cloudinaryFetchError = null;
+    try {
+        const res = await fetch('/api/usage');
+        const json = await res.json();
+        cloudinaryData = json.cloudinary;
+    } catch (e) {
+        cloudinaryFetchError = e.message;
+    }
+
+    let html = "";
+
+    // --- بطاقة Firebase ---
+    if (firebaseError) {
+        html += `
+            <div class="usage-card">
+                <div class="usage-card-header">
+                    <h4>🔥 Firebase (Firestore)</h4>
+                    <span class="usage-badge warn">خطأ في القياس</span>
+                </div>
+                <p class="usage-sub">تعذر قراءة بيانات Firestore: ${firebaseError}</p>
+            </div>`;
+    } else {
+        const remainingStorageBytes = Math.max(0, SPARK_STORAGE_LIMIT_BYTES - totalFirestoreBytes);
+        const storagePct = Math.min(100, (totalFirestoreBytes / SPARK_STORAGE_LIMIT_BYTES) * 100);
+        const barClass = storagePct > 85 ? 'danger' : (storagePct > 60 ? 'warn' : '');
+        const scanReadsUsed = Math.max(totalDocs, collectionsToMeasure.length);
+        const estRemainingReadsToday = Math.max(0, SPARK_DAILY_READS - scanReadsUsed);
+        const readsPct = Math.min(100, (scanReadsUsed / SPARK_DAILY_READS) * 100);
+
+        html += `
+            <div class="usage-card">
+                <div class="usage-card-header">
+                    <h4>🔥 Firebase (Firestore - Spark)</h4>
+                    <span class="usage-badge">قياس فعلي للمساحة</span>
+                </div>
+                <div class="usage-metric">
+                    <div class="usage-metric-top">
+                        <span>المساحة المتبقية في قاعدة البيانات</span>
+                        <strong>${formatBytes(remainingStorageBytes)} / 1 GB</strong>
+                    </div>
+                    <div class="usage-bar-bg">
+                        <div class="usage-bar-fill ${barClass}" style="width: ${Math.max(1, storagePct).toFixed(2)}%;"></div>
+                    </div>
+                    <div class="usage-sub">
+                        المستخدم تقريباً: <strong>${formatBytes(totalFirestoreBytes)}</strong> (${storagePct.toFixed(4)}%) • إجمالي المستندات: <strong>${totalDocs}</strong>
+                    </div>
+                </div>
+                <div class="usage-metric" style="margin-bottom:4px;">
+                    <div class="usage-metric-top">
+                        <span>رصيد القراءة اليومي (Spark Credit)</span>
+                        <strong>متبقي ~${estRemainingReadsToday.toLocaleString('en-US')} / ${SPARK_DAILY_READS.toLocaleString('en-US')}</strong>
+                    </div>
+                    <div class="usage-bar-bg">
+                        <div class="usage-bar-fill" style="width: ${Math.max(1, readsPct).toFixed(2)}%;"></div>
+                    </div>
+                    <div class="usage-sub">
+                        حد الباقة المجانية اليومي: <strong>${SPARK_DAILY_READS.toLocaleString('en-US')}</strong> قراءة • <strong>${SPARK_DAILY_WRITES.toLocaleString('en-US')}</strong> كتابة • <strong>${SPARK_DAILY_DELETES.toLocaleString('en-US')}</strong> مسح.<br>
+                        (هذا الفحص استهلك ${scanReadsUsed} قراءة. لمتابعة الرصيد التراكمي لكل الأجهزة افتح لوحة Firebase).
+                    </div>
+                </div>
+                <a class="usage-link" href="https://console.firebase.google.com/project/e3dadi-e3dadi/usage" target="_blank" rel="noopener noreferrer">فتح تقرير استهلاك Firebase الرسمي ↗</a>
+            </div>`;
+    }
+
+    // --- بطاقة Cloudinary ---
+    const totalTrackedImages = activeSubmissionImages + pendingDeleteImages;
+    if (cloudinaryFetchError) {
+        html += `
+            <div class="usage-card">
+                <div class="usage-card-header">
+                    <h4>☁️ Cloudinary</h4>
+                    <span class="usage-badge warn">تعذر الاتصال</span>
+                </div>
+                <p class="usage-sub">خطأ في الاتصال بالخادم: ${cloudinaryFetchError}</p>
+            </div>`;
+    } else if (cloudinaryData && cloudinaryData.configured && !cloudinaryData.error) {
+        const cr = cloudinaryData.credits || {};
+        const st = cloudinaryData.storage || {};
+        const hasCredits = cr.limit !== null && cr.remaining !== null;
+        const creditsPct = hasCredits && cr.limit > 0 ? Math.min(100, (cr.used / cr.limit) * 100) : 0;
+        const crBarClass = creditsPct > 85 ? 'danger' : (creditsPct > 60 ? 'warn' : '');
+
+        const hasStorage = st.limitBytes !== null && st.remainingBytes !== null;
+        const stPct = hasStorage && st.limitBytes > 0 ? Math.min(100, (st.usedBytes / st.limitBytes) * 100) : 0;
+        const stBarClass = stPct > 85 ? 'danger' : (stPct > 60 ? 'warn' : '');
+
+        html += `
+            <div class="usage-card">
+                <div class="usage-card-header">
+                    <h4>☁️ Cloudinary (${cloudinaryData.plan || 'Free'})</h4>
+                    <span class="usage-badge">متصل مباشر ✅</span>
+                </div>
+                <div class="usage-metric">
+                    <div class="usage-metric-top">
+                        <span>الـ Credit المتبقي</span>
+                        <strong>${hasCredits ? `${cr.remaining} / ${cr.limit} Credits` : 'غير متاح'}</strong>
+                    </div>
+                    <div class="usage-bar-bg">
+                        <div class="usage-bar-fill ${crBarClass}" style="width: ${hasCredits ? Math.max(1, creditsPct).toFixed(1) : 0}%;"></div>
+                    </div>
+                    <div class="usage-sub">
+                        المستخدم: <strong>${cr.used ?? 0}</strong> Credit (${creditsPct.toFixed(1)}%)
+                    </div>
+                </div>
+                <div class="usage-metric" style="margin-bottom:4px;">
+                    <div class="usage-metric-top">
+                        <span>المساحة المتبقية للصور</span>
+                        <strong>${hasStorage ? `${formatBytes(st.remainingBytes)} / ${formatBytes(st.limitBytes)}` : `المستخدم: ${formatBytes(st.usedBytes)}`}</strong>
+                    </div>
+                    <div class="usage-bar-bg">
+                        <div class="usage-bar-fill ${stBarClass}" style="width: ${hasStorage ? Math.max(1, stPct).toFixed(1) : 0}%;"></div>
+                    </div>
+                    <div class="usage-sub">
+                        المساحة المستخدمة: <strong>${formatBytes(st.usedBytes)}</strong> • عدد الملفات على Cloudinary: <strong>${cloudinaryData.objectsCount ?? totalTrackedImages}</strong>
+                    </div>
+                </div>
+                <a class="usage-link" href="https://console.cloudinary.com/console/usage" target="_blank" rel="noopener noreferrer">فتح لوحة Cloudinary Usage ↗</a>
+            </div>`;
+    } else {
+        const statusLabel = cloudinaryData?.error ? 'خطأ في API' : 'يتطلب API Keys';
+        const reasonText = cloudinaryData?.error
+            ? `تعذر جلب الرصيد من Cloudinary: ${cloudinaryData.error}`
+            : 'لعرض الـ Credit المتبقي والمساحة المتبقية مباشرة من Cloudinary، أضف CLOUDINARY_API_KEY و CLOUDINARY_API_SECRET في إعدادات البيئة على السيرفر.';
+
+        html += `
+            <div class="usage-card">
+                <div class="usage-card-header">
+                    <h4>☁️ Cloudinary (${cloudinaryData?.cloudName || CLOUDINARY_CLOUD_NAME})</h4>
+                    <span class="usage-badge warn">${statusLabel}</span>
+                </div>
+                <div class="usage-metric" style="margin-bottom:4px;">
+                    <div class="usage-metric-top">
+                        <span>الصور المسجلة حالياً في التطبيق</span>
+                        <strong>${totalTrackedImages} صورة</strong>
+                    </div>
+                    <div class="usage-sub">
+                        صور مهام حالية: <strong>${activeSubmissionImages}</strong> • صور بانتظار الحذف: <strong>${pendingDeleteImages}</strong><br>
+                        ${reasonText}
+                    </div>
+                </div>
+                <a class="usage-link" href="https://console.cloudinary.com/console/usage" target="_blank" rel="noopener noreferrer">عرض الرصيد والمساحة في Cloudinary Console ↗</a>
+            </div>`;
+    }
+
+    superUsageContainer.innerHTML = html;
+}
+
+if (refreshUsageBtn) {
+    refreshUsageBtn.addEventListener('click', loadSuperUsage);
+}
+
+if (leaderRefreshBtn) {
+    leaderRefreshBtn.addEventListener('click', async () => {
+        if (leaderRefreshBtn.classList.contains('refreshing')) return;
+        leaderRefreshBtn.classList.add('refreshing');
+        try {
+            await Promise.all([
+                loadPendingTasks(),
+                loadChildrenList(),
+                loadLeaderPurchases(),
+                checkLeaderNotifications(),
+                loadLeaderArchive()
+            ]);
+        } finally {
+            leaderRefreshBtn.classList.remove('refreshing');
+        }
+    });
+}
+
+if (superRefreshBtn) {
+    superRefreshBtn.addEventListener('click', async () => {
+        if (superRefreshBtn.classList.contains('refreshing')) return;
+        superRefreshBtn.classList.add('refreshing');
+        try {
+            await Promise.all([
+                loadSuperPendingTasks(),
+                loadSuperChildrenList(),
+                loadSuperPurchases(),
+                loadAvailableTasks(),
+                loadAdminStore(),
+                loadAdminTeams(),
+                loadAdminTeamStore(),
+                loadAdminLeaders(),
+                loadSuperArchive(),
+                loadImagesToDelete(),
+                loadSuperUsage()
+            ]);
+        } finally {
+            superRefreshBtn.classList.remove('refreshing');
+        }
+    });
+}
+
+// إغلاق أي شاشة منبثقة بالضغط في المنطقة الداكنة خارج المربع
+[
+    taskModal, notifModal, envModal, storeModal, teamZoneModal,
+    myInventoryModal, teamInventoryModal, leaderboardModal,
+    leaderNotifModal, childProfileModal, customAlertModal
+].forEach(modal => {
+    if (!modal) return;
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) {
+            modal.style.display = 'none';
+            if (modal === taskModal) photoInput.value = '';
+            if (modal === customAlertModal) {
+                const cancelBtn = document.getElementById('custom-alert-cancel-btn');
+                if (cancelBtn) cancelBtn.style.display = 'none';
+            }
+        }
+    });
 });
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1434,5 +2060,10 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
         section.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
         e.target.classList.add('active'); 
         document.getElementById(e.target.dataset.target).style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (e.target.dataset.target === 'super-tab-usage') {
+            loadSuperUsage();
+        }
     });
 });
+

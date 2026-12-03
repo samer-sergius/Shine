@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>SHINE</title>
+    <meta name="description" content="SHINE youth tasks, rewards, and team management application">
+    <meta property="og:title" content="SHINE">
+    <meta property="og:description" content="SHINE youth tasks, rewards, and team management application">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="style.css?v=7">
 </head>
@@ -91,11 +94,10 @@
             <div id="tasks-container" style="margin-bottom: 20px;"></div>
 
             <div class="festive-grid">
-                <button id="store-btn" class="festive-card">🛷</button>
-                <button id="leaderboard-btn" class="festive-card">🎄</button>
-                <button id="team-zone-btn" class="festive-card">🏠</button>
-                <button id="my-inventory-btn" class="festive-card">🛍️</button>
-                <button id="team-inventory-btn" class="festive-card">🎁🎁</button>
+                <button id="store-btn" class="festive-card" title="عجلة بابا نويل (الأسواق)">🛷</button>
+                <button id="leaderboard-btn" class="festive-card" title="مرتبة الشرف">🏆</button>
+                <button id="team-zone-btn" class="festive-card" title="بيت الفريق">🏡</button>
+                <button id="my-inventory-btn" class="festive-card" title="المستودعات">🎒</button>
             </div>
         </div>
 
@@ -104,6 +106,7 @@
             <div class="header-bar">
                 <h1>لوحة القائد</h1>
                 <div class="header-icons">
+                    <button id="leader-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
                     <button id="leader-notif-btn" class="icon-btn">🦌 <span id="leader-notif-badge">0</span></button>
                     <button id="leader-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
                 </div>
@@ -123,7 +126,10 @@
                 <div id="leader-purchases-list"></div>
             </div>
             <div id="tab-archive" class="tab-content" style="display: none;">
-                <h4>سجل الأرشيف (آخر أسبوع):</h4>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h4 style="margin:0;">سجل الأرشيف (آخر أسبوع):</h4>
+                    <button id="leader-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
+                </div>
                 <div id="leader-archive-list"></div>
             </div>
         </div>
@@ -132,7 +138,10 @@
         <div id="super-admin-section" style="display: none;">
             <div class="header-bar">
                 <h1>لوحة القائد الأعلى</h1>
-                <button id="super-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                <div class="header-icons">
+                    <button id="super-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
+                    <button id="super-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                </div>
             </div>
             
             <div class="leader-tabs">
@@ -145,6 +154,7 @@
                 <button class="tab-btn" data-target="super-tab-store">السوق</button>
                 <button class="tab-btn" data-target="super-tab-archive">الأرشيف</button>
                 <button class="tab-btn" data-target="super-tab-images">الصور</button>
+                <button class="tab-btn" data-target="super-tab-usage">الرصيد والمساحة</button>
                 <button class="tab-btn" data-target="super-tab-settings">الإعدادات</button>
             </div>
 
@@ -239,10 +249,23 @@
             </div>
 
             <div id="super-tab-archive" class="tab-content" style="display: none;">
-                <h4>الأرشيف:</h4><div id="super-archive-list"></div>
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                    <h4 style="margin:0;">الأرشيف:</h4>
+                    <button id="super-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
+                </div>
+                <div id="super-archive-list"></div>
             </div>
             <div id="super-tab-images" class="tab-content" style="display: none;">
                 <h4>صور الكلاود:</h4><div id="super-delete-images-list"></div>
+            </div>
+            <div id="super-tab-usage" class="tab-content" style="display: none;">
+                <div class="admin-section">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <h3 style="margin:0;">رصيد ومساحة Firebase و Cloudinary 📊</h3>
+                        <button id="refresh-usage-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-gold); color:#000;">تحديث 🔄</button>
+                    </div>
+                    <div id="super-usage-container"><p>جاري حساب الاستهلاك...</p></div>
+                </div>
             </div>
             <div id="super-tab-settings" class="tab-content" style="display: none;">
                 <div class="admin-section">
@@ -260,11 +283,11 @@
     <div id="task-modal"><div class="modal-content"><h2>مهمة: <span id="modal-task-name"></span></h2><p>ارفع صورة الإثبات 📸</p><input type="file" id="photo-input" accept="image/*"><button id="submit-task-btn">إرسال للقائد</button><button id="close-modal">إلغاء</button></div></div>
     <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
     <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
-    <div id="store-modal"><div class="modal-content"><h2>الهدايا 🛷</h2><p style="margin:0;">رصيدك: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><br><div id="store-items"></div><button id="close-store-btn">إغلاق</button></div></div>
-    <div id="team-zone-modal"><div class="modal-content"><h2>البيت 🏠</h2><h3 id="team-zone-name" style="color:#3498db;">اسم الفريق</h3><p>حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p><div style="display:flex; gap:5px; margin-bottom:15px;"><input type="number" id="donate-input" placeholder="تبرع للفريق" style="flex:1; padding:8px; border-radius:5px; border:1px solid #ccc;"><button id="donate-btn">تبرع</button></div><div id="team-store-items" style="flex:1;"></div><button id="close-team-zone-btn">إغلاق</button></div></div>
-    <div id="my-inventory-modal"><div class="modal-content"><h2>المخزن 🛍️</h2><div id="my-inventory-list"></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
-    <div id="team-inventory-modal"><div class="modal-content"><h2>مخزن الفريق 🎁🎁</h2><div id="team-inventory-list"></div><button id="close-team-inventory-btn">إغلاق</button></div></div>
-    <div id="leaderboard-modal"><div class="modal-content"><h2>الشجرة 🎄</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:#9b59b6;">-</strong></p><h3 style="text-align:right; margin-bottom:5px;">أفضل الأطفال:</h3><div id="children-lb-list" style="margin-bottom:15px;"></div><h3 style="text-align:right; margin-bottom:5px;">ترتيب الفرق:</h3><div id="teams-lb-list"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
+    <div id="store-modal"><div class="modal-content" style="max-height:85vh;"><h2>عجلة بابا نويل 🛷</h2><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:rgba(255,255,255,0.1); color:#fff; font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 10px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper" style="overflow-y:auto; flex:1;"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div><button id="close-store-btn">إغلاق</button></div></div>
+    <div id="team-zone-modal"><div class="modal-content" style="max-height:88vh;"><h2>بيت الفريق 🏡</h2><div style="background:rgba(0,0,0,0.3); padding:12px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid rgba(255,255,255,0.1);"><h3 id="team-zone-name" style="color:var(--xmas-gold); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:#ddd;">القائد المسؤول: <strong id="team-leader-display" style="color:#38bdf8;">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:#ddd;">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><h4 style="text-align:right; margin:0 0 5px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="max-height:130px; overflow-y:auto; margin-bottom:12px; background:rgba(255,255,255,0.04); padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.05);"></div><div style="background:rgba(42,157,143,0.15); padding:10px; border-radius:10px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; display:flex; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid #ccc; background:rgba(0,0,0,0.4); color:#fff;"><button id="donate-btn">تأكيد التبرع</button></div></div><button id="close-team-zone-btn" style="margin-top:10px;">إغلاق</button></div></div>
+    <div id="my-inventory-modal"><div class="modal-content" style="max-height:85vh;"><h2>المستودعات 🎒</h2><div style="display:flex; gap:5px; margin-bottom:10px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:rgba(255,255,255,0.1); color:#fff; font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper" style="overflow-y:auto; flex:1;"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
+    <div id="team-inventory-modal" style="display:none;"></div>
+    <div id="leaderboard-modal"><div class="modal-content"><h2>مرتبة الشرف 🏆</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold);">-</strong></p><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:#38bdf8;">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:15px; max-height:160px; overflow-y:auto;"></div><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:#38bdf8;">ترتيب الفرق:</h3><div id="teams-lb-list" style="max-height:130px; overflow-y:auto;"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
     <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 🦌</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
     
     <!-- مودال ملف الطفل -->
