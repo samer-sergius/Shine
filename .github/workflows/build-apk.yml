@@ -1,0 +1,104 @@
+name: Build SHINE Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'رقم الإصدار (مثال: V.2.1)'
+        required: false
+        default: ''
+  push:
+    branches: [ main, master ]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'style.css'
+      - 'icon-512.png'
+      - 'capacitor.config.json'
+      - '.github/workflows/build-apk.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Restore Android debug keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: shine-debug-keystore-v1
+
+      - name: Determine release version
+        id: meta
+        run: |
+          INPUT_VER="${{ github.event.inputs.version }}"
+          if [ -n "$INPUT_VER" ]; then
+            echo "tag=$INPUT_VER" >> $GITHUB_OUTPUT
+          else
+            echo "tag=V.2.${{ github.run_number }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Prepare web bundle & Capacitor Android project
+        run: |
+          mkdir -p www assets
+          cp index.html style.css app.js icon-512.png www/
+          if command -v convert >/dev/null 2>&1; then
+            convert icon-512.png -resize 1024x1024 assets/icon-only.png
+            cp assets/icon-only.png assets/icon.png
+            convert icon-512.png -resize 1024x1024 -gravity center -background '#0f2027' -extent 2732x2732 assets/splash.png
+          else
+            cp icon-512.png assets/icon-only.png
+            cp icon-512.png assets/icon.png
+            cp icon-512.png assets/splash.png
+          fi
+          npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/assets@3
+          npx cap add android
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#0f2027' \
+            --iconBackgroundColorDark '#0f2027' \
+            --splashBackgroundColor '#0f2027' \
+            --splashBackgroundColorDark '#0f2027'
+          sed -i -E "s/versionCode[[:space:]]+[0-9]+/versionCode ${{ github.run_number }}/" android/app/build.gradle || true
+          sed -i -E "s/versionName[[:space:]]+\"[^\"]+\"/versionName \"${{ steps.meta.outputs.tag }}\"/" android/app/build.gradle || true
+          npx cap sync android
+
+      - name: Build Android APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cd ..
+          cp android/app/build/outputs/apk/debug/app-debug.apk SHINE.apk
+
+      - name: Upload SHINE.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHINE-APK
+          path: SHINE.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SHINE ${{ steps.meta.outputs.tag }}
+          body: "الإصدار الرسمي لتطبيق الأندرويد SHINE (${{ steps.meta.outputs.tag }})"
+          files: SHINE.apk

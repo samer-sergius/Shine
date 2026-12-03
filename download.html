@@ -1,0 +1,1004 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SHINE — تعرف على التطبيق وحمّله الآن</title>
+    <meta name="description" content="تقديمة تطبيق SHINE بثيم الكريسماس — تعرّف على مميزات التطبيق وحمّل أحدث نسخة APK مباشرة.">
+    <meta property="og:title" content="SHINE — تعرف على التطبيق وحمّله الآن">
+    <meta property="og:description" content="تقديمة تطبيق SHINE بثيم الكريسماس وحمّل أحدث نسخة للأندرويد.">
+    <meta property="og:image" content="./icon-512.png">
+    <link rel="icon" type="image/png" href="./icon-512.png">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Montserrat:wght@600;800;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --xmas-red: #d90429;
+            --xmas-red-dark: #a4031f;
+            --xmas-green: #2a9d8f;
+            --xmas-green-dark: #1d7268;
+            --xmas-gold: #ffb703;
+            --bg-1: #0b191e;
+            --bg-2: #142c34;
+            --bg-3: #1e424d;
+            --surface: rgba(255, 255, 255, 0.045);
+            --border: rgba(255, 255, 255, 0.12);
+            --text-main: #f8fafc;
+            --text-muted: #c2d1db;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Cairo', sans-serif;
+            color: var(--text-main);
+            background:
+                radial-gradient(circle at 15% 12%, rgba(217, 4, 41, 0.16), transparent 38%),
+                radial-gradient(circle at 85% 22%, rgba(255, 183, 3, 0.14), transparent 40%),
+                radial-gradient(circle at 50% 90%, rgba(42, 157, 143, 0.15), transparent 45%),
+                linear-gradient(155deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+            line-height: 1.8;
+            overflow-x: hidden;
+        }
+
+        /* Snowfall matching SHINE main app */
+        .snowflakes {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .snowflake {
+            position: absolute;
+            top: -20px;
+            color: rgba(255, 255, 255, 0.55);
+            font-size: 1.15em;
+            animation: xmas-fall linear infinite;
+        }
+
+        @keyframes xmas-fall {
+            to { transform: translateY(106vh) rotate(40deg); }
+        }
+
+        .snowflake:nth-child(1) { left: 8%; animation-duration: 7s; animation-delay: 0s; }
+        .snowflake:nth-child(2) { left: 20%; animation-duration: 9s; animation-delay: 1.5s; }
+        .snowflake:nth-child(3) { left: 34%; animation-duration: 6.5s; animation-delay: 0.7s; }
+        .snowflake:nth-child(4) { left: 48%; animation-duration: 8.5s; animation-delay: 2.2s; }
+        .snowflake:nth-child(5) { left: 62%; animation-duration: 7.5s; animation-delay: 0.4s; }
+        .snowflake:nth-child(6) { left: 76%; animation-duration: 10s; animation-delay: 1.8s; }
+        .snowflake:nth-child(7) { left: 88%; animation-duration: 6.8s; animation-delay: 2.9s; }
+        .snowflake:nth-child(8) { left: 95%; animation-duration: 8.2s; animation-delay: 1s; }
+
+        .page-shell {
+            position: relative;
+            z-index: 2;
+            max-width: 1040px;
+            margin: 0 auto;
+            padding: 20px 20px 56px;
+        }
+
+        /* Header */
+        .topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 0 20px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+            margin-bottom: 36px;
+        }
+
+        .brand-lockup {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .brand-lockup img {
+            width: 46px;
+            height: 46px;
+            border-radius: 13px;
+            border: 1px solid rgba(255, 183, 3, 0.45);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+            object-fit: cover;
+        }
+
+        .brand-text {
+            display: flex;
+            flex-direction: column;
+            line-height: 1.15;
+        }
+
+        .brand-wordmark {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 900;
+            font-size: 22px;
+            letter-spacing: 2px;
+            color: #fff;
+        }
+
+        .brand-sub {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 2.4px;
+            color: var(--xmas-gold);
+        }
+
+        .topbar-link {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.06);
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 13.5px;
+            padding: 9px 16px;
+            border: 1px solid rgba(255, 183, 3, 0.4);
+            border-radius: 12px;
+            transition: background 0.2s ease, transform 0.15s ease;
+        }
+
+        .topbar-link:hover {
+            background: rgba(255, 183, 3, 0.15);
+            transform: translateY(-1px);
+        }
+
+        /* Hero Showcase */
+        .hero {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 36px;
+            align-items: center;
+            margin-bottom: 48px;
+        }
+
+        @media (min-width: 840px) {
+            .hero {
+                grid-template-columns: 1.2fr 0.85fr;
+                gap: 44px;
+            }
+        }
+
+        .hero-content {
+            text-align: right;
+        }
+
+        .hero-festive-line {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: 2.5px;
+            color: var(--xmas-gold);
+            margin: 0 0 10px;
+        }
+
+        .hero-brand-head {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 14px;
+        }
+
+        .hero-app-icon {
+            width: 74px;
+            height: 74px;
+            border-radius: 20px;
+            border: 2px solid rgba(255, 183, 3, 0.55);
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), 0 0 24px rgba(255, 183, 3, 0.18);
+            object-fit: cover;
+        }
+
+        .hero-title {
+            margin: 0;
+            font-size: clamp(30px, 4.5vw, 44px);
+            font-weight: 900;
+            line-height: 1.15;
+            color: #ffffff;
+        }
+
+        .hero-tagline {
+            margin: 6px 0 0;
+            font-size: clamp(16px, 2.2vw, 20px);
+            font-weight: 700;
+            color: var(--xmas-gold);
+        }
+
+        .hero-desc {
+            margin: 18px 0 24px;
+            font-size: 16px;
+            color: var(--text-muted);
+            white-space: pre-line;
+            max-width: 60ch;
+        }
+
+        .quick-jump {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: var(--xmas-red);
+            color: #fff;
+            text-decoration: none;
+            font-weight: 800;
+            font-size: 15px;
+            padding: 13px 22px;
+            border-radius: 14px;
+            box-shadow: 0 10px 24px rgba(217, 4, 41, 0.38);
+            transition: transform 0.15s ease, background 0.2s ease;
+        }
+
+        .quick-jump:hover {
+            background: var(--xmas-red-dark);
+            transform: translateY(-2px);
+        }
+
+        /* App Screen Showcase Card */
+        .phone-stage {
+            display: flex;
+            justify-content: center;
+        }
+
+        .phone-chassis {
+            width: 286px;
+            background: #071014;
+            border-radius: 38px;
+            padding: 12px;
+            border: 2px solid rgba(255, 183, 3, 0.3);
+            box-shadow: 0 28px 60px rgba(0, 0, 0, 0.68), 0 0 42px rgba(217, 4, 41, 0.16);
+        }
+
+        .phone-notch {
+            width: 88px;
+            height: 16px;
+            background: #071014;
+            border-bottom-left-radius: 12px;
+            border-bottom-right-radius: 12px;
+            margin: 0 auto 6px;
+        }
+
+        .phone-screen {
+            background: linear-gradient(145deg, #0f2027, #203a43, #2c5364);
+            border-radius: 26px;
+            padding: 16px 14px 18px;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            text-align: right;
+        }
+
+        .mock-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .mock-title {
+            font-weight: 900;
+            font-size: 15px;
+            color: #fff;
+        }
+
+        .mock-sub {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 9px;
+            letter-spacing: 2px;
+            color: var(--xmas-gold);
+            font-weight: 700;
+        }
+
+        .mock-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .mock-stat-xp {
+            background: linear-gradient(135deg, #1e6f63, #0f3b34);
+            border: 1px solid #2a9d8f;
+            padding: 10px 8px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .mock-stat-coins {
+            background: linear-gradient(135deg, #9a031e, #4a0110);
+            border: 1px solid #d90429;
+            padding: 10px 8px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        .mock-stat-num {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 900;
+            font-size: 16px;
+            display: block;
+        }
+
+        .mock-stat-lbl {
+            font-size: 11px;
+            color: rgba(255, 255, 255, 0.88);
+        }
+
+        .mock-level {
+            background: rgba(0, 0, 0, 0.3);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 10px;
+            margin-bottom: 10px;
+        }
+
+        .mock-bar {
+            height: 7px;
+            border-radius: 99px;
+            background: rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+            margin-top: 6px;
+        }
+
+        .mock-bar-fill {
+            width: 75%;
+            height: 100%;
+            background: linear-gradient(90deg, var(--xmas-gold), #ffd700);
+        }
+
+        .mock-task {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 12px;
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+            font-size: 12px;
+        }
+
+        .mock-task-btn {
+            background: var(--xmas-red);
+            color: #fff;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .mock-icons {
+            display: flex;
+            justify-content: space-around;
+            font-size: 24px;
+            padding-top: 4px;
+        }
+
+        /* Features Gallery */
+        .section-heading {
+            font-size: 22px;
+            font-weight: 900;
+            margin: 0 0 18px;
+            color: #fff;
+        }
+
+        .features-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 14px;
+            margin-bottom: 36px;
+        }
+
+        @media (min-width: 720px) {
+            .features-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .feature-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 20px;
+            display: flex;
+            gap: 14px;
+            align-items: flex-start;
+            backdrop-filter: blur(12px);
+        }
+
+        .feature-emoji {
+            font-size: 32px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .feature-card h3 {
+            margin: 0 0 6px;
+            font-size: 17px;
+            font-weight: 800;
+            color: var(--xmas-gold);
+        }
+
+        .feature-card p {
+            margin: 0;
+            font-size: 14px;
+            color: var(--text-muted);
+            line-height: 1.7;
+        }
+
+        /* Release Notes */
+        .release-card {
+            background: rgba(255, 255, 255, 0.055);
+            border: 1px solid var(--border);
+            border-right: 4px solid var(--xmas-gold);
+            border-radius: 18px;
+            padding: 20px 22px;
+            margin-bottom: 36px;
+        }
+
+        .release-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 10px;
+            margin-bottom: 10px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .release-header h2 {
+            margin: 0;
+            font-size: 18px;
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .release-version {
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 800;
+            font-size: 14px;
+            color: var(--xmas-gold);
+        }
+
+        .release-notes {
+            margin: 0;
+            font-size: 15px;
+            color: #e2ecf2;
+            white-space: pre-line;
+        }
+
+        .release-date {
+            margin: 10px 0 0;
+            font-size: 12.5px;
+            color: #9cb0bc;
+        }
+
+        /* Bottom Download CTA Box */
+        .download-section {
+            background: linear-gradient(145deg, rgba(217, 4, 41, 0.16), rgba(42, 157, 143, 0.18));
+            border: 1px solid rgba(255, 183, 3, 0.4);
+            border-radius: 24px;
+            padding: 32px 24px;
+            text-align: center;
+            box-shadow: 0 20px 44px rgba(0, 0, 0, 0.45);
+            margin-bottom: 32px;
+        }
+
+        .download-section h2 {
+            margin: 0 0 8px;
+            font-size: clamp(22px, 3.2vw, 28px);
+            font-weight: 900;
+            color: #fff;
+        }
+
+        .download-section p {
+            margin: 0 auto 24px;
+            max-width: 52ch;
+            font-size: 15px;
+            color: var(--text-muted);
+        }
+
+        .download-buttons {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 14px;
+        }
+
+        .btn-apk {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: linear-gradient(135deg, var(--xmas-green), var(--xmas-green-dark));
+            color: #fff;
+            text-decoration: none;
+            font-family: 'Cairo', sans-serif;
+            font-size: 16.5px;
+            font-weight: 900;
+            padding: 16px 28px;
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 12px 28px rgba(42, 157, 143, 0.35);
+            cursor: pointer;
+            transition: transform 0.15s ease, filter 0.2s ease;
+            min-width: 260px;
+        }
+
+        .btn-apk:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+
+        .btn-web {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            background: linear-gradient(135deg, var(--xmas-red), var(--xmas-red-dark));
+            color: #fff;
+            text-decoration: none;
+            font-family: 'Cairo', sans-serif;
+            font-size: 15.5px;
+            font-weight: 800;
+            padding: 16px 26px;
+            border-radius: 16px;
+            box-shadow: 0 10px 24px rgba(217, 4, 41, 0.3);
+            transition: transform 0.15s ease, filter 0.2s ease;
+            min-width: 220px;
+        }
+
+        .btn-web:hover {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+
+        .btn-sub {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 600;
+            opacity: 0.9;
+            font-family: 'Montserrat', 'Cairo', sans-serif;
+        }
+
+        .apk-meta {
+            margin-top: 14px;
+            font-size: 13px;
+            color: #c2d1db;
+        }
+
+        .apk-meta strong {
+            font-family: 'Montserrat', sans-serif;
+            color: var(--xmas-gold);
+        }
+
+        /* Footer */
+        .portal-footer {
+            text-align: center;
+            padding-top: 20px;
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            font-size: 13px;
+            color: #96aab6;
+        }
+
+        .portal-footer a {
+            color: var(--xmas-gold);
+            text-decoration: none;
+            font-weight: 700;
+        }
+
+        /* Modal */
+        .modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(5, 11, 15, 0.85);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .modal-card {
+            background: linear-gradient(160deg, #16303d, #0b161c);
+            border: 1px solid rgba(255, 183, 3, 0.3);
+            border-radius: 20px;
+            padding: 24px;
+            max-width: 410px;
+            width: 100%;
+            box-shadow: 0 22px 50px rgba(0, 0, 0, 0.7);
+            text-align: center;
+        }
+
+        .modal-card h3 {
+            margin: 0 0 10px;
+            font-size: 19px;
+            color: var(--xmas-gold);
+        }
+
+        .modal-card p {
+            margin: 0 0 18px;
+            font-size: 14.5px;
+            color: #dce6ee;
+            line-height: 1.75;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-close {
+            flex: 1;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: #fff;
+            padding: 12px;
+            border-radius: 12px;
+            font-family: 'Cairo', sans-serif;
+            font-weight: 700;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div class="snowflakes" aria-hidden="true">
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+        <div class="snowflake">❄</div><div class="snowflake">❅</div>
+        <div class="snowflake">❆</div><div class="snowflake">❄</div>
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+    </div>
+
+    <div class="page-shell">
+        <header class="topbar">
+            <a class="brand-lockup" href="./index.html">
+                <img src="./icon-512.png" alt="شعار تطبيق SHINE">
+                <div class="brand-text">
+                    <span class="brand-wordmark">SHINE</span>
+                    <span class="brand-sub">MERRY CHRISTMAS</span>
+                </div>
+            </a>
+            <a class="topbar-link" href="./index.html">فتح التطبيق 🌐</a>
+        </header>
+
+        <main>
+            <section class="hero">
+                <div class="hero-content">
+                    <p class="hero-festive-line">SHINE CHRISTMAS EDITION 🎄</p>
+                    <div class="hero-brand-head">
+                        <img class="hero-app-icon" src="./icon-512.png" alt="أيقونة SHINE">
+                        <div>
+                            <h1 class="hero-title">تطبيق SHINE</h1>
+                            <p id="portal-tagline" class="hero-tagline">رحلة المهام والنجوم والمكافآت للأبطال والفرق</p>
+                        </div>
+                    </div>
+
+                    <p id="portal-description" class="hero-desc">تطبيق تفاعلي ممتع بروح الكريسماس لمتابعة المهام اليومية والأسبوعية، جمع النجوم والشوكولاتة، المنافسة الحلوة بين الفرق، وفتح هدايا القادة وعجلة بابا نويل.</p>
+
+                    <a href="#download-box" class="quick-jump">انزل لتحميل التطبيق ⬇️</a>
+                </div>
+
+                <div class="phone-stage" aria-hidden="true">
+                    <div class="phone-chassis">
+                        <div class="phone-notch"></div>
+                        <div class="phone-screen">
+                            <div class="mock-header">
+                                <div>
+                                    <div class="mock-title">أهلاً يا بطل 🎄</div>
+                                    <div class="mock-sub">MERRY CHRISTMAS</div>
+                                </div>
+                                <div style="font-size:16px;">🎁 🦌</div>
+                            </div>
+                            <div class="mock-stats">
+                                <div class="mock-stat-xp">
+                                    <span class="mock-stat-num">240</span>
+                                    <span class="mock-stat-lbl">🌟 نجوم</span>
+                                </div>
+                                <div class="mock-stat-coins">
+                                    <span class="mock-stat-num">85</span>
+                                    <span class="mock-stat-lbl">🍫 شوكولاتة</span>
+                                </div>
+                            </div>
+                            <div class="mock-level">
+                                <div style="display:flex; justify-content:space-between; font-size:12px;">
+                                    <span>المستوى الحالي</span>
+                                    <strong style="color:var(--xmas-gold); font-family:'Montserrat',sans-serif;">LVL 3</strong>
+                                </div>
+                                <div class="mock-bar"><div class="mock-bar-fill"></div></div>
+                            </div>
+                            <div class="mock-task">
+                                <span>مهمة اليوم ⭐</span>
+                                <span class="mock-task-btn">تنفيذ</span>
+                            </div>
+                            <div class="mock-icons">
+                                <span>🛷</span><span>🏆</span><span>🏡</span><span>🎒</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section aria-labelledby="features-heading">
+                <h2 id="features-heading" class="section-heading">اكتشف عالم SHINE ✨</h2>
+                <div class="features-grid">
+                    <article class="feature-card">
+                        <div class="feature-emoji">⭐</div>
+                        <div>
+                            <h3>المهام والنجوم</h3>
+                            <p>نفّذ مهامك اليومية والأسبوعية وارفع صورة الإثبات للقائد علشان تكسب نجوم وترفع مستواك.</p>
+                        </div>
+                    </article>
+                    <article class="feature-card">
+                        <div class="feature-emoji">🛷</div>
+                        <div>
+                            <h3>عجلة بابا نويل</h3>
+                            <p>حوّل الشوكولاتة اللي جمعتها لهدايا ومشتريات من السوق الشخصي أو سوق الفرقة.</p>
+                        </div>
+                    </article>
+                    <article class="feature-card">
+                        <div class="feature-emoji">🏡</div>
+                        <div>
+                            <h3>بيت الفريق</h3>
+                            <p>اتعرف على فريقك وقائدك وتبرّع لحصالة الفريق علشان تنافسوا على المركز الأول.</p>
+                        </div>
+                    </article>
+                    <article class="feature-card">
+                        <div class="feature-emoji">🎁</div>
+                        <div>
+                            <h3>هدايا وإشعارات فورية</h3>
+                            <p>استقبل مظاريف الهدايا والتشجيع من القادة وتابع ترتيبك في مرتبة الشرف 🏆.</p>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
+            <section class="release-card" aria-labelledby="release-heading">
+                <div class="release-header">
+                    <h2 id="release-heading">تحديثات الإصدار الحالي 🎄</h2>
+                    <span id="release-version-tag" class="release-version">V.2.0</span>
+                </div>
+                <p id="portal-release-notes" class="release-notes">تحديث شاشة الدخول السريع، تنظيم قوائم القادة وتخصيص المهام والمستويات، وإطلاق بوابة التحميل.</p>
+                <p id="portal-updated-at" class="release-date"></p>
+            </section>
+
+            <section id="download-box" class="download-section">
+                <h2>جاهز تبدأ المغامرة؟ 🎁</h2>
+                <p>اضغط على زر التحميل لتنزيل تطبيق SHINE كـ APK على موبايلك الأندرويد، أو ادخل مباشرة من المتصفح.</p>
+
+                <div class="download-buttons">
+                    <a id="apk-download-btn" href="#download-box" class="btn-apk">
+                        <span>📱</span>
+                        <span style="text-align:right; line-height:1.3;">
+                            <span>تحميل التطبيق للأندرويد (APK)</span>
+                            <span id="apk-btn-sub" class="btn-sub">الإصدار V.2.0</span>
+                        </span>
+                    </a>
+
+                    <a href="./index.html" class="btn-web">
+                        <span>🌐</span>
+                        <span style="text-align:right; line-height:1.3;">
+                            <span>الدخول عبر الموقع</span>
+                            <span class="btn-sub">يفتح فوراً بدون تحميل</span>
+                        </span>
+                    </a>
+                </div>
+
+                <div class="apk-meta">
+                    <span>الإصدار: <strong id="portal-version">V.2.0</strong></span>
+                    <span id="apk-size-text"></span>
+                </div>
+            </section>
+        </main>
+
+        <footer class="portal-footer">
+            <span>SHINE — Merry Christmas 🎄 • </span>
+            <a href="./index.html">الانتقال إلى التطبيق</a>
+        </footer>
+    </div>
+
+    <div id="apk-wait-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="apk-wait-title">
+        <div class="modal-card">
+            <h3 id="apk-wait-title">التحميل قيد التجهيز 🎄</h3>
+            <p>لم يتم ربط ملف الـ APK بعد من GitHub Releases أو لوحة القائد الأعلى. يمكنك الدخول والاستمتاع بالتطبيق الآن مباشرة عبر الموقع!</p>
+            <div class="modal-actions">
+                <a href="./index.html" class="btn-web" style="min-width:0; flex:1; padding:12px;">افتح الموقع الآن</a>
+                <button type="button" id="close-wait-modal" class="btn-close">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const DEFAULT_REPO = "samer-sergius/Shine";
+            const SITE_CACHE_KEY = "shine_site_config_cache";
+            const RELEASE_CACHE_KEY = "shine_github_release_cache";
+            const SITE_CACHE_TTL_MS = 30 * 60 * 1000;
+            const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
+            const FIRESTORE_SETTINGS_LIST_URL = "https://firestore.googleapis.com/v1/projects/e3dadi-e3dadi/databases/(default)/documents/Settings?pageSize=10";
+
+            const taglineEl = document.getElementById('portal-tagline');
+            const descEl = document.getElementById('portal-description');
+            const versionEl = document.getElementById('portal-version');
+            const releaseTagEl = document.getElementById('release-version-tag');
+            const releaseNotesEl = document.getElementById('portal-release-notes');
+            const updatedAtEl = document.getElementById('portal-updated-at');
+            const apkBtn = document.getElementById('apk-download-btn');
+            const apkBtnSub = document.getElementById('apk-btn-sub');
+            const apkSizeText = document.getElementById('apk-size-text');
+            const apkWaitModal = document.getElementById('apk-wait-modal');
+            const closeWaitModal = document.getElementById('close-wait-modal');
+
+            let resolvedApkUrl = "";
+
+            function detectGithubRepo() {
+                const host = window.location.hostname || "";
+                const pathParts = window.location.pathname.split("/").filter(Boolean);
+                if (host.endsWith(".github.io") && pathParts.length > 0) {
+                    const owner = host.replace(".github.io", "");
+                    const repo = pathParts[0];
+                    if (owner && repo) return owner + "/" + repo;
+                }
+                return DEFAULT_REPO;
+            }
+
+            function isSafeUrl(raw) {
+                if (!raw || typeof raw !== 'string') return false;
+                const trimmed = raw.trim();
+                if (trimmed.startsWith('./') || trimmed.startsWith('/')) return true;
+                try {
+                    const parsed = new URL(trimmed);
+                    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+                } catch {
+                    return false;
+                }
+            }
+
+            function readCache(key, ttlMs) {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (!raw) return null;
+                    const parsed = JSON.parse(raw);
+                    if (!parsed || !parsed.ts || (Date.now() - parsed.ts > ttlMs)) return null;
+                    return parsed.data;
+                } catch {
+                    return null;
+                }
+            }
+
+            function writeCache(key, data) {
+                try {
+                    localStorage.setItem(key, JSON.stringify({ ts: Date.now(), data: data }));
+                } catch {}
+            }
+
+            function applySiteConfig(data) {
+                if (!data) return;
+                if (data.tagline && data.tagline.trim()) taglineEl.textContent = data.tagline.trim();
+                if (data.description && data.description.trim()) descEl.textContent = data.description.trim();
+                if (data.apkVersion && data.apkVersion.trim()) {
+                    const ver = data.apkVersion.trim();
+                    versionEl.textContent = ver;
+                    releaseTagEl.textContent = ver;
+                    apkBtnSub.textContent = "الإصدار " + ver;
+                }
+                if (data.releaseNotes && data.releaseNotes.trim()) {
+                    releaseNotesEl.textContent = data.releaseNotes.trim();
+                }
+                if (data.updatedAt) {
+                    const d = new Date(data.updatedAt);
+                    if (!isNaN(d.getTime())) {
+                        updatedAtEl.textContent = "تاريخ التحديث: " + d.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+                    }
+                }
+                if (data.apkUrl && isSafeUrl(data.apkUrl)) {
+                    resolvedApkUrl = data.apkUrl.trim();
+                    apkBtn.setAttribute('href', resolvedApkUrl);
+                    apkBtn.setAttribute('download', 'SHINE.apk');
+                }
+            }
+
+            async function loadSiteConfigCached() {
+                const cached = readCache(SITE_CACHE_KEY, SITE_CACHE_TTL_MS);
+                if (cached) {
+                    applySiteConfig(cached);
+                    return cached;
+                }
+                try {
+                    const res = await fetch(FIRESTORE_SETTINGS_LIST_URL);
+                    if (!res.ok) return null;
+                    const json = await res.json();
+                    const docs = Array.isArray(json.documents) ? json.documents : [];
+                    const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));
+                    if (!siteDoc) return null;
+                    const f = siteDoc.fields || {};
+                    const parsed = {
+                        tagline: f.tagline?.stringValue || "",
+                        description: f.description?.stringValue || "",
+                        apkVersion: f.apkVersion?.stringValue || "",
+                        apkUrl: f.apkUrl?.stringValue || "",
+                        releaseNotes: f.releaseNotes?.stringValue || "",
+                        updatedAt: f.updatedAt?.stringValue || f.updatedAt?.timestampValue || ""
+                    };
+                    writeCache(SITE_CACHE_KEY, parsed);
+                    applySiteConfig(parsed);
+                    return parsed;
+                } catch {
+                    return null;
+                }
+            }
+
+            async function loadGithubLatestRelease(repo, siteConfig) {
+                if (resolvedApkUrl) return;
+
+                let releaseData = readCache(RELEASE_CACHE_KEY, RELEASE_CACHE_TTL_MS);
+                if (!releaseData) {
+                    try {
+                        const ghRes = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1", {
+                            headers: { Accept: "application/vnd.github+json" }
+                        });
+                        if (ghRes.ok) {
+                            const list = await ghRes.json();
+                            if (Array.isArray(list) && list.length > 0) {
+                                releaseData = list[0];
+                                writeCache(RELEASE_CACHE_KEY, releaseData);
+                            }
+                        }
+                    } catch {}
+                }
+
+                if (releaseData && Array.isArray(releaseData.assets)) {
+                    const apkAsset = releaseData.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
+                    if (apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
+                        resolvedApkUrl = apkAsset.browser_download_url;
+                        apkBtn.setAttribute('href', resolvedApkUrl);
+                        apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
+
+                        const ver = (siteConfig && siteConfig.apkVersion) ? siteConfig.apkVersion : (releaseData.tag_name || "");
+                        if (ver) {
+                            versionEl.textContent = ver;
+                            releaseTagEl.textContent = ver;
+                            apkBtnSub.textContent = "الإصدار " + ver;
+                        }
+                        if (apkAsset.size) {
+                            apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
+                        }
+                        if ((!siteConfig || !siteConfig.releaseNotes) && releaseData.body) {
+                            releaseNotesEl.textContent = releaseData.body;
+                        }
+                        if ((!siteConfig || !siteConfig.updatedAt) && releaseData.published_at) {
+                            const pd = new Date(releaseData.published_at);
+                            if (!isNaN(pd.getTime())) {
+                                updatedAtEl.textContent = "تاريخ الإصدار: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+                            }
+                        }
+                    }
+                }
+            }
+
+            apkBtn.addEventListener('click', function (e) {
+                if (!resolvedApkUrl) {
+                    e.preventDefault();
+                    apkWaitModal.style.display = 'flex';
+                }
+            });
+
+            closeWaitModal.addEventListener('click', () => { apkWaitModal.style.display = 'none'; });
+            apkWaitModal.addEventListener('click', (e) => {
+                if (e.target === apkWaitModal) apkWaitModal.style.display = 'none';
+            });
+
+            (async function init() {
+                const repo = detectGithubRepo();
+                const cfg = await loadSiteConfigCached();
+                await loadGithubLatestRelease(repo, cfg);
+            })();
+        })();
+    </script>
+</body>
+</html>

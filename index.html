@@ -7,8 +7,9 @@
     <meta name="description" content="SHINE youth tasks, rewards, and team management application">
     <meta property="og:title" content="SHINE">
     <meta property="og:description" content="SHINE youth tasks, rewards, and team management application">
+    <link rel="icon" type="image/png" href="./icon-512.png">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=7">
+    <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -313,6 +314,29 @@
                     <input type="password" id="new-super-pin" placeholder="الكود السري الجديد">
                     <button id="save-super-pin-btn" style="background:#2ed573;">حفظ الكود</button>
                 </div>
+
+                <div class="admin-section">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px;">
+                        <h3 style="margin:0;">إعدادات صفحة التعريف وتحميل الـ APK 🌐</h3>
+                        <a href="./download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold); text-decoration:underline; white-space:nowrap;">معاينة الصفحة ↗</a>
+                    </div>
+                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">العنوان المختصر للتطبيق:</label>
+                    <input type="text" id="site-tagline-input" placeholder="مثال: رحلة المهام والنجوم والمكافآت للأبطال والفرق">
+
+                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">التعريف بالتطبيق (الكلام اللي يظهر للناس):</label>
+                    <textarea id="site-desc-input" rows="4" placeholder="اكتب هنا نبذة تعريفية عن فكرة SHINE وأهدافه..."></textarea>
+
+                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">رقم إصدار الـ APK الحالي:</label>
+                    <input type="text" id="site-apk-version-input" placeholder="مثال: V.2.1">
+
+                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">رابط ملف الـ APK من GitHub Release:</label>
+                    <input type="text" id="site-apk-url-input" dir="ltr" placeholder="https://github.com/samer-sergius/Shine/releases/download/...">
+
+                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">ملاحظات التحديث (ما الجديد في هذا الإصدار؟):</label>
+                    <textarea id="site-apk-notes-input" rows="3" placeholder="اكتب هنا الحاجات الجديدة في التحديث ده..."></textarea>
+
+                    <button id="save-site-config-btn" style="background:var(--xmas-gold); color:#000; margin-top:6px;">حفظ ونشر على صفحة التحميل ✅</button>
+                </div>
             </div>
         </div>
     </div>
@@ -367,6 +391,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=7"></script>
+    <script type="module" src="app.js?v=8"></script>
 </body>
 </html>

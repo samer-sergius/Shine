@@ -10,7 +10,7 @@ const firebaseConfig = {
     appId: "1:503442611444:web:19853f050ca70c763312a1"
 };
 const app = initializeApp(firebaseConfig);
-const db = initializeFirestore(app, { experimentalForceLongPolling: true });
+const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
 const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
@@ -363,13 +363,23 @@ function clearSession() { localStorage.removeItem('shine_session'); }
 
 async function loadSettings() {
     try {
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings/Config`);
+        if (res.ok) {
+            const json = await res.json();
+            const pinVal = json?.fields?.superAdminPin?.stringValue;
+            if (pinVal) {
+                superAdminPin = pinVal;
+                return;
+            }
+        }
+    } catch {}
+    try {
         const snap = await getDoc(doc(db, "Settings", "Config"));
         if (snap.exists() && snap.data().superAdminPin) superAdminPin = snap.data().superAdminPin;
     } catch (e) {
         console.warn("Settings load skipped:", e.message || e);
     }
 }
-loadSettings();
 
 // --- 2. الإشعارات والأرشيف والتنظيف ---
 async function createNotification(childId, message) {
@@ -485,24 +495,30 @@ document.getElementById('admin-toggle-btn').addEventListener('click', () => {
 window.attemptAdminLogin = async (type) => {
     const pin = document.getElementById('admin-pin-input').value;
     if (!pin) return alert("ادخل الكود!");
-    
-    if (type === 'super' && pin === superAdminPin) {
-        loginSuperAdmin();
-    } else if (type === 'leader') {
-        if (pin === "104026") {
-            currentLeaderTeam = "All";
-            loginLeader();
-        } else {
+
+    try {
+        if (type === 'super') {
+            await loadSettings();
+            if (pin === superAdminPin) {
+                loginSuperAdmin();
+                return;
+            }
+        } else if (type === 'leader') {
+            if (pin === "104026") {
+                currentLeaderTeam = "All";
+                loginLeader();
+                return;
+            }
             const snap = await getDocs(query(collection(db, "Leaders"), where("pin", "==", pin)));
             if (!snap.empty) {
                 currentLeaderTeam = snap.docs[0].data().team || "All";
                 loginLeader();
-            } else {
-                alert("كود غير صحيح!");
+                return;
             }
         }
-    } else {
         alert("كود غير صحيح!");
+    } catch (e) {
+        alert("تعذر الاتصال بقاعدة البيانات حالياً، تأكد من الإنترنت وحاول مرة أخرى.");
     }
 };
 
@@ -1325,7 +1341,7 @@ async function loadChildrenList() {
 // --- 7. لوحة القائد الأعلى (كاملة) ---
 function loginSuperAdmin() {
     saveSession('super', {});
-    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage(); loadLevelConfigsList();
+    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage(); loadLevelConfigsList(); loadSiteConfigForAdmin();
     document.getElementById('new-super-pin').value = ""; 
 }
 
@@ -2127,6 +2143,66 @@ saveSuperPinBtn.addEventListener('click', async () => {
     finally { setButtonLoading(saveSuperPinBtn, false); }
 });
 
+async function loadSiteConfigForAdmin() {
+    const taglineEl = document.getElementById('site-tagline-input');
+    const descEl = document.getElementById('site-desc-input');
+    const verEl = document.getElementById('site-apk-version-input');
+    const urlEl = document.getElementById('site-apk-url-input');
+    const notesEl = document.getElementById('site-apk-notes-input');
+    if (!taglineEl || !descEl || !verEl || !urlEl || !notesEl) return;
+
+    try {
+        const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
+        if (snap.exists()) {
+            const data = snap.data();
+            taglineEl.value = data.tagline || "";
+            descEl.value = data.description || "";
+            verEl.value = data.apkVersion || "V.2.0";
+            urlEl.value = data.apkUrl || "";
+            notesEl.value = data.releaseNotes || "";
+        }
+    } catch (e) {
+        console.warn("Could not load SiteConfig for admin:", e.message || e);
+    }
+}
+
+const saveSiteConfigBtn = document.getElementById('save-site-config-btn');
+if (saveSiteConfigBtn) {
+    saveSiteConfigBtn.addEventListener('click', async () => {
+        if (saveSiteConfigBtn.disabled) return;
+        const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
+        const description = (document.getElementById('site-desc-input')?.value || "").trim();
+        const apkVersion = (document.getElementById('site-apk-version-input')?.value || "").trim();
+        const apkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
+        const releaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
+
+        if (apkUrl) {
+            const lower = apkUrl.toLowerCase();
+            if (!lower.startsWith('https://') && !lower.startsWith('http://') && !apkUrl.startsWith('./') && !apkUrl.startsWith('/')) {
+                return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
+            }
+        }
+
+        setButtonLoading(saveSiteConfigBtn, true, "جاري النشر...");
+        try {
+            await setDoc(doc(db, "Settings", "SiteConfig"), {
+                tagline,
+                description,
+                apkVersion: apkVersion || "V.2.0",
+                apkUrl,
+                releaseNotes,
+                updatedAt: new Date().toISOString()
+            }, { merge: true });
+            try { localStorage.removeItem('shine_site_config_cache'); } catch {}
+            alert("تم حفظ التعديلات ونشرها على صفحة التعريف والتحميل بنجاح! ✅");
+        } catch (e) {
+            alert("خطأ أثناء الحفظ: " + e.message);
+        } finally {
+            setButtonLoading(saveSiteConfigBtn, false);
+        }
+    });
+}
+
 async function loadSuperUsage() {
     if (!superUsageContainer) return;
     superUsageContainer.innerHTML = SPINNER_HTML;
@@ -2359,7 +2435,8 @@ if (superRefreshBtn) {
                 loadSuperArchive(),
                 loadImagesToDelete(),
                 loadSuperUsage(),
-                loadLevelConfigsList()
+                loadLevelConfigsList(),
+                loadSiteConfigForAdmin()
             ]);
         } finally {
             superRefreshBtn.classList.remove('refreshing');
@@ -2420,5 +2497,6 @@ document.addEventListener('pointerdown', (e) => {
     el.classList.add('pop-feedback');
     setTimeout(() => el.classList.remove('pop-feedback'), 350);
 });
+
 
 
