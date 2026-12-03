@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -10,7 +10,7 @@ const firebaseConfig = {
     appId: "1:503442611444:web:19853f050ca70c763312a1"
 };
 const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+const db = initializeFirestore(app, { experimentalForceLongPolling: true });
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
 const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
@@ -148,10 +148,65 @@ let superAdminPin = "1111";
 let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = null, editLeaderId = null;
 
 // --- دوال مساعدة ---
+let cachedLevelConfigs = [];
+async function fetchLevelConfigs() {
+    try {
+        const snap = await getDocs(collection(db, "LevelConfigs"));
+        cachedLevelConfigs = [];
+        snap.forEach(d => cachedLevelConfigs.push({ id: d.id, ...d.data() }));
+        cachedLevelConfigs.sort((a, b) => {
+            const ta = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0;
+            const tb = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0;
+            return tb - ta;
+        });
+    } catch(e) {}
+}
+
+function normalizeText(val) {
+    return String(val || '').trim().toLowerCase();
+}
+
+function calculateLevelForChild(xp, childTeam, childPin, childName) {
+    let xpStep = 100;
+    const normName = normalizeText(childName);
+    const normPin = normalizeText(childPin);
+    const normTeam = normalizeText(childTeam);
+
+    const childCfg = cachedLevelConfigs.find(c => {
+        if (c.targetType !== 'child') return false;
+        const vals = (Array.isArray(c.targetVals) ? c.targetVals : String(c.targetVal || '').split(',')).map(s => normalizeText(s)).filter(Boolean);
+        return (normName && vals.includes(normName)) || (normPin && vals.includes(normPin));
+    });
+    if (childCfg) {
+        xpStep = Number(childCfg.xpStep) || 100;
+    } else {
+        const teamCfg = cachedLevelConfigs.find(c => {
+            if (c.targetType !== 'team' || !normTeam) return false;
+            const vals = (Array.isArray(c.targetVals) ? c.targetVals : String(c.targetVal || '').split(',')).map(s => normalizeText(s)).filter(Boolean);
+            return vals.includes(normTeam);
+        });
+        if (teamCfg) {
+            xpStep = Number(teamCfg.xpStep) || 100;
+        } else {
+            const globalCfg = cachedLevelConfigs.find(c => c.targetType === 'all');
+            if (globalCfg) xpStep = Number(globalCfg.xpStep) || 100;
+        }
+    }
+    const level = Math.floor(xp / xpStep) + 1;
+    const progress = xp % xpStep;
+    return { level, progress, xpStep };
+}
+
 function calculateLevel(xp) {
-    const level = Math.floor(xp / 100) + 1;
-    const progress = (xp % 100);
-    return { level, progress };
+    return calculateLevelForChild(xp, "", "", "");
+}
+
+function hideSplashScreen() {
+    const splash = document.getElementById('splash-screen');
+    if (splash) {
+        splash.style.opacity = '0';
+        setTimeout(() => splash.remove(), 400);
+    }
 }
 
 function getDateStr(ts) {
@@ -307,8 +362,12 @@ function saveSession(role, data) { localStorage.setItem('shine_session', JSON.st
 function clearSession() { localStorage.removeItem('shine_session'); }
 
 async function loadSettings() {
-    const snap = await getDoc(doc(db, "Settings", "Config"));
-    if (snap.exists() && snap.data().superAdminPin) superAdminPin = snap.data().superAdminPin;
+    try {
+        const snap = await getDoc(doc(db, "Settings", "Config"));
+        if (snap.exists() && snap.data().superAdminPin) superAdminPin = snap.data().superAdminPin;
+    } catch (e) {
+        console.warn("Settings load skipped:", e.message || e);
+    }
 }
 loadSettings();
 
@@ -383,9 +442,11 @@ async function runCleanup() {
 }
 
 async function checkEnvelopes() {
-    const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
-    const snap = await getDocs(q);
-    if (snap.size > 0) { envBadge.innerText = snap.size; envBadge.style.display = 'block'; } else { envBadge.style.display = 'none'; }
+    try {
+        const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
+        const snap = await getDocs(q);
+        if (snap.size > 0) { envBadge.innerText = snap.size; envBadge.style.display = 'block'; } else { envBadge.style.display = 'none'; }
+    } catch (e) {}
 }
 
 envBtn.addEventListener('click', async () => {
@@ -446,24 +507,44 @@ window.attemptAdminLogin = async (type) => {
 };
 
 async function autoLogin() {
+    const safetyTimer = setTimeout(hideSplashScreen, 5000);
     const session = JSON.parse(localStorage.getItem('shine_session'));
-    if (!session) return;
-    
-    if (session.role === 'child') {
-        currentChildId = session.data.id;
-        const childRef = doc(db, "Children", currentChildId);
-        const snap = await getDoc(childRef);
-        if (snap.exists()) {
-            updateDoc(childRef, { lastLogin: new Date() }).catch(() => {});
-            populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
-            setupRealtimeListeners();
-        }
-    } else if (session.role === 'leader') {
-        currentLeaderTeam = session.data.team;
-        loginLeader();
-    } else if (session.role === 'super') {
-        loginSuperAdmin();
+    if (!session) {
+        clearTimeout(safetyTimer);
+        hideSplashScreen();
+        return;
     }
+    try {
+        await fetchLevelConfigs();
+        if (session.role === 'child') {
+            currentChildId = session.data.id;
+            const childRef = doc(db, "Children", currentChildId);
+            const snap = await getDoc(childRef);
+            if (snap.exists()) {
+                updateDoc(childRef, { lastLogin: new Date() }).catch(() => {});
+                populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
+                setupRealtimeListeners();
+                clearTimeout(safetyTimer);
+                hideSplashScreen();
+                return;
+            }
+        } else if (session.role === 'leader') {
+            currentLeaderTeam = session.data.team;
+            loginLeader();
+            clearTimeout(safetyTimer);
+            hideSplashScreen();
+            return;
+        } else if (session.role === 'super') {
+            loginSuperAdmin();
+            clearTimeout(safetyTimer);
+            hideSplashScreen();
+            return;
+        }
+    } catch(e) {
+        console.warn("AutoLogin offline or delayed:", e.message || e);
+    }
+    clearTimeout(safetyTimer);
+    hideSplashScreen();
 }
 window.addEventListener('load', autoLogin);
 
@@ -489,25 +570,30 @@ async function loginChild(pin) {
     finally { setButtonLoading(loginBtn, false); }
 }
 
+const childTeamDisplay = document.getElementById('child-team-display');
+
 function populateChildData(data) {
     currentChildName = data.name; currentChildTeam = data.team || "بدون فريق";
     welcomeName.innerText = `أهلاً بك يا ${data.name}!`;
     const xp = data.xp || 0; currentChildCoins = data.coins || 0;
-    const { level, progress } = calculateLevel(xp);
+    const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.pin, data.name);
     xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
-    progressBar.style.width = `${progress}%`;
-    document.getElementById('xp-needed').innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
+    progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
+    document.getElementById('xp-needed').innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
     
+    if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
     if (currentChildTeam !== "بدون فريق") {
         getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam))).then(snap => {
             if (!snap.empty) { 
                 currentChildTeamId = snap.docs[0].id; 
                 currentTeamCoins = snap.docs[0].data().teamCoins || 0; 
-                childLeaderName.innerText = `${snap.docs[0].data().leaderName || "غير محدد"} (فريق: ${currentChildTeam})`; 
+                childLeaderName.innerText = snap.docs[0].data().leaderName || "غير محدد"; 
+                if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
             }
-        });
+        }).catch(() => {});
     } else {
-        childLeaderName.innerText = "لا يوجد فريق";
+        childLeaderName.innerText = "غير محدد";
+        if (childTeamDisplay) childTeamDisplay.innerText = "بدون فريق";
     }
 }
 
@@ -566,7 +652,7 @@ async function setupRealtimeListeners() {
                 } else {
                     notifBadge.style.display = 'none';
                 }
-            });
+            }, () => {});
 
             onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
                 if (snap.size > 0) {
@@ -575,7 +661,7 @@ async function setupRealtimeListeners() {
                 } else {
                     envBadge.style.display = 'none';
                 }
-            });
+            }, () => {});
 
             // Child balance listener
             onSnapshot(doc(db, "Children", currentChildId), (docSnap) => {
@@ -583,25 +669,27 @@ async function setupRealtimeListeners() {
                     const data = docSnap.data();
                     const xp = data.xp || 0;
                     currentChildCoins = data.coins || 0;
-                    const { level, progress } = calculateLevel(xp);
+                    const { level, progress, xpStep } = calculateLevelForChild(xp, data.team || currentChildTeam, data.pin, data.name || currentChildName);
                     xpValue.innerText = xp;
                     coinsValue.innerText = currentChildCoins;
                     levelValue.innerText = level;
-                    progressBar.style.width = `${progress}%`;
+                    progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
                     const xpNeededEl = document.getElementById('xp-needed');
-                    if (xpNeededEl) xpNeededEl.innerText = `فاضل ${100 - progress} 🌟 للمستوى ${level + 1}`;
+                    if (xpNeededEl) xpNeededEl.innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
                 }
-            });
-        });
+            }, () => {});
+        }).catch(() => {});
     }
 }
 
 
 async function checkUnreadNotifications() {
     if (!currentChildId) return;
-    const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
-    const snapshot = await getDocs(q);
-    if (snapshot.size > 0) { notifBadge.innerText = snapshot.size; notifBadge.style.display = 'block'; } else { notifBadge.style.display = 'none'; }
+    try {
+        const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
+        const snapshot = await getDocs(q);
+        if (snapshot.size > 0) { notifBadge.innerText = snapshot.size; notifBadge.style.display = 'block'; } else { notifBadge.style.display = 'none'; }
+    } catch (e) {}
 }
 
 notifBtn.addEventListener('click', async () => {
@@ -626,24 +714,41 @@ closeNotifBtn.addEventListener('click', () => notifModal.style.display = 'none')
 
 async function loadChildTasks() {
     tasksContainer.innerHTML = SPINNER_HTML;
+    try {
     const today = new Date(); today.setHours(0,0,0,0);
-    const qSub = query(collection(db, "Submissions"), where("childId", "==", currentChildId));
-    const subSnap = await getDocs(qSub);
+    const [subSnap, tasksSnap, childSnap] = await Promise.all([
+        getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId))),
+        getDocs(collection(db, "Tasks")),
+        getDoc(doc(db, "Children", currentChildId))
+    ]);
+    const childData = childSnap.exists() ? childSnap.data() : {};
+    const childPin = normalizeText(childData.pin);
+    const childNameNorm = normalizeText(childData.name || currentChildName);
+
     let completedToday = {};
-    
     subSnap.forEach(d => {
         const data = d.data();
         if (data.timestamp && data.timestamp.toDate() >= today) completedToday[data.taskName] = data.status;
     });
 
-    const querySnapshot = await getDocs(collection(db, "Tasks"));
     tasksContainer.innerHTML = "";
     const dateStr = getTodayDateString();
     const dayOfWeek = new Date().getDay();
     let hasTasks = false;
 
-    querySnapshot.forEach((doc) => {
-        const data = doc.data(); let showTask = false;
+    tasksSnap.forEach((doc) => {
+        const data = doc.data();
+        
+        let matchesTarget = true;
+        if (data.targetType === 'team') {
+            matchesTarget = normalizeText(data.targetTeam) === normalizeText(currentChildTeam);
+        } else if (data.targetType === 'children') {
+            const arr = (Array.isArray(data.targetChildren) ? data.targetChildren : String(data.targetChildren || '').split(',')).map(s => normalizeText(s)).filter(Boolean);
+            matchesTarget = (childNameNorm && arr.includes(childNameNorm)) || (childPin && arr.includes(childPin));
+        }
+        if (!matchesTarget) return;
+
+        let showTask = false;
         if (data.type === "once" && (!data.taskDate || data.taskDate === dateStr)) showTask = true;
         else if (data.type === "daily") showTask = true;
         else if (data.type === "weekly" && String(data.dayOfWeek) === String(dayOfWeek)) showTask = true;
@@ -670,6 +775,9 @@ async function loadChildTasks() {
         }
     });
     if (!hasTasks) tasksContainer.innerHTML = emptyStateHtml("خلصت كل مهامك النهاردة! استريح يا بطل 🌟");
+    } catch (e) {
+        tasksContainer.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً، تأكد من الاتصال بالإنترنت وحاول مرة أخرى 🔄");
+    }
 }
 
 closeModalBtn.addEventListener('click', () => { taskModal.style.display = 'none'; photoInput.value = ''; });
@@ -1007,7 +1115,7 @@ teamZoneBtn.addEventListener('click', async () => {
         membersSnap.forEach(mDoc => {
             const mData = mDoc.data();
             const mXp = mData.xp || 0;
-            const mLevel = Math.floor(mXp / 100) + 1;
+            const mLevel = calculateLevelForChild(mXp, currentChildTeam, mData.pin, mData.name).level;
             const isMe = mDoc.id === currentChildId;
             membersHtml += `
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px;">
@@ -1217,7 +1325,7 @@ async function loadChildrenList() {
 // --- 7. لوحة القائد الأعلى (كاملة) ---
 function loginSuperAdmin() {
     saveSession('super', {});
-    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage();
+    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage(); loadLevelConfigsList();
     document.getElementById('new-super-pin').value = ""; 
 }
 
@@ -1245,12 +1353,17 @@ async function loadSuperPendingTasks() {
     if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
 }
 
+let cachedChildrenForPicker = [];
+let cachedTeamsForPicker = [];
+
 async function loadSuperChildrenList() {
     superChildrenList.innerHTML = SPINNER_HTML;
     const querySnapshot = await getDocs(collection(db, "Children"));
     superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه 👧👦") : "";
+    cachedChildrenForPicker = [];
     querySnapshot.forEach((docSnap) => {
         const data = docSnap.data();
+        if (data.name) cachedChildrenForPicker.push({ name: data.name, team: data.team || 'بدون فريق' });
         const card = document.createElement('div'); card.className = 'child-manage-card';
         card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'super');
         card.innerHTML = `
@@ -1398,7 +1511,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                 </div>
 
                 <hr style="border:0; border-top:1px solid #444; margin:10px 0;">
-                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${child.xp||0} | <b>شوكولاتة:</b> ${child.coins||0} | <b>المستوى:</b> ${calculateLevel(child.xp||0).level}</p>
+                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${child.xp||0} | <b>شوكولاتة:</b> ${child.coins||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.pin, child.name).level}</p>
                 
                 <hr style="border:0; border-top:1px solid #444; margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
@@ -1482,6 +1595,203 @@ deleteChildBtn.addEventListener('click', async () => {
 
 
 // --- 9. إدارة المهام، الفرق، إلخ (للقائد الأعلى) ---
+window.toggleTaskTargetInputs = () => {
+    const t = document.getElementById('new-task-target-type').value;
+    const teamWrap = document.getElementById('task-target-team-wrapper');
+    const childrenWrap = document.getElementById('task-target-children-wrapper');
+    if (teamWrap) teamWrap.style.display = t === 'team' ? 'flex' : 'none';
+    if (childrenWrap) childrenWrap.style.display = t === 'children' ? 'flex' : 'none';
+};
+
+window.toggleLevelTargetInputs = () => {
+    const t = document.getElementById('level-target-type').value;
+    const wrap = document.getElementById('level-target-wrapper');
+    const valInput = document.getElementById('level-target-val');
+    if (wrap) wrap.style.display = t === 'all' ? 'none' : 'flex';
+    if (valInput) {
+        valInput.value = '';
+        valInput.placeholder = t === 'team' ? 'اضغط لاختيار الفرقة 🏰' : 'اضغط لاختيار الطفل 👤';
+    }
+};
+
+// --- مودال الاختيار (أطفال / فرق) ---
+const pickerModal = document.getElementById('picker-modal');
+const pickerModalTitle = document.getElementById('picker-modal-title');
+const pickerSearchInput = document.getElementById('picker-search-input');
+const pickerQuickActions = document.getElementById('picker-quick-actions');
+const pickerSelectAllBtn = document.getElementById('picker-select-all-btn');
+const pickerClearAllBtn = document.getElementById('picker-clear-all-btn');
+const pickerItemsList = document.getElementById('picker-items-list');
+const pickerConfirmBtn = document.getElementById('picker-confirm-btn');
+const pickerCancelBtn = document.getElementById('picker-cancel-btn');
+
+let currentPickerMode = '';
+let currentPickerMulti = false;
+let currentPickerSourceItems = [];
+let currentPickerSelected = new Set();
+
+function renderPickerItems() {
+    if (!pickerItemsList) return;
+    const term = normalizeText(pickerSearchInput ? pickerSearchInput.value : '');
+    const filtered = currentPickerSourceItems.filter(item =>
+        !term || normalizeText(item.name).includes(term) || normalizeText(item.sub).includes(term)
+    );
+    if (filtered.length === 0) {
+        pickerItemsList.innerHTML = emptyStateHtml("مفيش نتائج مطابقة 🔍");
+        return;
+    }
+    pickerItemsList.innerHTML = '';
+    filtered.forEach(item => {
+        const isSel = currentPickerSelected.has(item.name);
+        const row = document.createElement('div');
+        row.className = `picker-row ${isSel ? 'selected' : ''}`;
+        row.innerHTML = `
+            <div class="picker-row-info">
+                <span class="picker-row-name">${item.name}</span>
+                ${item.sub ? `<span class="picker-row-sub">${item.sub}</span>` : ''}
+            </div>
+            <span class="picker-check">${isSel ? '✅' : (currentPickerMulti ? '⬜' : '⚪')}</span>
+        `;
+        row.onclick = () => {
+            if (currentPickerMulti) {
+                if (currentPickerSelected.has(item.name)) currentPickerSelected.delete(item.name);
+                else currentPickerSelected.add(item.name);
+            } else {
+                currentPickerSelected.clear();
+                currentPickerSelected.add(item.name);
+            }
+            renderPickerItems();
+        };
+        pickerItemsList.appendChild(row);
+    });
+}
+
+window.openSelectionModal = async (mode) => {
+    if (!pickerModal) return;
+    currentPickerMode = mode;
+    if (pickerSearchInput) pickerSearchInput.value = '';
+    pickerModal.style.display = 'flex';
+    resetModalScroll(pickerModal);
+    pickerItemsList.innerHTML = SPINNER_HTML;
+
+    const isTeamPick = mode === 'task-team' || (mode === 'level-target' && document.getElementById('level-target-type').value === 'team');
+    currentPickerMulti = mode === 'task-children' || (mode === 'level-target' && document.getElementById('level-target-type').value === 'child');
+
+    if (pickerQuickActions) pickerQuickActions.style.display = currentPickerMulti ? 'flex' : 'none';
+    if (pickerModalTitle) {
+        if (isTeamPick) pickerModalTitle.innerText = 'اختر الفرقة 🏰';
+        else if (currentPickerMulti) pickerModalTitle.innerText = 'اختر الأطفال 👥';
+        else pickerModalTitle.innerText = 'اختر الطفل 👤';
+    }
+
+    if (isTeamPick) {
+        if (cachedTeamsForPicker.length === 0) {
+            const snap = await getDocs(collection(db, "Teams"));
+            cachedTeamsForPicker = [];
+            snap.forEach(d => {
+                const t = d.data();
+                if (t.name) cachedTeamsForPicker.push({ name: t.name, leaderName: t.leaderName || 'غير محدد' });
+            });
+        }
+        currentPickerSourceItems = cachedTeamsForPicker.map(t => ({ name: t.name, sub: `القائد: ${t.leaderName}` }));
+    } else {
+        if (cachedChildrenForPicker.length === 0) {
+            const snap = await getDocs(collection(db, "Children"));
+            cachedChildrenForPicker = [];
+            snap.forEach(d => {
+                const c = d.data();
+                if (c.name) cachedChildrenForPicker.push({ name: c.name, team: c.team || 'بدون فريق' });
+            });
+        }
+        currentPickerSourceItems = cachedChildrenForPicker.map(c => ({ name: c.name, sub: `الفريق: ${c.team}` }));
+    }
+
+    currentPickerSelected = new Set();
+    let existingVal = '';
+    if (mode === 'task-team') existingVal = document.getElementById('new-task-target-team').value;
+    else if (mode === 'task-children') existingVal = document.getElementById('new-task-target-children').value;
+    else if (mode === 'level-target') existingVal = document.getElementById('level-target-val').value;
+
+    existingVal.split(',').map(s => s.trim()).filter(Boolean).forEach(v => currentPickerSelected.add(v));
+    renderPickerItems();
+};
+
+if (pickerSearchInput) pickerSearchInput.addEventListener('input', renderPickerItems);
+if (pickerSelectAllBtn) {
+    pickerSelectAllBtn.addEventListener('click', () => {
+        currentPickerSourceItems.forEach(item => currentPickerSelected.add(item.name));
+        renderPickerItems();
+    });
+}
+if (pickerClearAllBtn) {
+    pickerClearAllBtn.addEventListener('click', () => {
+        currentPickerSelected.clear();
+        renderPickerItems();
+    });
+}
+if (pickerCancelBtn) {
+    pickerCancelBtn.addEventListener('click', () => { pickerModal.style.display = 'none'; });
+}
+if (pickerConfirmBtn) {
+    pickerConfirmBtn.addEventListener('click', () => {
+        const vals = Array.from(currentPickerSelected);
+        if (currentPickerMode === 'task-team') {
+            document.getElementById('new-task-target-team').value = vals[0] || '';
+        } else if (currentPickerMode === 'task-children') {
+            document.getElementById('new-task-target-children').value = vals.join(', ');
+        } else if (currentPickerMode === 'level-target') {
+            document.getElementById('level-target-val').value = vals.join(', ');
+        }
+        pickerModal.style.display = 'none';
+    });
+}
+
+async function loadLevelConfigsList() {
+    await fetchLevelConfigs();
+    const container = document.getElementById('level-configs-list');
+    if (!container) return;
+    if (cachedLevelConfigs.length === 0) {
+        container.innerHTML = `<small style="color:#aaa;">الافتراضي الحالي: 100 نجمة لكل مستوى.</small>`;
+        return;
+    }
+    container.innerHTML = cachedLevelConfigs.map(c => {
+        const label = c.targetType === 'all' ? 'الكل (افتراضي عام)' : (c.targetType === 'team' ? `فرقة: ${c.targetVal}` : `أطفال: ${c.targetVal}`);
+        return `<div class="mini-task" style="padding:8px 10px; font-size:12px;">
+            <span>${label} ⬅️ <strong>${c.xpStep} 🌟</strong> لكل مستوى</span>
+            <button onclick="deleteLevelConfig('${c.id}')" style="color:#ff4757; background:none; border:none; width:auto; padding:0 4px; cursor:pointer;">❌</button>
+        </div>`;
+    }).join('');
+}
+
+window.deleteLevelConfig = async (id) => {
+    if (!confirm("حذف إعداد المستوى ده؟")) return;
+    await deleteDoc(doc(db, "LevelConfigs", id));
+    loadLevelConfigsList();
+};
+
+window.saveLevelConfig = async () => {
+    const btn = document.getElementById('save-level-config-btn');
+    setButtonLoading(btn, true, "جاري الحفظ...");
+    const targetType = document.getElementById('level-target-type').value;
+    const targetVal = document.getElementById('level-target-val').value.trim();
+    const xpStep = parseInt(document.getElementById('level-xp-step').value) || 100;
+
+    if (targetType !== 'all' && !targetVal) {
+        setButtonLoading(btn, false);
+        return alert("اكتب اسم الفرقة أو اسم الطفل!");
+    }
+    try {
+        await addDoc(collection(db, "LevelConfigs"), { targetType, targetVal, xpStep, timestamp: new Date() });
+        alert("تم حفظ إعداد المستوى بنجاح! ⭐");
+        document.getElementById('level-target-val').value = "";
+        await loadLevelConfigsList();
+    } catch (e) {
+        alert("خطأ أثناء حفظ الإعداد");
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
+
 const addTaskBtn = document.getElementById('add-task-btn');
 addTaskBtn.addEventListener('click', async () => {
     if (addTaskBtn.disabled) return;
@@ -1492,11 +1802,14 @@ addTaskBtn.addEventListener('click', async () => {
     const recurring = document.getElementById('new-task-recurring').value;
     const taskDate = document.getElementById('new-task-date').value;
     const dayOfWeek = document.getElementById('new-task-day').value;
+    const targetType = document.getElementById('new-task-target-type').value;
+    const targetTeam = document.getElementById('new-task-target-team').value.trim();
+    const targetChildren = document.getElementById('new-task-target-children').value.split(',').map(s => s.trim()).filter(Boolean);
 
     if (!name) return alert("اكتب اسم المهمة!");
     setButtonLoading(addTaskBtn, true, "جاري الحفظ...");
     try {
-        const taskData = { name, xp, coins, type, recurring, taskDate, dayOfWeek };
+        const taskData = { name, xp, coins, type, recurring, taskDate, dayOfWeek, targetType, targetTeam, targetChildren };
         if (editTaskId) { await updateDoc(doc(db, "Tasks", editTaskId), taskData); alert("تم تعديل المهمة!"); } 
         else { await addDoc(collection(db, "Tasks"), taskData); alert("تمت الإضافة!"); }
         resetTaskForm(); loadAvailableTasks();
@@ -1504,7 +1817,7 @@ addTaskBtn.addEventListener('click', async () => {
     finally { setButtonLoading(addTaskBtn, false); }
 });
 
-window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek) => {
+window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek, targetType, targetTeam, targetChildren) => {
     editTaskId = id;
     document.getElementById('new-task-name').value = name;
     document.getElementById('new-task-xp').value = xp;
@@ -1513,7 +1826,11 @@ window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek) =>
     document.getElementById('new-task-recurring').value = recurring || "no";
     document.getElementById('new-task-date').value = taskDate || "";
     document.getElementById('new-task-day').value = dayOfWeek || "0";
+    document.getElementById('new-task-target-type').value = targetType || "all";
+    document.getElementById('new-task-target-team').value = targetTeam || "";
+    document.getElementById('new-task-target-children').value = Array.isArray(targetChildren) ? targetChildren.join(',') : (targetChildren || "");
     toggleTaskFields();
+    toggleTaskTargetInputs();
     document.getElementById('add-task-btn').innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-task-edit').style.display = 'block';
     window.scrollTo(0, 0); 
@@ -1528,7 +1845,11 @@ window.resetTaskForm = () => {
     document.getElementById('new-task-recurring').value = "no";
     document.getElementById('new-task-date').value = "";
     document.getElementById('new-task-day').value = "0";
+    document.getElementById('new-task-target-type').value = "all";
+    document.getElementById('new-task-target-team').value = "";
+    document.getElementById('new-task-target-children').value = "";
     toggleTaskFields();
+    toggleTaskTargetInputs();
     document.getElementById('add-task-btn').innerText = "إضافة المهمة";
     document.getElementById('cancel-task-edit').style.display = 'none';
 };
@@ -1547,9 +1868,11 @@ async function loadAvailableTasks() {
         const data = docSnap.data();
         let typeTxt = data.type === 'daily' ? 'يومية' : (data.type === 'weekly' ? 'أسبوعية' : 'لمرة واحدة');
         const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${data.name} (🌟:${data.xp} | 🍫:${data.coins}) - ${typeTxt}</span>
+        const childrenStr = Array.isArray(data.targetChildren) ? data.targetChildren.join(', ') : (data.targetChildren || '');
+        let targetBadge = data.targetType === 'team' ? `🏰 فرقة: ${data.targetTeam}` : (data.targetType === 'children' ? `👤 ${childrenStr}` : '🌟 للكل');
+        div.innerHTML = `<span style="text-align:right;">${data.name} (🌟:${data.xp} | 🍫:${data.coins}) - ${typeTxt}<br><small style="color:var(--xmas-gold);">${targetBadge}</small></span>
                          <div>
-                            <button onclick="editTask('${docSnap.id}', '${data.name}', ${data.xp}, ${data.coins}, '${data.type}', '${data.recurring}', '${data.taskDate||''}', '${data.dayOfWeek||0}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
+                            <button onclick="editTask('${docSnap.id}', '${data.name}', ${data.xp}, ${data.coins}, '${data.type}', '${data.recurring}', '${data.taskDate||''}', '${data.dayOfWeek||0}', '${data.targetType||'all'}', '${data.targetTeam||''}', '${childrenStr}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
                             <button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
                          </div>`;
         availableTasksList.appendChild(div);
@@ -1608,11 +1931,16 @@ window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return
 
 async function loadTeamsDropdown() {
     const select = document.getElementById('new-child-team');
-    if(!select) return;
     const teamSnap = await getDocs(collection(db, "Teams"));
     let options = `<option value="">بدون فريق</option>`;
-    teamSnap.forEach(t => { options += `<option value="${t.data().name}">${t.data().name}</option>`; });
-    select.innerHTML = options;
+    cachedTeamsForPicker = [];
+    teamSnap.forEach(t => {
+        const tData = t.data();
+        const tName = tData.name;
+        options += `<option value="${tName}">${tName}</option>`;
+        if (tName) cachedTeamsForPicker.push({ name: tName, leaderName: tData.leaderName || 'غير محدد' });
+    });
+    if (select) select.innerHTML = options;
 }
 
 const addChildBtn = document.getElementById('add-child-btn');
@@ -2030,7 +2358,8 @@ if (superRefreshBtn) {
                 loadAdminLeaders(),
                 loadSuperArchive(),
                 loadImagesToDelete(),
-                loadSuperUsage()
+                loadSuperUsage(),
+                loadLevelConfigsList()
             ]);
         } finally {
             superRefreshBtn.classList.remove('refreshing');
@@ -2042,7 +2371,7 @@ if (superRefreshBtn) {
 [
     taskModal, notifModal, envModal, storeModal, teamZoneModal,
     myInventoryModal, teamInventoryModal, leaderboardModal,
-    leaderNotifModal, childProfileModal, customAlertModal
+    leaderNotifModal, childProfileModal, pickerModal, customAlertModal
 ].forEach(modal => {
     if (!modal) return;
     modal.addEventListener('click', (e) => {
@@ -2059,16 +2388,37 @@ if (superRefreshBtn) {
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
-        const parent = e.target.closest('.leader-tabs');
+        const clickedBtn = e.currentTarget;
+        const parent = clickedBtn.closest('.leader-tabs');
         parent.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         const section = parent.parentElement;
         section.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
-        e.target.classList.add('active'); 
-        document.getElementById(e.target.dataset.target).style.display = 'block';
+        clickedBtn.classList.add('active'); 
+        const targetId = clickedBtn.dataset.target;
+        document.getElementById(targetId).style.display = 'block';
         window.scrollTo({ top: 0, behavior: 'smooth' });
-        if (e.target.dataset.target === 'super-tab-usage') {
+        if (targetId === 'super-tab-usage') {
             loadSuperUsage();
         }
     });
 });
+
+// منع قائمة النسخ والتحديد عند الضغط المطول على الشاشة (مثل التطبيقات الأصلية)
+document.addEventListener('contextmenu', (e) => {
+    const tag = e.target && e.target.tagName ? e.target.tagName.toUpperCase() : '';
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+        e.preventDefault();
+    }
+});
+
+// تفاعل فوري بالضغط لكل العناصر والأيقونات حتى التي لا تفتح شاشات
+document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest('.stat-card, .level-container, .leader-info-box, .task-card, .mini-task, .notif-item, .inventory-item, .lb-item, .section-title, .main-logo, .festive-title, .festive-card, .icon-btn, button');
+    if (!el || el.disabled) return;
+    el.classList.remove('pop-feedback');
+    void el.offsetWidth; // trigger reflow for replayable pop animation
+    el.classList.add('pop-feedback');
+    setTimeout(() => el.classList.remove('pop-feedback'), 350);
+});
+
 

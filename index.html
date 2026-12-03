@@ -11,6 +11,12 @@
     <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
+    <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
+    <div id="splash-screen" style="position: fixed; inset: 0; background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; color: white; transition: opacity 0.4s ease;">
+        <h1 style="font-size: 42px; font-weight: 900; color: var(--xmas-gold); margin-bottom: 10px; font-family: 'Montserrat', sans-serif;">SHINE</h1>
+        <div style="width: 45px; height: 45px; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--xmas-red); border-radius: 50%; animation: shine-spin 0.8s linear infinite; margin-bottom: 15px;"></div>
+        <p style="font-size: 15px; color: #ddd; font-family: 'Cairo', sans-serif;">جاري تحضير هداياك ومهامك يا بطل... 🎁</p>
+    </div>
     <div class="container">
         <!-- قسم تسجيل الدخول -->
         <div id="login-section">
@@ -56,8 +62,9 @@
                 </div>
             </div>
 
-            <div class="leader-info-box">
-                <span>القائد: <strong id="child-leader-name">جاري التحميل...</strong></span>
+            <div class="leader-info-box" style="display:flex; justify-content:space-between; align-items:center;">
+                <span style="color:#ccc;">القائد: <strong id="child-leader-name" style="color:var(--xmas-gold);">جاري التحميل...</strong></span>
+                <span style="color:#ccc;">الفريق: <strong id="child-team-display" style="color:var(--xmas-gold);">-</strong></span>
             </div>
             
             <div class="stats-container">
@@ -112,11 +119,11 @@
                 </div>
             </div>
             
-            <div class="leader-tabs">
-                <button class="tab-btn active" data-target="tab-pending">الموافقات</button>
-                <button class="tab-btn" data-target="tab-children">الأطفال</button>
-                <button class="tab-btn" data-target="tab-purchases">المشتريات</button>
-                <button class="tab-btn" data-target="tab-archive">الأرشيف</button>
+            <div class="leader-tabs leader-tabs-4">
+                <button class="tab-btn active" data-target="tab-pending"><span class="tab-icon">⏳</span><span>الموافقات</span></button>
+                <button class="tab-btn" data-target="tab-children"><span class="tab-icon">👧</span><span>الأطفال</span></button>
+                <button class="tab-btn" data-target="tab-purchases"><span class="tab-icon">🛍️</span><span>المشتريات</span></button>
+                <button class="tab-btn" data-target="tab-archive"><span class="tab-icon">🗂️</span><span>الأرشيف</span></button>
             </div>
 
             <div id="tab-pending" class="tab-content"><div id="pending-list"></div></div>
@@ -144,18 +151,18 @@
                 </div>
             </div>
             
-            <div class="leader-tabs">
-                <button class="tab-btn active" data-target="super-tab-pending">الموافقات</button>
-                <button class="tab-btn" data-target="super-tab-children">الأطفال</button>
-                <button class="tab-btn" data-target="super-tab-purchases">المشتريات</button>
-                <button class="tab-btn" data-target="super-tab-tasks">المهام</button>
-                <button class="tab-btn" data-target="super-tab-teams">الفرق</button>
-                <button class="tab-btn" data-target="super-tab-leaders">القادة</button>
-                <button class="tab-btn" data-target="super-tab-store">السوق</button>
-                <button class="tab-btn" data-target="super-tab-archive">الأرشيف</button>
-                <button class="tab-btn" data-target="super-tab-images">الصور</button>
-                <button class="tab-btn" data-target="super-tab-usage">الرصيد والمساحة</button>
-                <button class="tab-btn" data-target="super-tab-settings">الإعدادات</button>
+            <div class="leader-tabs super-tabs">
+                <button class="tab-btn active" data-target="super-tab-pending"><span class="tab-icon">⏳</span><span>الموافقات</span></button>
+                <button class="tab-btn" data-target="super-tab-children"><span class="tab-icon">👧</span><span>الأطفال</span></button>
+                <button class="tab-btn" data-target="super-tab-purchases"><span class="tab-icon">🛍️</span><span>المشتريات</span></button>
+                <button class="tab-btn" data-target="super-tab-tasks"><span class="tab-icon">📝</span><span>المهام</span></button>
+                <button class="tab-btn" data-target="super-tab-teams"><span class="tab-icon">🏰</span><span>الفرق</span></button>
+                <button class="tab-btn" data-target="super-tab-leaders"><span class="tab-icon">🛡️</span><span>القادة</span></button>
+                <button class="tab-btn" data-target="super-tab-store"><span class="tab-icon">🛷</span><span>السوق</span></button>
+                <button class="tab-btn" data-target="super-tab-archive"><span class="tab-icon">🗂️</span><span>الأرشيف</span></button>
+                <button class="tab-btn" data-target="super-tab-images"><span class="tab-icon">🖼️</span><span>الصور</span></button>
+                <button class="tab-btn" data-target="super-tab-usage"><span class="tab-icon">📊</span><span>الرصيد</span></button>
+                <button class="tab-btn" data-target="super-tab-settings"><span class="tab-icon">⚙️</span><span>الإعدادات</span></button>
             </div>
 
             <div id="super-tab-pending" class="tab-content"><div id="super-pending-list"></div></div>
@@ -200,8 +207,41 @@
                     <div id="recurring-field" style="display:none; margin-top:5px;">
                         <select id="new-task-recurring"><option value="yes">قابلة للتكرار</option><option value="no">لمرة واحدة</option></select>
                     </div>
+
+                    <label style="display:block; text-align:right; font-size:13px; margin:8px 0 3px 0; color:#ddd;">استهداف المهمة:</label>
+                    <select id="new-task-target-type" onchange="toggleTaskTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px;">
+                        <option value="all">كل الأطفال 🌟</option>
+                        <option value="team">فرقة معينة 🏰</option>
+                        <option value="children">أطفال معينين (بالاسم) 👤</option>
+                    </select>
+                    <div id="task-target-team-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
+                        <input type="text" id="new-task-target-team" readonly onclick="openSelectionModal('task-team')" placeholder="اضغط لاختيار الفرقة المستهدفة" style="flex:1; margin-bottom:0; padding:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                        <button type="button" onclick="openSelectionModal('task-team')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                    </div>
+                    <div id="task-target-children-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
+                        <input type="text" id="new-task-target-children" readonly onclick="openSelectionModal('task-children')" placeholder="اضغط لاختيار الأطفال" style="flex:1; margin-bottom:0; padding:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                        <button type="button" onclick="openSelectionModal('task-children')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                    </div>
+
                     <button id="add-task-btn" style="margin-top:10px;">إضافة المهمة</button>
                     <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+
+                    <div style="background:rgba(255,255,255,0.05); padding:12px; border-radius:12px; margin-top:15px; text-align:right; border:1px solid rgba(255,255,255,0.1);">
+                        <h4 style="margin:0 0 8px 0; font-size:14px; color:var(--xmas-gold);">⚙️ تخصيص نقاط المستوى التالي (XP per Level):</h4>
+                        <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:8px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px;">
+                            <option value="all">كل الأبطال (افتراضي عام)</option>
+                            <option value="team">فرقة معينة</option>
+                            <option value="child">طفل أو عدة أطفال (بالاسم)</option>
+                        </select>
+                        <div id="level-target-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
+                            <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                            <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:8px 12px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                        </div>
+                        <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:8px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box;">
+                        <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:8px; border:none; border-radius:8px; font-weight:bold; cursor:pointer; color:#fff;">حفظ إعداد المستوى ✅</button>
+                        <div id="level-configs-list" style="margin-top:10px;"></div>
+                    </div>
+
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
                 </div>
             </div>
@@ -298,6 +338,23 @@
             <div style="display:flex; gap:5px;">
                 <button id="close-child-profile-btn" style="flex:2; background:#555;">رجوع للقائمة</button>
                 <button id="delete-child-btn" style="flex:1; background:#e63946; display:none;">مسح الطفل ❌</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- مودال اختيار الأطفال / الفرق -->
+    <div id="picker-modal">
+        <div class="modal-content" style="max-height: 85vh;">
+            <h2 id="picker-modal-title" style="margin-top:0; font-size:18px;">اختر من القائمة 📋</h2>
+            <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم..." style="width:100%; padding:10px; margin-bottom:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:10px; box-sizing:border-box; text-align:right;">
+            <div id="picker-quick-actions" style="display:none; gap:6px; margin-bottom:10px;">
+                <button type="button" id="picker-select-all-btn" style="flex:1; padding:7px; background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:8px; font-size:12px; cursor:pointer;">تحديد الكل ✅</button>
+                <button type="button" id="picker-clear-all-btn" style="flex:1; padding:7px; background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:8px; font-size:12px; cursor:pointer;">مسح الكل ❌</button>
+            </div>
+            <div id="picker-items-list" style="overflow-y:auto; flex:1; text-align:right; max-height:45vh; padding-right:4px;"></div>
+            <div style="display:flex; gap:8px; margin-top:12px;">
+                <button type="button" id="picker-confirm-btn" style="flex:2; background:var(--xmas-green); color:#fff; border:none; padding:12px; border-radius:12px; font-weight:bold; cursor:pointer;">تمام ✅</button>
+                <button type="button" id="picker-cancel-btn" style="flex:1; background:rgba(255,255,255,0.12); color:#fff; border:none; padding:12px; border-radius:12px; font-weight:bold; cursor:pointer;">إلغاء</button>
             </div>
         </div>
     </div>
