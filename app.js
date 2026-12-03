@@ -10,7 +10,10 @@ const firebaseConfig = {
     appId: "1:503442611444:web:19853f050ca70c763312a1"
 };
 const app = initializeApp(firebaseConfig);
-const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
+const db = initializeFirestore(app, {
+    experimentalForceLongPolling: true,
+    useFetchStreams: false
+});
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
 const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset";
@@ -371,10 +374,12 @@ function clearSession() { localStorage.removeItem('shine_session'); }
 
 async function loadSettings() {
     try {
-        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings/Config`);
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings?pageSize=10`);
         if (res.ok) {
             const json = await res.json();
-            const pinVal = json?.fields?.superAdminPin?.stringValue;
+            const docs = Array.isArray(json.documents) ? json.documents : [];
+            const cfgDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/Config'));
+            const pinVal = cfgDoc?.fields?.superAdminPin?.stringValue;
             if (pinVal) {
                 superAdminPin = pinVal;
                 return;
@@ -1369,7 +1374,7 @@ async function loadChildrenList() {
 // --- 7. لوحة القائد الأعلى (كاملة) ---
 function loginSuperAdmin() {
     saveSession('super', {});
-    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadSuperUsage(); loadLevelConfigsList(); loadSiteConfigForAdmin();
+    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadLevelConfigsList(); loadSiteConfigForAdmin();
     document.getElementById('new-super-pin').value = ""; 
 }
 
@@ -2192,12 +2197,29 @@ async function checkLiveUpdateForChild() {
 
     if (!data) {
         try {
-            const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
-            if (snap.exists()) {
-                data = snap.data();
-                try {
-                    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
-                } catch {}
+            const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings?pageSize=10`);
+            if (res.ok) {
+                const json = await res.json();
+                const docs = Array.isArray(json.documents) ? json.documents : [];
+                const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));
+                if (siteDoc) {
+                    const f = siteDoc.fields || {};
+                    data = {
+                        tagline: f.tagline?.stringValue || "",
+                        description: f.description?.stringValue || "",
+                        liveVersion: f.liveVersion?.stringValue || "",
+                        liveApkUrl: f.liveApkUrl?.stringValue || "",
+                        liveReleaseNotes: f.liveReleaseNotes?.stringValue || "",
+                        liveUpdatedAt: f.liveUpdatedAt?.stringValue || f.liveUpdatedAt?.timestampValue || "",
+                        draftVersion: f.draftVersion?.stringValue || "",
+                        draftApkUrl: f.draftApkUrl?.stringValue || "",
+                        draftReleaseNotes: f.draftReleaseNotes?.stringValue || "",
+                        draftUpdatedAt: f.draftUpdatedAt?.stringValue || f.draftUpdatedAt?.timestampValue || ""
+                    };
+                    try {
+                        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+                    } catch {}
+                }
             }
         } catch {
             return;
