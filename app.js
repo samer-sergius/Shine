@@ -13,7 +13,9 @@ const app = initializeApp(firebaseConfig);
 const db = initializeFirestore(app, { experimentalAutoDetectLongPolling: true });
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
-const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset"; 
+const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset";
+const APP_VERSION = "V.2.0";
+const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
 
 // --- نظام الرسايل المخصص ---
 const customAlertModal = document.getElementById('custom-alert-modal');
@@ -209,6 +211,12 @@ function hideSplashScreen() {
     }
 }
 
+function toMillis(ts) {
+    if (!ts) return 0;
+    const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
 function getDateStr(ts) {
     if (!ts) return '';
     const d = typeof ts.toDate === 'function' ? ts.toDate() : new Date(ts);
@@ -390,7 +398,7 @@ async function createNotification(childId, message) {
     let notifs = [];
     snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
     if (notifs.length > 15) {
-        notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
+        notifs.sort((a, b) => toMillis(a.timestamp) - toMillis(b.timestamp));
         const toDelete = notifs.slice(0, notifs.length - 15);
         for (let n of toDelete) await deleteDoc(doc(db, "Notifications", n.id));
     }
@@ -403,7 +411,7 @@ async function createLeaderNotification(message, teamName = "All") {
     let notifs = [];
     snap.forEach(d => notifs.push({ id: d.id, ...d.data() }));
     if (notifs.length > 15) {
-        notifs.sort((a, b) => a.timestamp.toDate() - b.timestamp.toDate());
+        notifs.sort((a, b) => toMillis(a.timestamp) - toMillis(b.timestamp));
         const toDelete = notifs.slice(0, notifs.length - 15);
         for (let n of toDelete) await deleteDoc(doc(db, "LeaderNotifications", n.id));
     }
@@ -416,38 +424,44 @@ async function logToArchive(action, details, teamName = "All") {
 }
 
 async function runCleanup() {
-    const now = new Date();
-    const sSnap = await getDocs(collection(db, "Submissions"));
-    for (const d of sSnap.docs) {
-        const data = d.data();
-        if(!data.timestamp) continue;
-        const timestamp = data.timestamp.toDate();
-        const diffDays = (now - timestamp) / (1000 * 60 * 60 * 24);
+    try {
+        const nowMs = Date.now();
+        const sSnap = await getDocs(collection(db, "Submissions"));
+        for (const d of sSnap.docs) {
+            const data = d.data();
+            const tsMs = toMillis(data.timestamp);
+            if (!tsMs) continue;
+            const diffDays = (nowMs - tsMs) / (1000 * 60 * 60 * 24);
 
-        if (data.status === "pending") {
-            if (diffDays > 7) {
-                if (data.photoURL) await addDoc(collection(db, "Images_To_Delete"), { url: data.photoURL, timestamp: new Date() });
-                await deleteDoc(d.ref);
-                await createNotification(data.childId, `تم حذف مهمة (${data.taskName}) لعدم مراجعتها.`);
-                await createLeaderNotification(`تم حذف مهمة (${data.childName} - ${data.taskName}) لعدم المراجعة.`, data.team || "All");
-                await logToArchive("حذف تلقائي", `تم حذف مهمة ${data.childName} لعدم المراجعة`, data.team || "All");
-            } else if (diffDays > 6 && !data.warningSent) {
-                await updateDoc(d.ref, { warningSent: true });
-                await createNotification(data.childId, `تنبيه: مهمتك (${data.taskName}) ستحذف خلال 24 ساعة إذا لم يتم مراجعتها.`);
-                await createLeaderNotification(`تنبيه: مهمة (${data.childName}) ستحذف خلال 24 ساعة.`, data.team || "All");
-            }
-        } else {
-            const diffHours = (now - timestamp) / (1000 * 60 * 60);
-            if (diffHours > 24) {
-                if (data.photoURL) await addDoc(collection(db, "Images_To_Delete"), { url: data.photoURL, timestamp: new Date() });
-                await deleteDoc(d.ref);
+            if (data.status === "pending") {
+                if (diffDays > 7) {
+                    if (data.photoURL) await addDoc(collection(db, "Images_To_Delete"), { url: data.photoURL, timestamp: new Date() });
+                    await deleteDoc(d.ref);
+                    await createNotification(data.childId, `تم حذف مهمة (${data.taskName}) لعدم مراجعتها.`);
+                    await createLeaderNotification(`تم حذف مهمة (${data.childName} - ${data.taskName}) لعدم المراجعة.`, data.team || "All");
+                    await logToArchive("حذف تلقائي", `تم حذف مهمة ${data.childName} لعدم المراجعة`, data.team || "All");
+                } else if (diffDays > 6 && !data.warningSent) {
+                    await updateDoc(d.ref, { warningSent: true });
+                    await createNotification(data.childId, `تنبيه: مهمتك (${data.taskName}) ستحذف خلال 24 ساعة إذا لم يتم مراجعتها.`);
+                    await createLeaderNotification(`تنبيه: مهمة (${data.childName}) ستحذف خلال 24 ساعة.`, data.team || "All");
+                }
+            } else {
+                const diffHours = (nowMs - tsMs) / (1000 * 60 * 60);
+                if (diffHours > 24) {
+                    if (data.photoURL) await addDoc(collection(db, "Images_To_Delete"), { url: data.photoURL, timestamp: new Date() });
+                    await deleteDoc(d.ref);
+                }
             }
         }
-    }
-    const aSnap = await getDocs(collection(db, "Archives"));
-    for (const d of aSnap.docs) {
-        const diffDays = (now - d.data().timestamp.toDate()) / (1000 * 60 * 60 * 24);
-        if (diffDays > 7) await deleteDoc(d.ref);
+        const aSnap = await getDocs(collection(db, "Archives"));
+        for (const d of aSnap.docs) {
+            const archMs = toMillis(d.data().timestamp);
+            if (!archMs) continue;
+            const diffDays = (nowMs - archMs) / (1000 * 60 * 60 * 24);
+            if (diffDays > 7) await deleteDoc(d.ref);
+        }
+    } catch (e) {
+        console.warn("Cleanup skipped:", e.message || e);
     }
 }
 
@@ -463,25 +477,29 @@ envBtn.addEventListener('click', async () => {
     envModal.style.display = 'flex';
     resetModalScroll(envModal);
     envList.innerHTML = SPINNER_HTML;
-    const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId));
-    const snap = await getDocs(q);
-    let envs = []; snap.forEach(d => envs.push({ id: d.id, ...d.data() }));
-    envs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    
-    envList.innerHTML = envs.length === 0 ? emptyStateHtml("مفيش ظروف هدايا جديدة دلوقتي.. كمل شطارتك! ✉️") : "";
-    envs.forEach(e => {
-        let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
-        let color = e.amount > 0 ? '#2ed573' : '#ff4757';
-        envList.innerHTML += `
-            <div class="env-item ${e.read ? 'read' : 'unread'}">
-                <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${e.amount} ${typeTxt}</h4>
-                <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${e.message}</p>
-                <small style="color:#888;">${getDateStr(e.timestamp)}</small>
-            </div>`;
-    });
-    const batch = writeBatch(db);
-    snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
-    await batch.commit(); envBadge.style.display = 'none';
+    try {
+        const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId));
+        const snap = await getDocs(q);
+        let envs = []; snap.forEach(d => envs.push({ id: d.id, ...d.data() }));
+        envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        
+        envList.innerHTML = envs.length === 0 ? emptyStateHtml("مفيش ظروف هدايا جديدة دلوقتي.. كمل شطارتك! ✉️") : "";
+        envs.forEach(e => {
+            let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
+            let color = e.amount > 0 ? '#2ed573' : '#ff4757';
+            envList.innerHTML += `
+                <div class="env-item ${e.read ? 'read' : 'unread'}">
+                    <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${e.amount} ${typeTxt}</h4>
+                    <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${e.message}</p>
+                    <small style="color:#888;">${getDateStr(e.timestamp)}</small>
+                </div>`;
+        });
+        const batch = writeBatch(db);
+        snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
+        await batch.commit().catch(() => {}); envBadge.style.display = 'none';
+    } catch (e) {
+        envList.innerHTML = emptyStateHtml("تعذر تحميل الهدايا حالياً، حاول مرة أخرى 🔄");
+    }
 });
 closeEnvBtn.addEventListener('click', () => envModal.style.display = 'none');
 
@@ -524,7 +542,12 @@ window.attemptAdminLogin = async (type) => {
 
 async function autoLogin() {
     const safetyTimer = setTimeout(hideSplashScreen, 5000);
-    const session = JSON.parse(localStorage.getItem('shine_session'));
+    let session = null;
+    try {
+        session = JSON.parse(localStorage.getItem('shine_session'));
+    } catch {
+        clearSession();
+    }
     if (!session) {
         clearTimeout(safetyTimer);
         hideSplashScreen();
@@ -538,7 +561,7 @@ async function autoLogin() {
             const snap = await getDoc(childRef);
             if (snap.exists()) {
                 updateDoc(childRef, { lastLogin: new Date() }).catch(() => {});
-                populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
+                populateChildData(snap.data()); showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes(); checkLiveUpdateForChild();
                 setupRealtimeListeners();
                 clearTimeout(safetyTimer);
                 hideSplashScreen();
@@ -577,7 +600,7 @@ async function loginChild(pin) {
             saveSession('child', { id: currentChildId });
             await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
             populateChildData(foundChild);
-            showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes();
+            showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes(); checkLiveUpdateForChild();
             setupRealtimeListeners();
         } else {
             errorMsg.innerText = "الرقم السري غير موجود!"; errorMsg.style.display = 'block';
@@ -712,19 +735,23 @@ notifBtn.addEventListener('click', async () => {
     notifModal.style.display = 'flex';
     resetModalScroll(notifModal);
     notifList.innerHTML = SPINNER_HTML;
-    const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
-    const snapshot = await getDocs(q);
-    let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
-    notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
-    notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد! 🦌") : "";
-    notifs.forEach(n => {
-        const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
-        div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
-        notifList.appendChild(div);
-    });
-    const batch = writeBatch(db);
-    snapshot.forEach(doc => { if (!doc.data().read) { batch.update(doc.ref, { read: true }); } });
-    await batch.commit(); notifBadge.style.display = 'none';
+    try {
+        const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
+        const snapshot = await getDocs(q);
+        let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
+        notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد! 🦌") : "";
+        notifs.forEach(n => {
+            const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
+            div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
+            notifList.appendChild(div);
+        });
+        const batch = writeBatch(db);
+        snapshot.forEach(doc => { if (!doc.data().read) { batch.update(doc.ref, { read: true }); } });
+        await batch.commit().catch(() => {}); notifBadge.style.display = 'none';
+    } catch (e) {
+        notifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
+    }
 });
 closeNotifBtn.addEventListener('click', () => notifModal.style.display = 'none');
 
@@ -744,7 +771,8 @@ async function loadChildTasks() {
     let completedToday = {};
     subSnap.forEach(d => {
         const data = d.data();
-        if (data.timestamp && data.timestamp.toDate() >= today) completedToday[data.taskName] = data.status;
+        const tsMs = toMillis(data.timestamp);
+        if (tsMs >= today.getTime()) completedToday[data.taskName] = data.status;
     });
 
     tasksContainer.innerHTML = "";
@@ -990,7 +1018,7 @@ myInventoryBtn.addEventListener('click', async () => {
         const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId));
         const snap = await getDocs(q);
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
-        purchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+        purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
         
         myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق! 🎁") : "";
         purchases.forEach(p => {
@@ -1008,7 +1036,7 @@ myInventoryBtn.addEventListener('click', async () => {
             const tq = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"));
             const tsnap = await getDocs(tq);
             let tpurchases = []; tsnap.forEach(d => tpurchases.push(d.data()));
-            tpurchases.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+            tpurchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
             teamInvEl.innerHTML = tpurchases.length === 0 ? emptyStateHtml("مخزن الفرقة لسه فاضي.. اتبرعوا لحصالة الفريق واشتروا هدايا جماعية! 🎁") : "";
             tpurchases.forEach(p => {
@@ -1172,7 +1200,7 @@ leaderNotifBtn.addEventListener('click', async () => {
         const data = d.data();
         if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
     });
-    notifs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
     leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي 🦌") : "";
     notifs.forEach(n => {
         const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
@@ -1181,7 +1209,7 @@ leaderNotifBtn.addEventListener('click', async () => {
     });
     const batch = writeBatch(db);
     snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
-    await batch.commit(); leaderNotifBadge.style.display = 'none';
+    await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none';
 });
 closeLeaderNotifBtn.addEventListener('click', () => leaderNotifModal.style.display = 'none');
 
@@ -1193,7 +1221,7 @@ async function loadLeaderArchive() {
         const data = d.data();
         if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
     });
-    arch.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
     leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
     arch.forEach(a => {
         leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${a.action}</strong><small>${a.details}</small><small style="color:#aaa;">${getDateStr(a.timestamp)}</small></div>`;
@@ -1209,7 +1237,7 @@ async function loadLeaderPurchases() {
 
     let all = [...purchases, ...teamPurchases];
     if (currentLeaderTeam !== "All") all = all.filter(item => item.teamName === currentLeaderTeam || item.team === currentLeaderTeam);
-    all.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
     leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
     all.forEach(item => {
@@ -1401,7 +1429,7 @@ async function loadSuperPurchases() {
     let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
 
     let all = [...purchases, ...teamPurchases];
-    all.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
     superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
     all.forEach(item => {
@@ -1427,7 +1455,7 @@ async function loadSuperArchive() {
     const snap = await getDocs(collection(db, "Archives"));
     let arch = [];
     snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
-    arch.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
     
     superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
     arch.forEach(a => {
@@ -1453,7 +1481,7 @@ async function loadImagesToDelete() {
     superDeleteImagesList.innerHTML = SPINNER_HTML;
     const snap = await getDocs(collection(db, "Images_To_Delete"));
     let imgs = []; snap.forEach(d => imgs.push({ id: d.id, ...d.data() }));
-    imgs.sort((a, b) => b.timestamp.toDate() - a.timestamp.toDate());
+    imgs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
     superDeleteImagesList.innerHTML = imgs.length === 0 ? emptyStateHtml("مفيش صور محتاجة مسح دلوقتي ✨") : "";
     imgs.forEach(img => {
@@ -1491,7 +1519,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
         if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; } 
         else {
             let subs = []; subSnap.forEach(d => subs.push(d.data()));
-            subs.sort((a,b) => b.timestamp.toDate() - a.timestamp.toDate());
+            subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
             subs.forEach(s => {
                 let status = s.status === 'approved' ? "✅ مقبولة" : (s.status === 'rejected' ? "❌ مرفوضة" : "⏳ معلقة");
                 tasksHtml += `<div style="font-size:12px; border-bottom:1px solid #444; padding:5px 0;">${s.taskName} - ${status} <small>(${getDateStr(s.timestamp)})</small></div>`;
@@ -2143,6 +2171,94 @@ saveSuperPinBtn.addEventListener('click', async () => {
     finally { setButtonLoading(saveSuperPinBtn, false); }
 });
 
+async function checkLiveUpdateForChild() {
+    const banner = document.getElementById('app-update-banner');
+    const verSpan = document.getElementById('app-update-ver');
+    if (!banner || !verSpan) return;
+
+    const CACHE_KEY = 'shine_site_config_cache';
+    const CACHE_TTL = 30 * 60 * 1000;
+    let data = null;
+
+    try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.ts && (Date.now() - parsed.ts < CACHE_TTL)) {
+                data = parsed.data;
+            }
+        }
+    } catch {}
+
+    if (!data) {
+        try {
+            const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
+            if (snap.exists()) {
+                data = snap.data();
+                try {
+                    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+                } catch {}
+            }
+        } catch {
+            return;
+        }
+    }
+
+    const liveVer = (data && data.liveVersion) ? String(data.liveVersion).trim() : "";
+    const liveUrl = (data && data.liveApkUrl) ? String(data.liveApkUrl).trim() : "";
+    if (liveVer && liveUrl && liveVer !== APP_VERSION) {
+        verSpan.innerText = liveVer;
+        banner.style.display = 'flex';
+    } else {
+        banner.style.display = 'none';
+    }
+}
+
+function detectGithubRepoForAdmin() {
+    const host = window.location.hostname || "";
+    const pathParts = window.location.pathname.split("/").filter(Boolean);
+    if (host.endsWith(".github.io") && pathParts.length > 0) {
+        const owner = host.replace(".github.io", "");
+        const repo = pathParts[0];
+        if (owner && repo) return `${owner}/${repo}`;
+    }
+    return DEFAULT_GITHUB_REPO;
+}
+
+function updateLiveStatusBox(data) {
+    const liveVerEl = document.getElementById('live-status-version');
+    const liveUrlEl = document.getElementById('live-status-url');
+    const liveDateEl = document.getElementById('live-status-date');
+    if (!liveVerEl || !liveUrlEl || !liveDateEl) return;
+
+    const liveVer = (data && data.liveVersion) ? String(data.liveVersion).trim() : "";
+    const liveUrl = (data && data.liveApkUrl) ? String(data.liveApkUrl).trim() : "";
+    const liveUpdated = (data && data.liveUpdatedAt) ? data.liveUpdatedAt : "";
+
+    if (liveVer || liveUrl) {
+        liveVerEl.innerText = liveVer || "منشور";
+        liveUrlEl.innerText = liveUrl || "تم النشر بدون رابط APK محدد";
+        if (liveUpdated) {
+            const d = new Date(liveUpdated);
+            liveDateEl.innerText = !isNaN(d.getTime())
+                ? "آخر نشر للشباب: " + d.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+                : "";
+        } else {
+            liveDateEl.innerText = "";
+        }
+    } else {
+        liveVerEl.innerText = "لم يُنشر بعد";
+        liveUrlEl.innerText = "لا يوجد إصدار APK منشور للشباب حتى الآن. الشباب على الوضع الحالي فقط.";
+        liveDateEl.innerText = "";
+    }
+}
+
+function isValidApkInputUrl(raw) {
+    if (!raw) return true;
+    const lower = raw.toLowerCase();
+    return lower.startsWith('https://') || lower.startsWith('http://') || raw.startsWith('./') || raw.startsWith('/');
+}
+
 async function loadSiteConfigForAdmin() {
     const taglineEl = document.getElementById('site-tagline-input');
     const descEl = document.getElementById('site-desc-input');
@@ -2157,13 +2273,53 @@ async function loadSiteConfigForAdmin() {
             const data = snap.data();
             taglineEl.value = data.tagline || "";
             descEl.value = data.description || "";
-            verEl.value = data.apkVersion || "V.2.0";
-            urlEl.value = data.apkUrl || "";
-            notesEl.value = data.releaseNotes || "";
+            verEl.value = data.draftVersion || data.liveVersion || data.apkVersion || APP_VERSION;
+            urlEl.value = data.draftApkUrl || data.liveApkUrl || data.apkUrl || "";
+            notesEl.value = data.draftReleaseNotes || data.liveReleaseNotes || data.releaseNotes || "";
+            updateLiveStatusBox(data);
+        } else {
+            updateLiveStatusBox(null);
         }
     } catch (e) {
         console.warn("Could not load SiteConfig for admin:", e.message || e);
     }
+}
+
+const fetchGhReleaseBtn = document.getElementById('fetch-gh-release-btn');
+if (fetchGhReleaseBtn) {
+    fetchGhReleaseBtn.addEventListener('click', async () => {
+        if (fetchGhReleaseBtn.disabled) return;
+        const repo = detectGithubRepoForAdmin();
+        setButtonLoading(fetchGhReleaseBtn, true, "جاري الجلب...");
+        try {
+            const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
+                headers: { Accept: "application/vnd.github+json" }
+            });
+            if (!res.ok) throw new Error("تعذر الوصول لـ GitHub Releases");
+            const list = await res.json();
+            if (!Array.isArray(list) || list.length === 0) {
+                return alert("لم يتم العثور على أي Release في مستودع GitHub بعد.");
+            }
+            const rel = list[0];
+            const apkAsset = Array.isArray(rel.assets)
+                ? rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"))
+                : null;
+            if (!apkAsset || !apkAsset.browser_download_url) {
+                return alert("تم العثور على Release، لكن ملف الـ APK لم يُرفع داخله بعد (انتظر اكتمال الـ Action).");
+            }
+            const verEl = document.getElementById('site-apk-version-input');
+            const urlEl = document.getElementById('site-apk-url-input');
+            const notesEl = document.getElementById('site-apk-notes-input');
+            if (rel.tag_name && verEl) verEl.value = rel.tag_name;
+            if (urlEl) urlEl.value = apkAsset.browser_download_url;
+            if (notesEl && !notesEl.value.trim() && rel.body) notesEl.value = rel.body;
+            alert(`تم جلب رابط آخر APK بنجاح (${rel.tag_name || "إصدار جديد"})! تقدر تجربه أو تنشره للشباب.`);
+        } catch (e) {
+            alert("تعذر جلب التحديث من GitHub: " + (e.message || e));
+        } finally {
+            setButtonLoading(fetchGhReleaseBtn, false);
+        }
+    });
 }
 
 const saveSiteConfigBtn = document.getElementById('save-site-config-btn');
@@ -2172,33 +2328,103 @@ if (saveSiteConfigBtn) {
         if (saveSiteConfigBtn.disabled) return;
         const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
         const description = (document.getElementById('site-desc-input')?.value || "").trim();
-        const apkVersion = (document.getElementById('site-apk-version-input')?.value || "").trim();
-        const apkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
-        const releaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
+        const draftVersion = (document.getElementById('site-apk-version-input')?.value || "").trim();
+        const draftApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
+        const draftReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
 
-        if (apkUrl) {
-            const lower = apkUrl.toLowerCase();
-            if (!lower.startsWith('https://') && !lower.startsWith('http://') && !apkUrl.startsWith('./') && !apkUrl.startsWith('/')) {
-                return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
-            }
+        if (!isValidApkInputUrl(draftApkUrl)) {
+            return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
         }
 
-        setButtonLoading(saveSiteConfigBtn, true, "جاري النشر...");
+        setButtonLoading(saveSiteConfigBtn, true, "جاري الحفظ للتجربة...");
         try {
             await setDoc(doc(db, "Settings", "SiteConfig"), {
                 tagline,
                 description,
-                apkVersion: apkVersion || "V.2.0",
-                apkUrl,
-                releaseNotes,
-                updatedAt: new Date().toISOString()
+                draftVersion: draftVersion || APP_VERSION,
+                draftApkUrl,
+                draftReleaseNotes,
+                draftUpdatedAt: new Date().toISOString()
             }, { merge: true });
             try { localStorage.removeItem('shine_site_config_cache'); } catch {}
-            alert("تم حفظ التعديلات ونشرها على صفحة التعريف والتحميل بنجاح! ✅");
+            alert("تم حفظ البيانات في وضع التجربة للقادة فقط! 🧪 الشباب لن يروا هذا التحديث إلا بعد الضغط على (اعتماد ونشر لكل الشباب).");
         } catch (e) {
             alert("خطأ أثناء الحفظ: " + e.message);
         } finally {
             setButtonLoading(saveSiteConfigBtn, false);
+        }
+    });
+}
+
+const publishLiveReleaseBtn = document.getElementById('publish-live-release-btn');
+let publishArmedTimer = null;
+if (publishLiveReleaseBtn) {
+    publishLiveReleaseBtn.addEventListener('click', async () => {
+        if (publishLiveReleaseBtn.disabled) return;
+        const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
+        const description = (document.getElementById('site-desc-input')?.value || "").trim();
+        const liveVersion = (document.getElementById('site-apk-version-input')?.value || "").trim() || APP_VERSION;
+        const liveApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
+        const liveReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
+
+        if (!liveApkUrl) {
+            return alert("من فضلك ضع رابط ملف الـ APK (أو اضغط جلب آخر APK من GitHub) قبل النشر للشباب.");
+        }
+        if (!isValidApkInputUrl(liveApkUrl)) {
+            return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
+        }
+
+        if (publishLiveReleaseBtn.dataset.armed !== "1") {
+            publishLiveReleaseBtn.dataset.armed = "1";
+            publishLiveReleaseBtn.dataset.origText = publishLiveReleaseBtn.innerText;
+            publishLiveReleaseBtn.innerText = "اضغط مرة تانية للتأكيد: نشر " + liveVersion + " لكل الشباب الآن 🚀";
+            publishLiveReleaseBtn.style.background = "#2ed573";
+            clearTimeout(publishArmedTimer);
+            publishArmedTimer = setTimeout(() => {
+                publishLiveReleaseBtn.dataset.armed = "0";
+                publishLiveReleaseBtn.innerText = publishLiveReleaseBtn.dataset.origText || "اعتماد ونشر هذا الإصدار لكل الشباب الآن 🚀";
+                publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
+            }, 5000);
+            return;
+        }
+
+        clearTimeout(publishArmedTimer);
+        publishLiveReleaseBtn.dataset.armed = "0";
+        publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
+        if (publishLiveReleaseBtn.dataset.origText) {
+            publishLiveReleaseBtn.innerText = publishLiveReleaseBtn.dataset.origText;
+        }
+
+        setButtonLoading(publishLiveReleaseBtn, true, "جاري النشر لكل الشباب...");
+        try {
+            const nowIso = new Date().toISOString();
+            const payload = {
+                tagline,
+                description,
+                draftVersion: liveVersion,
+                draftApkUrl: liveApkUrl,
+                draftReleaseNotes: liveReleaseNotes,
+                draftUpdatedAt: nowIso,
+                liveVersion,
+                liveApkUrl,
+                liveReleaseNotes,
+                liveUpdatedAt: nowIso,
+                apkVersion: liveVersion,
+                apkUrl: liveApkUrl,
+                releaseNotes: liveReleaseNotes,
+                updatedAt: nowIso
+            };
+            await setDoc(doc(db, "Settings", "SiteConfig"), payload, { merge: true });
+            updateLiveStatusBox(payload);
+            try {
+                localStorage.removeItem('shine_site_config_cache');
+                localStorage.removeItem('shine_github_release_cache');
+            } catch {}
+            alert(`تم اعتماد ونشر الإصدار ${liveVersion} لكل الشباب بنجاح! 🚀 أصبح الآن متاحاً على صفحة التحميل الرسمية.`);
+        } catch (e) {
+            alert("خطأ أثناء النشر: " + e.message);
+        } finally {
+            setButtonLoading(publishLiveReleaseBtn, false);
         }
     });
 }

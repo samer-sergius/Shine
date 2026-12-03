@@ -656,6 +656,9 @@
     </div>
 
     <div class="page-shell">
+        <div id="preview-banner" style="display:none; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.5); color:#e0f2fe; border-radius:14px; padding:12px 16px; margin-bottom:16px; text-align:center; font-size:13.5px; font-weight:700;">
+            🧪 وضع التجربة للقادة فقط — يتم الآن عرض النسخة التجريبية ولن تظهر للشباب إلا بعد الضغط على «اعتماد ونشر لكل الشباب» في لوحة القائد الأعلى.
+        </div>
         <header class="topbar">
             <a class="brand-lockup" href="./index.html">
                 <img src="./icon-512.png" alt="شعار تطبيق SHINE">
@@ -817,11 +820,11 @@
         (function () {
             const DEFAULT_REPO = "samer-sergius/Shine";
             const SITE_CACHE_KEY = "shine_site_config_cache";
-            const RELEASE_CACHE_KEY = "shine_github_release_cache";
             const SITE_CACHE_TTL_MS = 30 * 60 * 1000;
-            const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
             const FIRESTORE_SETTINGS_LIST_URL = "https://firestore.googleapis.com/v1/projects/e3dadi-e3dadi/databases/(default)/documents/Settings?pageSize=10";
+            const isPreview = new URLSearchParams(window.location.search).get('preview') === '1';
 
+            const previewBanner = document.getElementById('preview-banner');
             const taglineEl = document.getElementById('portal-tagline');
             const descEl = document.getElementById('portal-description');
             const versionEl = document.getElementById('portal-version');
@@ -833,6 +836,10 @@
             const apkSizeText = document.getElementById('apk-size-text');
             const apkWaitModal = document.getElementById('apk-wait-modal');
             const closeWaitModal = document.getElementById('close-wait-modal');
+
+            if (isPreview && previewBanner) {
+                previewBanner.style.display = 'block';
+            }
 
             let resolvedApkUrl = "";
 
@@ -881,33 +888,49 @@
                 if (!data) return;
                 if (data.tagline && data.tagline.trim()) taglineEl.textContent = data.tagline.trim();
                 if (data.description && data.description.trim()) descEl.textContent = data.description.trim();
-                if (data.apkVersion && data.apkVersion.trim()) {
-                    const ver = data.apkVersion.trim();
-                    versionEl.textContent = ver;
-                    releaseTagEl.textContent = ver;
-                    apkBtnSub.textContent = "الإصدار " + ver;
+
+                const ver = isPreview
+                    ? (data.draftVersion || data.liveVersion || "")
+                    : (data.liveVersion || "");
+                const url = isPreview
+                    ? (data.draftApkUrl || data.liveApkUrl || "")
+                    : (data.liveApkUrl || "");
+                const notes = isPreview
+                    ? (data.draftReleaseNotes || data.liveReleaseNotes || "")
+                    : (data.liveReleaseNotes || "");
+                const upd = isPreview
+                    ? (data.draftUpdatedAt || data.liveUpdatedAt || "")
+                    : (data.liveUpdatedAt || "");
+
+                if (ver && ver.trim()) {
+                    const cleanVer = ver.trim();
+                    versionEl.textContent = cleanVer;
+                    releaseTagEl.textContent = cleanVer;
+                    apkBtnSub.textContent = isPreview ? ("نسخة تجريبية " + cleanVer) : ("الإصدار " + cleanVer);
                 }
-                if (data.releaseNotes && data.releaseNotes.trim()) {
-                    releaseNotesEl.textContent = data.releaseNotes.trim();
+                if (notes && notes.trim()) {
+                    releaseNotesEl.textContent = notes.trim();
                 }
-                if (data.updatedAt) {
-                    const d = new Date(data.updatedAt);
+                if (upd) {
+                    const d = new Date(upd);
                     if (!isNaN(d.getTime())) {
                         updatedAtEl.textContent = "تاريخ التحديث: " + d.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
                     }
                 }
-                if (data.apkUrl && isSafeUrl(data.apkUrl)) {
-                    resolvedApkUrl = data.apkUrl.trim();
+                if (url && isSafeUrl(url)) {
+                    resolvedApkUrl = url.trim();
                     apkBtn.setAttribute('href', resolvedApkUrl);
                     apkBtn.setAttribute('download', 'SHINE.apk');
                 }
             }
 
-            async function loadSiteConfigCached() {
-                const cached = readCache(SITE_CACHE_KEY, SITE_CACHE_TTL_MS);
-                if (cached) {
-                    applySiteConfig(cached);
-                    return cached;
+            async function loadSiteConfig() {
+                if (!isPreview) {
+                    const cached = readCache(SITE_CACHE_KEY, SITE_CACHE_TTL_MS);
+                    if (cached) {
+                        applySiteConfig(cached);
+                        return cached;
+                    }
                 }
                 try {
                     const res = await fetch(FIRESTORE_SETTINGS_LIST_URL);
@@ -920,12 +943,18 @@
                     const parsed = {
                         tagline: f.tagline?.stringValue || "",
                         description: f.description?.stringValue || "",
-                        apkVersion: f.apkVersion?.stringValue || "",
-                        apkUrl: f.apkUrl?.stringValue || "",
-                        releaseNotes: f.releaseNotes?.stringValue || "",
-                        updatedAt: f.updatedAt?.stringValue || f.updatedAt?.timestampValue || ""
+                        liveVersion: f.liveVersion?.stringValue || "",
+                        liveApkUrl: f.liveApkUrl?.stringValue || "",
+                        liveReleaseNotes: f.liveReleaseNotes?.stringValue || "",
+                        liveUpdatedAt: f.liveUpdatedAt?.stringValue || f.liveUpdatedAt?.timestampValue || "",
+                        draftVersion: f.draftVersion?.stringValue || "",
+                        draftApkUrl: f.draftApkUrl?.stringValue || "",
+                        draftReleaseNotes: f.draftReleaseNotes?.stringValue || "",
+                        draftUpdatedAt: f.draftUpdatedAt?.stringValue || f.draftUpdatedAt?.timestampValue || ""
                     };
-                    writeCache(SITE_CACHE_KEY, parsed);
+                    if (!isPreview) {
+                        writeCache(SITE_CACHE_KEY, parsed);
+                    }
                     applySiteConfig(parsed);
                     return parsed;
                 } catch {
@@ -933,52 +962,46 @@
                 }
             }
 
-            async function loadGithubLatestRelease(repo, siteConfig) {
-                if (resolvedApkUrl) return;
+            async function loadGithubLatestReleaseForPreview(repo, siteConfig) {
+                if (!isPreview || resolvedApkUrl) return;
 
-                let releaseData = readCache(RELEASE_CACHE_KEY, RELEASE_CACHE_TTL_MS);
-                if (!releaseData) {
-                    try {
-                        const ghRes = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1", {
-                            headers: { Accept: "application/vnd.github+json" }
-                        });
-                        if (ghRes.ok) {
-                            const list = await ghRes.json();
-                            if (Array.isArray(list) && list.length > 0) {
-                                releaseData = list[0];
-                                writeCache(RELEASE_CACHE_KEY, releaseData);
+                try {
+                    const ghRes = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1", {
+                        headers: { Accept: "application/vnd.github+json" }
+                    });
+                    if (!ghRes.ok) return;
+                    const list = await ghRes.json();
+                    if (!Array.isArray(list) || list.length === 0) return;
+                    const releaseData = list[0];
+
+                    if (releaseData && Array.isArray(releaseData.assets)) {
+                        const apkAsset = releaseData.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
+                        if (apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
+                            resolvedApkUrl = apkAsset.browser_download_url;
+                            apkBtn.setAttribute('href', resolvedApkUrl);
+                            apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
+
+                            const ver = (siteConfig && siteConfig.draftVersion) ? siteConfig.draftVersion : (releaseData.tag_name || "");
+                            if (ver) {
+                                versionEl.textContent = ver;
+                                releaseTagEl.textContent = ver;
+                                apkBtnSub.textContent = "نسخة تجريبية " + ver;
                             }
-                        }
-                    } catch {}
-                }
-
-                if (releaseData && Array.isArray(releaseData.assets)) {
-                    const apkAsset = releaseData.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
-                    if (apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
-                        resolvedApkUrl = apkAsset.browser_download_url;
-                        apkBtn.setAttribute('href', resolvedApkUrl);
-                        apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
-
-                        const ver = (siteConfig && siteConfig.apkVersion) ? siteConfig.apkVersion : (releaseData.tag_name || "");
-                        if (ver) {
-                            versionEl.textContent = ver;
-                            releaseTagEl.textContent = ver;
-                            apkBtnSub.textContent = "الإصدار " + ver;
-                        }
-                        if (apkAsset.size) {
-                            apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
-                        }
-                        if ((!siteConfig || !siteConfig.releaseNotes) && releaseData.body) {
-                            releaseNotesEl.textContent = releaseData.body;
-                        }
-                        if ((!siteConfig || !siteConfig.updatedAt) && releaseData.published_at) {
-                            const pd = new Date(releaseData.published_at);
-                            if (!isNaN(pd.getTime())) {
-                                updatedAtEl.textContent = "تاريخ الإصدار: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+                            if (apkAsset.size) {
+                                apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
+                            }
+                            if ((!siteConfig || !siteConfig.draftReleaseNotes) && releaseData.body) {
+                                releaseNotesEl.textContent = releaseData.body;
+                            }
+                            if ((!siteConfig || !siteConfig.draftUpdatedAt) && releaseData.published_at) {
+                                const pd = new Date(releaseData.published_at);
+                                if (!isNaN(pd.getTime())) {
+                                    updatedAtEl.textContent = "تاريخ الإصدار التجريبي: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
+                                }
                             }
                         }
                     }
-                }
+                } catch {}
             }
 
             apkBtn.addEventListener('click', function (e) {
@@ -995,8 +1018,8 @@
 
             (async function init() {
                 const repo = detectGithubRepo();
-                const cfg = await loadSiteConfigCached();
-                await loadGithubLatestRelease(repo, cfg);
+                const cfg = await loadSiteConfig();
+                await loadGithubLatestReleaseForPreview(repo, cfg);
             })();
         })();
     </script>
