@@ -35,6 +35,21 @@ jobs:
         npx cap add android
         npx cap sync android
 
+    # ⬇️ الخطوة دي جديدة: بتعدل ملف build.gradle عشان يحل تعارض Kotlin ⬇️
+    - name: Fix Kotlin Duplicate Classes
+      run: |
+        cd android
+        echo "
+        allprojects {
+            configurations.all {
+                resolutionStrategy {
+                    force 'org.jetbrains.kotlin:kotlin-stdlib:1.9.22'
+                    force 'org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.22'
+                }
+            }
+        }
+        " >> build.gradle
+
     - name: Build Android APK
       run: |
         cd android
