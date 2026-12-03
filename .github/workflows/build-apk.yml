@@ -26,9 +26,18 @@ jobs:
 
     - name: Prepare Capacitor Project
       run: |
-        npm init -y
+        # 1. إنشاء مجلد www ونقل ملفات الموقع جواه
+        mkdir -p www
+        cp index.html style.css app.js download.html www/ 2>/dev/null || true
+        cp *.png *.jpg *.svg *.ico www/ 2>/dev/null || true
+        
+        # 2. تثبيت Capacitor
         npm install @capacitor/core @capacitor/cli @capacitor/android
-        npx cap init "SHINE" "com.shine.app" --web-dir="."
+        
+        # 3. تهيئة Capacitor ليقرأ من مجلد www
+        npx cap init "SHINE" "com.shine.app" --web-dir="www"
+        
+        # 4. إضافة منصة الأندرويد والمزامنة
         npx cap add android
         npx cap sync android
 
