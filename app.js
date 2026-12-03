@@ -1843,10 +1843,15 @@ async function loadSuperUsage() {
     let cloudinaryFetchError = null;
     try {
         const res = await fetch('/api/usage');
+        if (!res.ok) throw new Error('Not available on static hosting');
         const json = await res.json();
         cloudinaryData = json.cloudinary;
     } catch (e) {
-        cloudinaryFetchError = e.message;
+        cloudinaryData = {
+            configured: false,
+            cloudName: CLOUDINARY_CLOUD_NAME,
+            error: null
+        };
     }
 
     let html = "";
