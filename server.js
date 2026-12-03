@@ -21,7 +21,8 @@ const BLOCKED_FILES = new Set([
   '/metadata.json',
   '/.env',
   '/.env.example',
-  '/.gitignore'
+  '/.gitignore',
+  '/shine-debug.keystore'
 ]);
 
 app.use((req, res, next) => {

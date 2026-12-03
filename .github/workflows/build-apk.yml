@@ -39,11 +39,10 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
 
-      - name: Restore Android debug keystore
-        uses: actions/cache@v4
-        with:
-          path: ~/.android/debug.keystore
-          key: shine-debug-keystore-v1
+      - name: Setup permanent SHINE keystore
+        run: |
+          mkdir -p ~/.android
+          cp shine-debug.keystore ~/.android/debug.keystore
 
       - name: Determine release version
         id: meta
