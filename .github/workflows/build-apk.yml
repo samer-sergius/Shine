@@ -59,8 +59,8 @@ jobs:
           mkdir -p www assets
           cp index.html style.css app.js icon-512.png www/
           cp download.html www/ 2>/dev/null || true
-          sed -i "s/const APP_VERSION = \"V.2.0\";/const APP_VERSION = \"${{ steps.meta.outputs.tag }}\";/" www/app.js || true
-          sed -i "s/الإصدار V.2.0/الإصدار ${{ steps.meta.outputs.tag }}/" www/index.html || true
+          sed -i -E "s/const APP_VERSION = \"[^\"]+\";/const APP_VERSION = \"${{ steps.meta.outputs.tag }}\";/" www/app.js || true
+          sed -i -E "s/الإصدار V\.[0-9.]+/الإصدار ${{ steps.meta.outputs.tag }}/" www/index.html || true
 
           if command -v convert >/dev/null 2>&1; then
             convert icon-512.png -resize 1024x1024 assets/icon-only.png

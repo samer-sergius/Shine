@@ -17,7 +17,7 @@ const db = initializeFirestore(app, {
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
 const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset";
-const APP_VERSION = "V.2.0";
+const APP_VERSION = "V.2.10";
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
 
 // --- نظام الرسايل المخصص ---
@@ -281,7 +281,59 @@ function setButtonLoading(btn, isLoading, loadingText = 'جاري التنفيذ
     }
 }
 
-async function compressImage(file, maxDim = 1280, maxBytes = 500 * 1024) {
+// --- الماسح الذكي لمستندات وخط اليد (Smart Document Scanner) ---
+function enhanceHandwritingContrast(ctx, width, height) {
+    try {
+        const imgData = ctx.getImageData(0, 0, width, height);
+        const data = imgData.data;
+        const len = data.length;
+
+        // عينة سريعة لحساب متوسط إضاءة الخلفية
+        let sumLuma = 0;
+        let count = 0;
+        const step = 4 * 16;
+        for (let i = 0; i < len; i += step) {
+            sumLuma += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]);
+            count++;
+        }
+        const avgLuma = count > 0 ? (sumLuma / count) : 160;
+
+        const whitePoint = Math.min(245, Math.max(175, avgLuma + 32));
+        const blackPoint = Math.max(15, Math.min(85, avgLuma - 75));
+        const range = Math.max(30, whitePoint - blackPoint);
+
+        for (let i = 0; i < len; i += 4) {
+            const r = data[i];
+            const g = data[i + 1];
+            const b = data[i + 2];
+            const luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+            let norm = (luma - blackPoint) / range;
+            if (norm < 0) norm = 0;
+            if (norm > 1) norm = 1;
+
+            if (norm > 0.58) {
+                // تفتيح الورقة وإزالة الظلال غير المنتظمة
+                const lift = (norm - 0.58) / 0.42;
+                const factor = 1 + lift * 0.35;
+                data[i]     = Math.min(255, (r * factor) | 0);
+                data[i + 1] = Math.min(255, (g * factor) | 0);
+                data[i + 2] = Math.min(255, (b * factor) | 0);
+            } else {
+                // تعميق ضربات قلم الحبر والرصاص لتكون مقروءة وواضحة جداً
+                const darken = 0.78 + norm * 0.32;
+                data[i]     = Math.max(0, (r * darken) | 0);
+                data[i + 1] = Math.max(0, (g * darken) | 0);
+                data[i + 2] = Math.max(0, (b * darken) | 0);
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
+    } catch (e) {
+        console.warn("Handwriting enhance skipped:", e.message || e);
+    }
+}
+
+async function smartScanDocument(file, maxDim = 1600, targetMaxBytes = 350 * 1024) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
     try {
         const img = await new Promise((resolve, reject) => {
@@ -291,10 +343,8 @@ async function compressImage(file, maxDim = 1280, maxBytes = 500 * 1024) {
             image.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
             image.src = url;
         });
+
         let { width, height } = img;
-        if (file.size <= maxBytes && width <= maxDim && height <= maxDim) {
-            return file;
-        }
         const scale = Math.min(1, maxDim / Math.max(width, height));
         width = Math.max(1, Math.round(width * scale));
         height = Math.max(1, Math.round(height * scale));
@@ -302,24 +352,44 @@ async function compressImage(file, maxDim = 1280, maxBytes = 500 * 1024) {
         const canvas = document.createElement('canvas');
         canvas.width = width;
         canvas.height = height;
-        const ctx = canvas.getContext('2d');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(img, 0, 0, width, height);
 
-        const qualities = [0.82, 0.72, 0.60, 0.48, 0.36];
+        // تطبيق فلتر الماسح الذكي لتوضيح خط اليد
+        enhanceHandwritingContrast(ctx, width, height);
+
+        const tryFormats = [
+            { type: 'image/webp', quality: 0.82, ext: 'webp' },
+            { type: 'image/webp', quality: 0.70, ext: 'webp' },
+            { type: 'image/jpeg', quality: 0.80, ext: 'jpg' },
+            { type: 'image/jpeg', quality: 0.65, ext: 'jpg' }
+        ];
+
         let bestBlob = null;
-        for (const q of qualities) {
-            const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', q));
-            if (!blob) break;
-            bestBlob = blob;
-            if (blob.size <= maxBytes) break;
+        let bestExt = 'jpg';
+        let bestType = 'image/jpeg';
+
+        for (const fmt of tryFormats) {
+            const blob = await new Promise(res => canvas.toBlob(res, fmt.type, fmt.quality));
+            if (blob && blob.size > 0) {
+                bestBlob = blob;
+                bestExt = fmt.ext;
+                bestType = fmt.type;
+                if (blob.size <= targetMaxBytes) break;
+            }
         }
-        if (!bestBlob || bestBlob.size >= file.size) return file;
+
+        if (!bestBlob) return file;
+
         const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'proof';
-        return new File([bestBlob], `${baseName}.jpg`, { type: 'image/jpeg' });
-    } catch {
+        return new File([bestBlob], `${baseName}_scan.${bestExt}`, { type: bestType });
+    } catch (e) {
+        console.warn("Smart scan fallback to original:", e.message || e);
         return file;
     }
 }
+
+const compressImage = smartScanDocument;
 
 function triggerConfetti() {
     if (typeof confetti === 'function') {
@@ -829,24 +899,96 @@ async function loadChildTasks() {
     }
 }
 
-closeModalBtn.addEventListener('click', () => { taskModal.style.display = 'none'; photoInput.value = ''; });
+let preprocessedScanFile = null;
+
+const scannerStatus = document.getElementById('scanner-status');
+const scannerPreviewImg = document.getElementById('scanner-preview-img');
+const scannerSizeInfo = document.getElementById('scanner-size-info');
+
+if (photoInput) {
+    photoInput.addEventListener('change', async () => {
+        preprocessedScanFile = null;
+        if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
+        const file = photoInput.files && photoInput.files[0];
+        if (!file) {
+            if (scannerStatus) scannerStatus.style.display = 'none';
+            return;
+        }
+
+        if (scannerStatus && scannerSizeInfo) {
+            scannerStatus.style.display = 'block';
+            scannerSizeInfo.innerText = "جاري تفعيل الماسح الذكي وتوضيح الخط... ⚡";
+        }
+
+        try {
+            const origKb = Math.round(file.size / 1024);
+            const scanned = await smartScanDocument(file);
+            preprocessedScanFile = scanned;
+            const newKb = Math.round(scanned.size / 1024);
+            const savedPct = Math.max(0, Math.round(((file.size - scanned.size) / file.size) * 100));
+
+            if (scannerPreviewImg) {
+                scannerPreviewImg.src = URL.createObjectURL(scanned);
+                scannerPreviewImg.style.display = 'block';
+            }
+            if (scannerSizeInfo) {
+                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ✅ • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
+            }
+        } catch {
+            if (scannerSizeInfo) scannerSizeInfo.innerText = "جاهز للرفع ✅";
+        }
+    });
+}
+
+closeModalBtn.addEventListener('click', () => {
+    taskModal.style.display = 'none';
+    photoInput.value = '';
+    preprocessedScanFile = null;
+    if (scannerStatus) scannerStatus.style.display = 'none';
+    if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
+});
+
 submitTaskBtn.addEventListener('click', async () => {
     if (submitTaskBtn.disabled) return;
-    const file = photoInput.files[0];
+    const file = preprocessedScanFile || (photoInput.files && photoInput.files[0]);
     if (!file) return alert("لازم ترفع صورة!");
-    setButtonLoading(submitTaskBtn, true, "جاري ضغط ورفع الصورة...");
+    setButtonLoading(submitTaskBtn, true, "جاري إرسال الصورة للقائد...");
     try {
-        const compressedFile = await compressImage(file);
-        const formData = new FormData(); formData.append("file", compressedFile); formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET); formData.append("folder", "e3dadi_proofs");
+        const finalFile = preprocessedScanFile ? preprocessedScanFile : await smartScanDocument(file);
+        const formData = new FormData();
+        formData.append("file", finalFile);
+        formData.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+        formData.append("folder", "e3dadi_proofs");
         const response = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`, { method: "POST", body: formData });
         if (!response.ok) throw new Error("فشل الرفع");
         const data = await response.json();
-        await addDoc(collection(db, "Submissions"), { childId: currentChildId, childName: currentChildName, team: currentChildTeam, taskName: selectedTaskName, xpReward: selectedTaskXp, coinsReward: selectedTaskCoins, photoURL: data.secure_url, status: "pending", timestamp: new Date(), warningSent: false });
+        await addDoc(collection(db, "Submissions"), {
+            childId: currentChildId,
+            childName: currentChildName,
+            team: currentChildTeam,
+            taskName: selectedTaskName,
+            xpReward: selectedTaskXp,
+            coinsReward: selectedTaskCoins,
+            photoURL: data.secure_url,
+            status: "pending",
+            timestamp: new Date(),
+            warningSent: false
+        });
         await createNotification(currentChildId, `تم رفع صورة مهمة (${selectedTaskName}). ⏳`);
         await createLeaderNotification(`الطفل ${currentChildName} رفع صورة لمهمة (${selectedTaskName}).`, currentChildTeam);
-        alert("عاش! الصورة اترفعت."); taskModal.style.display = 'none'; photoInput.value = ''; checkUnreadNotifications(); loadChildTasks();
-    } catch (error) { alert("حصل خطأ: " + error.message); } 
-    finally { setButtonLoading(submitTaskBtn, false); }
+        alert("عاش! الصورة اترفعت بنجاح وبأعلى وضوح.");
+        taskModal.style.display = 'none';
+        photoInput.value = '';
+        preprocessedScanFile = null;
+        if (scannerStatus) scannerStatus.style.display = 'none';
+        if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
+        checkUnreadNotifications();
+        loadChildTasks();
+    } catch (error) {
+        alert("حصل خطأ: " + error.message);
+    } finally {
+        setButtonLoading(submitTaskBtn, false);
+    }
 });
 
 storeBtn.addEventListener('click', async () => {
@@ -2176,13 +2318,36 @@ saveSuperPinBtn.addEventListener('click', async () => {
     finally { setButtonLoading(saveSuperPinBtn, false); }
 });
 
+function parseVersionNumbers(v) {
+    if (!v) return [0];
+    const cleaned = String(v).trim().replace(/^[vV]\.?\s*/, '');
+    const parts = cleaned.split('.').map(p => parseInt(p, 10)).filter(n => !isNaN(n));
+    return parts.length > 0 ? parts : [0];
+}
+
+function isVersionOutdated(currentVer, latestVer) {
+    if (!latestVer) return false;
+    if (!currentVer) return true;
+    const pCurrent = parseVersionNumbers(currentVer);
+    const pLatest = parseVersionNumbers(latestVer);
+    const len = Math.max(pCurrent.length, pLatest.length);
+    for (let i = 0; i < len; i++) {
+        const c = pCurrent[i] || 0;
+        const l = pLatest[i] || 0;
+        if (c < l) return true;
+        if (c > l) return false;
+    }
+    return false;
+}
+
 async function checkLiveUpdateForChild() {
     const banner = document.getElementById('app-update-banner');
     const verSpan = document.getElementById('app-update-ver');
+    const closeBtn = document.getElementById('close-update-banner-btn');
     if (!banner || !verSpan) return;
 
     const CACHE_KEY = 'shine_site_config_cache';
-    const CACHE_TTL = 30 * 60 * 1000;
+    const CACHE_TTL = 60 * 1000; // 1 minute fresh check
     let data = null;
 
     try {
@@ -2228,11 +2393,96 @@ async function checkLiveUpdateForChild() {
 
     const liveVer = (data && data.liveVersion) ? String(data.liveVersion).trim() : "";
     const liveUrl = (data && data.liveApkUrl) ? String(data.liveApkUrl).trim() : "";
-    if (liveVer && liveUrl && liveVer !== APP_VERSION) {
-        verSpan.innerText = liveVer;
-        banner.style.display = 'flex';
+
+    // الشرط المطلوب:
+    // لو الطفل على أحدث نسخة (أو أعلى منها): تختفي التاب فوراً
+    // لو نزل تعديل جديد برقم إصدار أحدث من نسخة الطفل الحالية: تظهر التاب فوراً
+    const needsUpdate = liveVer && liveUrl && isVersionOutdated(APP_VERSION, liveVer);
+
+    if (needsUpdate) {
+        let dismissedVer = "";
+        try { dismissedVer = localStorage.getItem('shine_dismissed_update') || ""; } catch {}
+
+        if (dismissedVer === liveVer) {
+            banner.style.display = 'none';
+        } else {
+            verSpan.innerText = liveVer;
+            banner.style.display = 'flex';
+        }
     } else {
         banner.style.display = 'none';
+    }
+
+    if (closeBtn && !closeBtn.dataset.bound) {
+        closeBtn.dataset.bound = "1";
+        closeBtn.addEventListener('click', () => {
+            banner.style.display = 'none';
+            if (liveVer) {
+                try { localStorage.setItem('shine_dismissed_update', liveVer); } catch {}
+            }
+        });
+    }
+}
+
+function getPublicPortalUrl(isPreview = false) {
+    const host = window.location.hostname || "";
+    let base = "https://samer-sergius.github.io/Shine/download.html";
+    if (host.endsWith('.github.io')) {
+        const parts = window.location.pathname.split('/').filter(Boolean);
+        const repo = parts.length > 0 ? parts[0] : 'Shine';
+        base = `https://${host}/${repo}/download.html`;
+    }
+    return isPreview ? `${base}?preview=1` : base;
+}
+
+function initPortalLinks() {
+    const liveLink = document.getElementById('open-live-site-btn');
+    const previewLink = document.getElementById('open-preview-site-btn');
+    const appUpdateLink = document.getElementById('app-update-link');
+    const copyLiveBtn = document.getElementById('copy-live-link-btn');
+    const copyPreviewBtn = document.getElementById('copy-preview-link-btn');
+
+    const liveUrl = getPublicPortalUrl(false);
+    const previewUrl = getPublicPortalUrl(true);
+
+    if (liveLink) liveLink.href = liveUrl;
+    if (previewLink) previewLink.href = previewUrl;
+    if (appUpdateLink) appUpdateLink.href = liveUrl;
+
+    const handleCopy = async (btn, url) => {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(url);
+            } else {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            const orig = btn.innerText;
+            btn.innerText = "تم النسخ! ✅";
+            setTimeout(() => { btn.innerText = orig; }, 2000);
+        } catch {
+            window.prompt("انسخ الرابط من هنا:", url);
+        }
+    };
+
+    if (copyLiveBtn && !copyLiveBtn.dataset.bound) {
+        copyLiveBtn.dataset.bound = "1";
+        copyLiveBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            handleCopy(copyLiveBtn, liveUrl);
+        });
+    }
+
+    if (copyPreviewBtn && !copyPreviewBtn.dataset.bound) {
+        copyPreviewBtn.dataset.bound = "1";
+        copyPreviewBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            handleCopy(copyPreviewBtn, previewUrl);
+        });
     }
 }
 
@@ -2302,6 +2552,7 @@ async function loadSiteConfigForAdmin() {
         } else {
             updateLiveStatusBox(null);
         }
+        initPortalLinks();
     } catch (e) {
         console.warn("Could not load SiteConfig for admin:", e.message || e);
     }
@@ -2745,6 +2996,7 @@ document.addEventListener('pointerdown', (e) => {
     el.classList.add('pop-feedback');
     setTimeout(() => el.classList.remove('pop-feedback'), 350);
 });
-
-
-
+// تفعيل روابط ومشاركات صفحة التحميل وبوابة التطبيق
+initPortalLinks();
+const verTagEl = document.getElementById('app-version-tag');
+if (verTagEl) verTagEl.innerText = "الإصدار " + APP_VERSION;

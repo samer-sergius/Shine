@@ -66,11 +66,14 @@
             </div>
 
             <div id="app-update-banner" style="display:none; background:linear-gradient(135deg, rgba(42,157,143,0.28), rgba(255,183,3,0.18)); border:1px solid rgba(255,183,3,0.5); border-radius:12px; padding:10px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px;">
-                <div style="text-align:right; font-size:13px; color:#fff; line-height:1.4;">
+                <div style="text-align:right; font-size:13px; color:#fff; line-height:1.4; flex:1;">
                     <strong style="color:var(--xmas-gold); display:block;">تحديث جديد متاح لـ SHINE (<span id="app-update-ver"></span>) 🎄</strong>
-                    <span style="font-size:11.5px; color:#d8e6ed;">اضغط لتحميل أحدث إصدار</span>
+                    <span style="font-size:11.5px; color:#d8e6ed;">اضغط لتحميل أحدث إصدار وتثبيته</span>
                 </div>
-                <a id="app-update-link" href="./download.html" target="_blank" rel="noopener noreferrer" style="background:var(--xmas-green); color:#fff; text-decoration:none; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:bold; white-space:nowrap;">تحديث 📲</a>
+                <div style="display:flex; gap:6px; align-items:center;">
+                    <a id="app-update-link" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="background:var(--xmas-green); color:#fff; text-decoration:none; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:bold; white-space:nowrap;">تحديث 📲</a>
+                    <button type="button" id="close-update-banner-btn" style="background:transparent; border:none; color:#bbb; font-size:16px; cursor:pointer; padding:2px 6px; line-height:1;" title="إغلاق">✕</button>
+                </div>
             </div>
 
             <div class="leader-info-box" style="display:flex; justify-content:space-between; align-items:center;">
@@ -326,10 +329,14 @@
                 </div>
 
                 <div class="admin-section">
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
                         <h3 style="margin:0;">إدارة صفحة التعريف وإصدارات الـ APK 🌐</h3>
-                        <a href="./download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية ↗</a>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <a id="open-live-site-btn" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية ↗</a>
+                            <button type="button" id="copy-live-link-btn" style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#fff; font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط صفحة الشباب">📋 نسخ</button>
+                        </div>
                     </div>
+                    <div style="font-size:11px; color:#88a0b0; direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html</div>
 
                     <div style="background:rgba(46,213,115,0.12); border:1px solid rgba(46,213,115,0.38); border-radius:10px; padding:10px 12px; margin-bottom:14px; text-align:right; font-size:12.5px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
@@ -340,10 +347,14 @@
                         <div id="live-status-date" style="color:#96b0bc; font-size:11px; margin-top:3px;"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
                         <strong style="font-size:13px; color:var(--xmas-gold);">منطقة التجربة والتجهيز للقادة 🧪</strong>
-                        <a href="./download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:#38bdf8; text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) ↗</a>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <a id="open-preview-site-btn" href="https://samer-sergius.github.io/Shine/download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:#38bdf8; text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) ↗</a>
+                            <button type="button" id="copy-preview-link-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc; font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط التجربة للقادة">📋 نسخ</button>
+                        </div>
                     </div>
+                    <div style="font-size:11px; color:#88a0b0; direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html?preview=1</div>
 
                     <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">العنوان المختصر للتطبيق:</label>
                     <input type="text" id="site-tagline-input" placeholder="مثال: رحلة المهام والنجوم والمكافآت للأبطال والفرق">
@@ -372,10 +383,25 @@
         </div>
     </div>
     
-    <div id="app-version-tag" style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.2.0</div>
+    <div id="app-version-tag" style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.2.10</div>
 
     <!-- المودالز -->
-    <div id="task-modal"><div class="modal-content"><h2>مهمة: <span id="modal-task-name"></span></h2><p>ارفع صورة الإثبات 📸</p><input type="file" id="photo-input" accept="image/*"><button id="submit-task-btn">إرسال للقائد</button><button id="close-modal">إلغاء</button></div></div>
+    <div id="task-modal">
+        <div class="modal-content" style="max-height:85vh; overflow-y:auto;">
+            <h2>مهمة: <span id="modal-task-name"></span></h2>
+            <p style="margin: 4px 0 10px; font-size: 14px; color: #ddd;">ارفع صورة الإثبات 📸</p>
+            <div style="background: rgba(42, 157, 143, 0.15); border: 1px dashed var(--xmas-green); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
+                <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
+                <div id="scanner-status" style="display: none; margin-top: 10px; text-align: center;">
+                    <div style="font-size: 12.5px; color: var(--xmas-gold); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
+                    <img id="scanner-preview-img" style="max-width: 100%; max-height: 180px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
+                    <div id="scanner-size-info" style="font-size: 11.5px; color: #2ed573;"></div>
+                </div>
+            </div>
+            <button id="submit-task-btn">إرسال للقائد 🚀</button>
+            <button id="close-modal" style="background: rgba(255,255,255,0.15); margin-top: 6px;">إلغاء</button>
+        </div>
+    </div>
     <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
     <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
     <div id="store-modal"><div class="modal-content" style="max-height:85vh;"><h2>عجلة بابا نويل 🛷</h2><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:rgba(255,255,255,0.1); color:#fff; font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 10px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper" style="overflow-y:auto; flex:1;"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div><button id="close-store-btn">إغلاق</button></div></div>
