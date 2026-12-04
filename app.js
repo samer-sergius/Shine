@@ -1995,7 +1995,7 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                     <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
-                    <p style="font-size:13px; margin:4px 0 0 0;"><b>آخر دخول للتطبيق:</b> ${child.lastLogin ? `${getDateStr(child.lastLogin)} <small style="color:var(--xmas-gold-text);">(${getRelativeTimeStr(child.lastLogin)})</small>` : '<span style="color:var(--text-soft);">لم يسجل دخول بعد</span>'}</p>
+                    <p style="font-size:13px; margin:4px 0 0 0;"><b>آخر دخول لـ SHINE:</b> ${child.lastLogin ? `${getDateStr(child.lastLogin)} <small style="color:var(--xmas-gold-text);">(${getRelativeTimeStr(child.lastLogin)})</small>` : '<span style="color:var(--text-soft);">لم يسجل دخول بعد</span>'}</p>
                 </div>
 
                 <div id="child-edit-form" style="display:none; background:var(--surface-subtle); padding:10px; border-radius:5px; margin-bottom:10px; border:1px solid var(--border-subtle);">
@@ -3195,7 +3195,7 @@ async function loadSuperUsage() {
                 </div>
                 <div class="usage-metric" style="margin-bottom:4px;">
                     <div class="usage-metric-top">
-                        <span>الصور المسجلة حالياً في التطبيق</span>
+                        <span>الصور المسجلة حالياً في SHINE</span>
                         <strong>${totalTrackedImages} صورة</strong>
                     </div>
                     <div class="usage-sub">
