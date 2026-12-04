@@ -962,36 +962,8 @@ async function checkEnvelopes() {
     } catch (e) {}
 }
 
-envBtn.addEventListener('click', async () => {
-    ShineAudio.playGiftChime();
-    envModal.style.display = 'flex';
-    resetModalScroll(envModal);
-    envList.innerHTML = SPINNER_HTML;
-    try {
-        const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId));
-        const snap = await getDocs(q);
-        let envs = []; snap.forEach(d => envs.push({ id: d.id, ...d.data() }));
-        envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        
-        envList.innerHTML = envs.length === 0 ? emptyStateHtml("مفيش ظروف هدايا جديدة دلوقتي.. كمل شطارتك! ✉️") : "";
-        envs.forEach(e => {
-            let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
-            let color = e.amount > 0 ? 'var(--xmas-success)' : 'var(--xmas-danger)';
-            envList.innerHTML += `
-                <div class="env-item ${e.read ? 'read' : 'unread'}">
-                    <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${Number(e.amount) || 0} ${typeTxt}</h4>
-                    <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${escapeHtml(e.message)}</p>
-                    <small style="color:var(--text-soft);">${getDateStr(e.timestamp)}</small>
-                </div>`;
-        });
-        const batch = writeBatch(db);
-        snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
-        await batch.commit().catch(() => {}); envBadge.style.display = 'none';
-    } catch (e) {
-        envList.innerHTML = emptyStateHtml("تعذر تحميل الهدايا حالياً، حاول مرة أخرى 🔄");
-    }
-});
-closeEnvBtn.addEventListener('click', () => envModal.style.display = 'none');
+// Envelopes tab removed
+
 
 
 // --- 3. تسجيل الدخول ---
@@ -1192,11 +1164,13 @@ async function setupRealtimeListeners() {
 
     childListenerUnsubs.push(
         onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-            if (snap.size > 0) {
-                envBadge.innerText = snap.size;
-                envBadge.style.display = 'block';
-            } else {
-                envBadge.style.display = 'none';
+            if (envBadge) {
+                if (snap.size > 0) {
+                    envBadge.innerText = snap.size;
+                    envBadge.style.display = 'block';
+                } else {
+                    envBadge.style.display = 'none';
+                }
             }
         }, () => {})
     );
