@@ -20,7 +20,7 @@ window.addEventListener('online', () => {
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
 const CLOUDINARY_UPLOAD_PRESET = "e3dadi_preset";
-const APP_VERSION = "V.2.10";
+const APP_VERSION = "V.2.15";
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
 
 // --- دوال تعقيم النصوص والروابط ---
