@@ -1184,12 +1184,15 @@ button:not(:disabled):active, .festive-card:active, .child-manage-card:active {
 }
 
 /* تفاعلية العناصر واللمس */
-button, .festive-card, .task-btn, .approve-btn, .reject-btn, .admin-login-btn, .store-tab-btn, .inv-tab-btn, .icon-btn, .tab-btn,
+button:not(:disabled), .festive-card, .task-btn:not(:disabled), .approve-btn:not(:disabled), .reject-btn:not(:disabled), .admin-login-btn:not(:disabled), .store-tab-btn:not(:disabled), .inv-tab-btn:not(:disabled), .icon-btn:not(:disabled), .tab-btn:not(:disabled),
 .stat-card, .level-container, .leader-info-box, .task-card, .mini-task, .notif-item, .inventory-item, .lb-item, .leader-card, .usage-card, .section-title, .main-logo, .festive-title {
     transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease !important;
     cursor: pointer;
 }
-button:active, .festive-card:active, .task-btn:active, .approve-btn:active, .reject-btn:active, .icon-btn:active, .tab-btn:active,
+button:disabled, .task-btn:disabled {
+    cursor: not-allowed !important;
+}
+button:not(:disabled):active, .festive-card:active, .task-btn:not(:disabled):active, .approve-btn:not(:disabled):active, .reject-btn:not(:disabled):active, .icon-btn:not(:disabled):active, .tab-btn:not(:disabled):active,
 .stat-card:active, .level-container:active, .leader-info-box:active, .task-card:active, .mini-task:active, .notif-item:active, .inventory-item:active, .lb-item:active, .section-title:active, .main-logo:active, .festive-title:active {
     transform: scale(0.95) !important;
     filter: brightness(1.12);

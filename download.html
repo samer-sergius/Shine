@@ -775,10 +775,10 @@
 
             <section class="release-card" aria-labelledby="release-heading">
                 <div class="release-header">
-                    <h2 id="release-heading">تحديثات الإصدار الحالي 🎄</h2>
+                    <h2 id="release-heading">الجديد في هذا الإصدار 🎄</h2>
                     <span id="release-version-tag" class="release-version">V.2.0</span>
                 </div>
-                <p id="portal-release-notes" class="release-notes">تحديث شاشة الدخول السريع، تنظيم قوائم القادة وتخصيص المهام والمستويات، وإطلاق بوابة التحميل.</p>
+                <p id="portal-release-notes" class="release-notes">✨ تحديث جديد لتجربة أفضل وأسرع في SHINE، مع تحسينات عامة وإصلاح بعض الأخطاء البسيطة!</p>
                 <p id="portal-updated-at" class="release-date"></p>
             </section>
 
@@ -907,6 +907,21 @@
                     .trim();
             }
 
+            const KID_FALLBACK_NOTES = "✨ تحديث جديد لتجربة أفضل وأسرع في SHINE، مع تحسينات عامة وإصلاح بعض الأخطاء البسيطة!";
+
+            function sanitizeKidReleaseNotes(raw) {
+                const text = replaceAppWordWithShine(raw || "");
+                if (!text) return "";
+                const genericBoilerplate = /^(الإصدار الرسمي|بوابة التحميل|تنظيم قوائم القادة)/i;
+                const adminOrTechLine = /(القائد الأعلى|لوحة القائد|لوحة القادة|قوائم القادة|القادة|الأرشيف|تصدير|CSV|الكلاود|Cloudinary|Firebase|Firestore|GitHub|keystore|workflow|APK|API|سيرفر|برمج)/i;
+                const lines = text
+                    .split(/\r?\n/)
+                    .map(l => l.replace(/^\s*#{1,6}\s+/, '').replace(/\*\*/g, '').trim())
+                    .filter(Boolean);
+                const kept = lines.filter(line => !genericBoilerplate.test(line) && !adminOrTechLine.test(line));
+                return kept.join("\n").trim();
+            }
+
             function applySiteConfig(data) {
                 if (!data) return;
                 if (data.tagline && data.tagline.trim()) {
@@ -941,9 +956,10 @@
                     releaseTagEl.textContent = cleanVer;
                     apkBtnSub.textContent = isPreview ? ("نسخة تجريبية " + cleanVer) : ("الإصدار " + cleanVer);
                 }
-                if (notes && notes.trim()) {
-                    releaseNotesEl.textContent = notes.trim();
-                }
+                const sanitized = sanitizeKidReleaseNotes(notes);
+                const notesMatchCurrentVer = isPreview || !data.liveReleaseNotesVersion || data.liveReleaseNotesVersion === (data.liveVersion || "");
+                releaseNotesEl.textContent = (notesMatchCurrentVer && sanitized) ? sanitized : KID_FALLBACK_NOTES;
+
                 if (upd) {
                     const d = new Date(upd);
                     if (!isNaN(d.getTime())) {
@@ -979,6 +995,7 @@
                         liveVersion: f.liveVersion?.stringValue || "",
                         liveApkUrl: f.liveApkUrl?.stringValue || "",
                         liveReleaseNotes: f.liveReleaseNotes?.stringValue || "",
+                        liveReleaseNotesVersion: f.liveReleaseNotesVersion?.stringValue || "",
                         liveUpdatedAt: f.liveUpdatedAt?.stringValue || f.liveUpdatedAt?.timestampValue || "",
                         draftVersion: f.draftVersion?.stringValue || "",
                         draftApkUrl: f.draftApkUrl?.stringValue || "",
@@ -991,30 +1008,36 @@
                     applySiteConfig(parsed);
                     return parsed;
                 } catch {
-                    return null;
+                    return cached;
                 }
             }
 
-            async function loadGithubLatestReleaseForPreview(repo, siteConfig) {
-                if (!isPreview || resolvedApkUrl) return;
-
+            async function syncAutoReleaseNotesFromGithub(repo, siteConfig) {
                 try {
-                    const ghRes = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=1", {
+                    const targetVer = isPreview
+                        ? (siteConfig?.draftVersion || "")
+                        : (siteConfig?.liveVersion || "");
+                    if (!isPreview && !targetVer) return;
+
+                    const ghRes = await fetch("https://api.github.com/repos/" + repo + "/releases?per_page=5", {
                         headers: { Accept: "application/vnd.github+json" }
                     });
                     if (!ghRes.ok) return;
                     const list = await ghRes.json();
                     if (!Array.isArray(list) || list.length === 0) return;
-                    const releaseData = list[0];
 
-                    if (releaseData && Array.isArray(releaseData.assets)) {
-                        const apkAsset = releaseData.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
+                    const matchedRelease = targetVer
+                        ? (list.find(r => (r.tag_name || "").trim().toLowerCase() === targetVer.trim().toLowerCase()) || (isPreview ? list[0] : null))
+                        : (isPreview ? list[0] : null);
+                    if (!matchedRelease) return;
+
+                    if (isPreview && !resolvedApkUrl && Array.isArray(matchedRelease.assets)) {
+                        const apkAsset = matchedRelease.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
                         if (apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
                             resolvedApkUrl = apkAsset.browser_download_url;
                             apkBtn.setAttribute('href', resolvedApkUrl);
                             apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
-
-                            const ver = (siteConfig && siteConfig.draftVersion) ? siteConfig.draftVersion : (releaseData.tag_name || "");
+                            const ver = (siteConfig && siteConfig.draftVersion) ? siteConfig.draftVersion : (matchedRelease.tag_name || "");
                             if (ver) {
                                 versionEl.textContent = ver;
                                 releaseTagEl.textContent = ver;
@@ -1023,16 +1046,22 @@
                             if (apkAsset.size) {
                                 apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
                             }
-                            if ((!siteConfig || !siteConfig.draftReleaseNotes) && releaseData.body) {
-                                releaseNotesEl.textContent = releaseData.body;
-                            }
-                            if ((!siteConfig || !siteConfig.draftUpdatedAt) && releaseData.published_at) {
-                                const pd = new Date(releaseData.published_at);
+                            if ((!siteConfig || !siteConfig.draftUpdatedAt) && matchedRelease.published_at) {
+                                const pd = new Date(matchedRelease.published_at);
                                 if (!isNaN(pd.getTime())) {
                                     updatedAtEl.textContent = "تاريخ الإصدار التجريبي: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
                                 }
                             }
                         }
+                    }
+
+                    const manualNotes = isPreview
+                        ? sanitizeKidReleaseNotes(siteConfig?.draftReleaseNotes)
+                        : ((siteConfig?.liveReleaseNotesVersion === targetVer) ? sanitizeKidReleaseNotes(siteConfig?.liveReleaseNotes) : "");
+                    const ghSanitized = sanitizeKidReleaseNotes(matchedRelease.body || "");
+
+                    if (!manualNotes) {
+                        releaseNotesEl.textContent = ghSanitized || KID_FALLBACK_NOTES;
                     }
                 } catch {}
             }
@@ -1052,7 +1081,7 @@
             (async function init() {
                 const repo = detectGithubRepo();
                 const cfg = await loadSiteConfig();
-                await loadGithubLatestReleaseForPreview(repo, cfg);
+                await syncAutoReleaseNotesFromGithub(repo, cfg);
             })();
         })();
     </script>

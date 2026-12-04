@@ -16,6 +16,7 @@ on:
       - 'download.html'
       - 'icon-512.png'
       - 'capacitor.config.json'
+      - 'release-notes.json'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -27,6 +28,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -55,6 +58,66 @@ jobs:
           fi
           VCODE=$((1000 + ${{ github.run_number }}))
           echo "vcode=$VCODE" >> $GITHUB_OUTPUT
+
+      - name: Generate kid-friendly release notes
+        run: |
+          node -e '
+          const fs = require("fs");
+          const { execSync } = require("child_process");
+          const run = (cmd) => {
+            try { return execSync(cmd, { encoding: "utf8" }).trim(); } catch { return ""; }
+          };
+          const cfg = fs.existsSync("release-notes.json")
+            ? JSON.parse(fs.readFileSync("release-notes.json", "utf8"))
+            : {};
+          const fallback = cfg.fallbackMessage || "✨ تحديث جديد لتجربة أفضل وأسرع في SHINE، مع تحسينات عامة وإصلاح بعض الأخطاء البسيطة!";
+          const prevTag = run("git describe --tags --abbrev=0 HEAD^");
+          const changedFiles = prevTag ? run(`git diff --name-only ${prevTag}..HEAD`).split(/\r?\n/).filter(Boolean) : [];
+          const releaseJsonUpdated = !prevTag || changedFiles.includes("release-notes.json");
+
+          let finalNotes = "";
+          if (releaseJsonUpdated && Array.isArray(cfg.kidFeatures) && cfg.kidFeatures.length > 0) {
+            finalNotes = cfg.kidFeatures.map(item => `• ${item}`).join("\n");
+          } else if (prevTag) {
+            const commits = run(`git log ${prevTag}..HEAD --pretty=format:%s`).split(/\r?\n/).filter(Boolean);
+            const diffText = run(`git diff -U0 ${prevTag}..HEAD -- index.html style.css app.js`);
+            const addedLines = diffText.split(/\r?\n/).filter(l => l.startsWith("+") && !l.startsWith("+++")).join("\n");
+
+            const isAdminOrFixOnly = (s) => /leader|super-?admin|cloudinary|keystore|workflow|build-apk|download\.html|الأرشيف|القادة|تصدير|كلاود|سيكيور|إصلاح|اصلاح|أخطاء|اخطاء|تعديل بسيط|refactor|typo|lint|\bfix(es|ed)?\b|\bbug(fix)?\b|hotfix|chore|ci/i.test(s);
+            const kidCommits = commits.filter(c => !isAdminOrFixOnly(c));
+            const kidPoints = [];
+
+            if (commits.length === 0 || kidCommits.length > 0) {
+              const hasKidUIAdded = (re) => re.test(addedLines) || kidCommits.some(c => re.test(c));
+              if (hasKidUIAdded(/CHRISTMAS_MELODY|playTaskOpen|playBell|playGiftChime|موسيقى الكريسماس|الأصوات/)) {
+                kidPoints.push("• 🎶 إضافة وتحسين أصوات الكريسماس ونغمات المهام والهدايا.");
+              }
+              if (hasKidUIAdded(/light-theme|candy-stripes|fairy-lights|الكاندي|المظهر/)) {
+                kidPoints.push("• 🎨 لمسات وتصميمات مبهجة جديدة للمظهر الليلي والنهاري.");
+              }
+              if (hasKidUIAdded(/snowflakes|تساقط الثلوج/)) {
+                kidPoints.push("• ❄️ تحسينات جميلة على تأثيرات الثلج والأجواء الاحتفالية.");
+              }
+              if (hasKidUIAdded(/store-modal|buyItem|عجلة بابا نويل|السوق الشخصي/)) {
+                kidPoints.push("• 🛷 تحديثات جديدة في عجلة بابا نويل والهدايا.");
+              }
+              if (hasKidUIAdded(/team-zone|حصالة الفريق|مرتبة الشرف|leaderboard/)) {
+                kidPoints.push("• 🏆 تحسينات مشوقة في بيت الفريق ومرتبة الشرف.");
+              }
+              if (hasKidUIAdded(/scanner-status|الماسح الذكي/)) {
+                kidPoints.push("• 📸 تطوير تصوير المهام بالماسح الذكي لتوضيح خط اليد.");
+              }
+            }
+
+            const dedup = [...new Set(kidPoints)];
+            finalNotes = dedup.length > 0 ? dedup.join("\n") : fallback;
+          } else {
+            finalNotes = fallback;
+          }
+
+          fs.writeFileSync("release_notes.txt", finalNotes + "\n", "utf8");
+          console.log("Generated Kid Release Notes:\n" + finalNotes);
+          '
 
       - name: Prepare web bundle & Capacitor Android project
         run: |
@@ -118,5 +181,5 @@ jobs:
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: SHINE ${{ steps.meta.outputs.tag }}
-          body: "الإصدار الرسمي لتطبيق الأندرويد SHINE (${{ steps.meta.outputs.tag }})"
+          body_path: release_notes.txt
           files: SHINE.apk
