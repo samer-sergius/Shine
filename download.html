@@ -34,6 +34,18 @@
             scroll-behavior: smooth;
         }
 
+        html, body, * {
+            scrollbar-width: none;
+            -ms-overflow-style: none;
+        }
+
+        *::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+            display: none;
+            background: transparent;
+        }
+
         body {
             margin: 0;
             min-height: 100vh;
@@ -796,6 +808,7 @@
                     <span>الإصدار: <strong id="portal-version">V.2.0</strong></span>
                     <span id="apk-size-text"></span>
                 </div>
+                <p style="margin: 10px auto 0; font-size: 12px; color: #b8cad6; max-width: 48ch;">التحديث يُثبّت مباشرة فوق التطبيق الحالي بدون حذفه (اسمح للمتصفح بتثبيت التطبيقات إذا طُلب ذلك لأول مرة).</p>
             </section>
         </main>
 
@@ -925,16 +938,16 @@
             }
 
             async function loadSiteConfig() {
+                let cached = null;
                 if (!isPreview) {
-                    const cached = readCache(SITE_CACHE_KEY, SITE_CACHE_TTL_MS);
+                    cached = readCache(SITE_CACHE_KEY, SITE_CACHE_TTL_MS);
                     if (cached) {
                         applySiteConfig(cached);
-                        return cached;
                     }
                 }
                 try {
-                    const res = await fetch(FIRESTORE_SETTINGS_LIST_URL);
-                    if (!res.ok) return null;
+                    const res = await fetch(FIRESTORE_SETTINGS_LIST_URL, { cache: 'no-store' });
+                    if (!res.ok) return cached;
                     const json = await res.json();
                     const docs = Array.isArray(json.documents) ? json.documents : [];
                     const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));

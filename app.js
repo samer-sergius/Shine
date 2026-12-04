@@ -25,6 +25,306 @@ const customAlertModal = document.getElementById('custom-alert-modal');
 const customAlertMsg = document.getElementById('custom-alert-msg');
 const customAlertBtn = document.getElementById('custom-alert-ok-btn');
 
+// --- نظام التفضيلات والأصوات الكريسماس (ShineAudio & Theme) ---
+const PREFS_STORAGE_KEY = 'shine_prefs_v2';
+const DEFAULT_PREFS = {
+    masterEnabled: true,
+    bgmEnabled: true,
+    bgmVolume: 55,
+    bellEnabled: true,
+    fxEnabled: true,
+    fxVolume: 75,
+    theme: 'dark',
+    snowEnabled: true
+};
+
+function loadShinePrefs() {
+    try {
+        const rawV2 = localStorage.getItem(PREFS_STORAGE_KEY);
+        if (rawV2) return { ...DEFAULT_PREFS, ...JSON.parse(rawV2) };
+        const rawV1 = localStorage.getItem('shine_prefs_v1');
+        if (rawV1) {
+            const p1 = JSON.parse(rawV1);
+            return {
+                ...DEFAULT_PREFS,
+                theme: p1.theme === 'light' ? 'light' : 'dark',
+                snowEnabled: p1.snowEnabled !== undefined ? !!p1.snowEnabled : true,
+                masterEnabled: p1.masterEnabled !== undefined ? !!p1.masterEnabled : true
+            };
+        }
+    } catch {}
+    return { ...DEFAULT_PREFS };
+}
+
+let shinePrefs = loadShinePrefs();
+
+function saveShinePrefs() {
+    try { localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(shinePrefs)); } catch {}
+}
+
+function applyThemeAndSnowPrefs() {
+    if (shinePrefs.theme === 'light') {
+        document.documentElement.classList.add('light-theme');
+    } else {
+        document.documentElement.classList.remove('light-theme');
+    }
+    if (document.body) {
+        document.body.classList.toggle('snow-off', !shinePrefs.snowEnabled);
+    }
+}
+applyThemeAndSnowPrefs();
+
+const ShineAudio = (() => {
+    let ctx = null;
+    let compressor = null;
+    let masterGain = null;
+    let bgmGain = null;
+    let fxGain = null;
+    let bgmFilter = null;
+    let bgmTimer = null;
+    let noteStep = 0;
+    let nextNoteTime = 0;
+    let lastBellAt = 0;
+
+    // لحن كريسماس مبهج ودافئ بصوت مزدوج (ميلودي + باص هارموني): Deck the Halls + We Wish You a Merry Christmas
+    const CHRISTMAS_MELODY = [
+        // Deck the Halls (in C major — warm cheerful register)
+        { f: 587.33, b: 196.00, d: 0.45 }, // D5 (G3 bass)
+        { f: 523.25, b: 0,      d: 0.22 }, // C5
+        { f: 493.88, b: 246.94, d: 0.34 }, // B4
+        { f: 440.00, b: 0,      d: 0.34 }, // A4
+        { f: 392.00, b: 196.00, d: 0.34 }, // G4
+        { f: 440.00, b: 0,      d: 0.34 }, // A4
+        { f: 493.88, b: 246.94, d: 0.34 }, // B4
+        { f: 392.00, b: 196.00, d: 0.34 }, // G4
+        { f: 440.00, b: 174.61, d: 0.22 }, // A4
+        { f: 493.88, b: 0,      d: 0.22 }, // B4
+        { f: 523.25, b: 261.63, d: 0.22 }, // C5
+        { f: 440.00, b: 0,      d: 0.22 }, // A4
+        { f: 493.88, b: 246.94, d: 0.48 }, // B4
+        { f: 440.00, b: 0,      d: 0.22 }, // A4
+        { f: 392.00, b: 196.00, d: 0.36 }, // G4
+        { f: 369.99, b: 146.83, d: 0.36 }, // F#4
+        { f: 392.00, b: 196.00, d: 0.72 }, // G4
+        { f: 0,      b: 0,      d: 0.22 },
+
+        // We Wish You a Merry Christmas (Joyful chorus)
+        { f: 392.00, b: 196.00, d: 0.34 }, // G4
+        { f: 523.25, b: 261.63, d: 0.34 }, // C5
+        { f: 523.25, b: 0,      d: 0.18 }, // C5
+        { f: 587.33, b: 0,      d: 0.18 }, // D5
+        { f: 523.25, b: 261.63, d: 0.18 }, // C5
+        { f: 493.88, b: 0,      d: 0.18 }, // B4
+        { f: 440.00, b: 220.00, d: 0.36 }, // A4
+        { f: 440.00, b: 0,      d: 0.34 }, // A4
+        { f: 440.00, b: 174.61, d: 0.34 }, // A4
+        { f: 587.33, b: 293.66, d: 0.34 }, // D5
+        { f: 587.33, b: 0,      d: 0.18 }, // D5
+        { f: 659.25, b: 0,      d: 0.18 }, // E5
+        { f: 587.33, b: 293.66, d: 0.18 }, // D5
+        { f: 523.25, b: 0,      d: 0.18 }, // C5
+        { f: 493.88, b: 246.94, d: 0.36 }, // B4
+        { f: 392.00, b: 196.00, d: 0.36 }, // G4
+        { f: 392.00, b: 196.00, d: 0.34 }, // G4
+        { f: 659.25, b: 261.63, d: 0.34 }, // E5
+        { f: 659.25, b: 0,      d: 0.18 }, // E5
+        { f: 698.46, b: 0,      d: 0.18 }, // F5
+        { f: 659.25, b: 261.63, d: 0.18 }, // E5
+        { f: 587.33, b: 0,      d: 0.18 }, // D5
+        { f: 523.25, b: 261.63, d: 0.36 }, // C5
+        { f: 440.00, b: 220.00, d: 0.36 }, // A4
+        { f: 392.00, b: 196.00, d: 0.18 }, // G4
+        { f: 392.00, b: 0,      d: 0.18 }, // G4
+        { f: 440.00, b: 174.61, d: 0.34 }, // A4
+        { f: 587.33, b: 293.66, d: 0.34 }, // D5
+        { f: 493.88, b: 196.00, d: 0.34 }, // B4
+        { f: 523.25, b: 261.63, d: 0.85 }, // C5
+        { f: 0,      b: 0,      d: 0.40 }
+    ];
+
+    function ensureContext() {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return null;
+        if (!ctx) {
+            ctx = new AudioCtx();
+            compressor = ctx.createDynamicsCompressor();
+            compressor.threshold.value = -14;
+            compressor.knee.value = 18;
+            compressor.ratio.value = 4;
+            compressor.attack.value = 0.005;
+            compressor.release.value = 0.2;
+
+            masterGain = ctx.createGain();
+            bgmGain = ctx.createGain();
+            fxGain = ctx.createGain();
+            bgmFilter = ctx.createBiquadFilter();
+            bgmFilter.type = 'lowpass';
+            bgmFilter.frequency.value = 2600;
+
+            bgmGain.connect(bgmFilter);
+            bgmFilter.connect(masterGain);
+            fxGain.connect(masterGain);
+            masterGain.connect(compressor);
+            compressor.connect(ctx.destination);
+            syncGains();
+        }
+        if (ctx.state === 'suspended') {
+            ctx.resume().catch(() => {});
+        }
+        return ctx;
+    }
+
+    function syncGains() {
+        if (!ctx || !masterGain || !bgmGain || !fxGain) return;
+        const now = ctx.currentTime;
+        const m = shinePrefs.masterEnabled ? 1 : 0;
+        const bgmTarget = (shinePrefs.masterEnabled && shinePrefs.bgmEnabled)
+            ? (Math.max(0, Math.min(100, shinePrefs.bgmVolume)) / 100) * 0.50
+            : 0;
+        const fxTarget = shinePrefs.masterEnabled
+            ? (Math.max(0, Math.min(100, shinePrefs.fxVolume)) / 100) * 0.62
+            : 0;
+        masterGain.gain.setTargetAtTime(m, now, 0.04);
+        bgmGain.gain.setTargetAtTime(bgmTarget, now, 0.06);
+        fxGain.gain.setTargetAtTime(fxTarget, now, 0.03);
+    }
+
+    function playTone(freq, startTime, duration, vol = 0.28, type = 'sine', dest = fxGain) {
+        if (!ctx || !dest || !freq || freq <= 0) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(vol, startTime + Math.min(0.022, duration * 0.18));
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.max(0.08, duration));
+
+        osc.connect(gain);
+        gain.connect(dest);
+        osc.start(startTime);
+        osc.stop(startTime + duration + 0.06);
+    }
+
+    function scheduleBgmStep() {
+        if (!ctx || !shinePrefs.masterEnabled || !shinePrefs.bgmEnabled || document.hidden) return;
+        if (ctx.state !== 'running') return;
+        while (nextNoteTime < ctx.currentTime + 0.35) {
+            const note = CHRISTMAS_MELODY[noteStep % CHRISTMAS_MELODY.length];
+            if (note.f > 0) {
+                playTone(note.f, nextNoteTime, note.d * 0.96, 0.48, 'triangle', bgmGain);
+                playTone(note.f * 2, nextNoteTime + 0.008, note.d * 0.72, 0.14, 'sine', bgmGain);
+            }
+            if (note.b && note.b > 0) {
+                playTone(note.b, nextNoteTime, Math.max(0.55, note.d * 1.6), 0.36, 'sine', bgmGain);
+            }
+            nextNoteTime += note.d;
+            noteStep++;
+        }
+    }
+
+    function startBgm() {
+        const c = ensureContext();
+        if (!c || !shinePrefs.masterEnabled || !shinePrefs.bgmEnabled || document.hidden) return;
+        syncGains();
+        if (bgmTimer) return;
+        nextNoteTime = c.currentTime + 0.08;
+        bgmTimer = setInterval(scheduleBgmStep, 110);
+    }
+
+    function stopBgm() {
+        if (bgmTimer) {
+            clearInterval(bgmTimer);
+            bgmTimer = null;
+        }
+    }
+
+    function updateSettings() {
+        syncGains();
+        if (shinePrefs.masterEnabled && shinePrefs.bgmEnabled && !document.hidden) {
+            startBgm();
+        } else {
+            stopBgm();
+        }
+    }
+
+    function unlock() {
+        const c = ensureContext();
+        if (c && shinePrefs.masterEnabled && shinePrefs.bgmEnabled && !document.hidden) {
+            startBgm();
+        }
+    }
+
+    function playBell(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.bellEnabled)) return;
+        const nowMs = Date.now();
+        if (!force && nowMs - lastBellAt < 55) return;
+        lastBellAt = nowMs;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.005;
+        playTone(1318.51, t, 0.24, 0.26, 'sine', fxGain);        // E6
+        playTone(1975.53, t + 0.014, 0.20, 0.16, 'sine', fxGain); // B6
+        playTone(2637.02, t + 0.022, 0.15, 0.08, 'triangle', fxGain);
+    }
+
+    function playTaskOpen(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled)) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.005;
+        // نغمة سريعة مميزة عند فتح المهمة (بدون صوت الجرس العام)
+        playTone(659.25, t, 0.16, 0.28, 'triangle', fxGain);       // E5
+        playTone(783.99, t + 0.055, 0.18, 0.30, 'triangle', fxGain); // G5
+        playTone(1046.50, t + 0.11, 0.32, 0.34, 'sine', fxGain);   // C6
+    }
+
+    function playTaskSuccess(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled)) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.01;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51]; // C5 E5 G5 C6 E6
+        notes.forEach((f, idx) => {
+            const at = t + idx * 0.08;
+            const dur = idx === notes.length - 1 ? 0.60 : 0.28;
+            playTone(f, at, dur, 0.36, 'sine', fxGain);
+            playTone(f * 2, at + 0.01, dur * 0.72, 0.10, 'triangle', fxGain);
+        });
+    }
+
+    function playGiftChime(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled)) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.01;
+        const notes = [783.99, 987.77, 1174.66, 1567.98]; // G5 B5 D6 G6
+        notes.forEach((f, idx) => {
+            const at = t + idx * 0.075;
+            playTone(f, at, idx === 3 ? 0.50 : 0.24, 0.30, 'sine', fxGain);
+        });
+    }
+
+    function playErrorTone() {
+        if (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.01;
+        playTone(329.63, t, 0.14, 0.22, 'triangle', fxGain);
+        playTone(261.63, t + 0.11, 0.24, 0.22, 'triangle', fxGain);
+    }
+
+    return { unlock, startBgm, stopBgm, updateSettings, playBell, playTaskOpen, playTaskSuccess, playGiftChime, playErrorTone };
+})();
+
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+        ShineAudio.stopBgm();
+    } else if (shinePrefs.masterEnabled && shinePrefs.bgmEnabled) {
+        ShineAudio.startBgm();
+    }
+});
+
 window.alert = function(message) {
     customAlertMsg.innerText = message;
     customAlertModal.style.display = 'flex';
@@ -549,6 +849,7 @@ async function checkEnvelopes() {
 }
 
 envBtn.addEventListener('click', async () => {
+    ShineAudio.playGiftChime();
     envModal.style.display = 'flex';
     resetModalScroll(envModal);
     envList.innerHTML = SPINNER_HTML;
@@ -561,12 +862,12 @@ envBtn.addEventListener('click', async () => {
         envList.innerHTML = envs.length === 0 ? emptyStateHtml("مفيش ظروف هدايا جديدة دلوقتي.. كمل شطارتك! ✉️") : "";
         envs.forEach(e => {
             let typeTxt = e.type === 'xp' ? "نجوم 🌟" : "شوكولاتة 🍫";
-            let color = e.amount > 0 ? '#2ed573' : '#ff4757';
+            let color = e.amount > 0 ? 'var(--xmas-success)' : 'var(--xmas-danger)';
             envList.innerHTML += `
                 <div class="env-item ${e.read ? 'read' : 'unread'}">
                     <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${e.amount} ${typeTxt}</h4>
                     <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${e.message}</p>
-                    <small style="color:#888;">${getDateStr(e.timestamp)}</small>
+                    <small style="color:var(--text-soft);">${getDateStr(e.timestamp)}</small>
                 </div>`;
         });
         const batch = writeBatch(db);
@@ -726,7 +1027,7 @@ window.logoutUser = () => {
         cancelBtn = document.createElement('button');
         cancelBtn.id = 'custom-alert-cancel-btn';
         cancelBtn.innerText = 'إلغاء';
-        cancelBtn.style.cssText = 'background:#555; margin-top:10px; color:white; border:none; padding:12px; border-radius:12px; width:100%; font-weight:bold;';
+        cancelBtn.style.cssText = 'background:var(--btn-secondary-bg); margin-top:10px; color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:12px; border-radius:12px; width:100%; font-weight:bold;';
         oldOkBtn.parentNode.appendChild(cancelBtn);
     }
     cancelBtn.style.display = 'block';
@@ -740,9 +1041,6 @@ window.logoutUser = () => {
         cancelBtn.style.display = 'none';
     };
 };
-document.getElementById('logout-btn').addEventListener('click', logoutUser);
-document.getElementById('leader-logout-btn').addEventListener('click', logoutUser);
-document.getElementById('super-logout-btn').addEventListener('click', logoutUser);
 
 function showSection(section) {
     loginSection.style.display = 'none'; dashboardSection.style.display = 'none'; leaderSection.style.display = 'none'; superAdminSection.style.display = 'none';
@@ -807,6 +1105,7 @@ async function checkUnreadNotifications() {
 }
 
 notifBtn.addEventListener('click', async () => {
+    ShineAudio.playGiftChime();
     notifModal.style.display = 'flex';
     resetModalScroll(notifModal);
     notifList.innerHTML = SPINNER_HTML;
@@ -883,10 +1182,11 @@ async function loadChildTasks() {
                 else if (submissionStatus === 'approved') buttonHtml = `<button class="task-btn" disabled style="background:#2ed573; cursor:not-allowed;">✅ تم القبول</button>`;
                 else if (submissionStatus === 'rejected') buttonHtml = `<button class="task-btn" style="background:#ff4757; cursor:pointer;">🔄 مرفوضة، ارفع تاني</button>`;
             }
-            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:#888;">+${data.xp} نجوم 🌟 | +${data.coins} شوكولاتة 🍫</small></div>${buttonHtml}`;
+            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${data.name}</span><br><small style="color:var(--text-soft);">+${data.xp} نجوم 🌟 | +${data.coins} شوكولاتة 🍫</small></div>${buttonHtml}`;
             
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
+                ShineAudio.playTaskOpen();
                 selectedTaskId = doc.id; selectedTaskName = data.name; selectedTaskXp = data.xp; selectedTaskCoins = data.coins;
                 modalTaskName.innerText = selectedTaskName; taskModal.style.display = 'flex'; resetModalScroll(taskModal);
             });
@@ -976,6 +1276,8 @@ submitTaskBtn.addEventListener('click', async () => {
         });
         await createNotification(currentChildId, `تم رفع صورة مهمة (${selectedTaskName}). ⏳`);
         await createLeaderNotification(`الطفل ${currentChildName} رفع صورة لمهمة (${selectedTaskName}).`, currentChildTeam);
+        ShineAudio.playTaskSuccess();
+        triggerConfetti();
         alert("عاش! الصورة اترفعت بنجاح وبأعلى وضوح.");
         taskModal.style.display = 'none';
         photoInput.value = '';
@@ -985,6 +1287,7 @@ submitTaskBtn.addEventListener('click', async () => {
         checkUnreadNotifications();
         loadChildTasks();
     } catch (error) {
+        ShineAudio.playErrorTone();
         alert("حصل خطأ: " + error.message);
     } finally {
         setButtonLoading(submitTaskBtn, false);
@@ -1031,10 +1334,12 @@ closeStoreBtn.addEventListener('click', () => storeModal.style.display = 'none')
 window.switchStoreTab = (tab, btn) => {
     const parent = btn.parentElement;
     parent.querySelectorAll('.store-tab-btn').forEach(b => {
-        b.style.background = 'rgba(255,255,255,0.1)';
+        b.style.background = 'var(--btn-secondary-bg)';
+        b.style.color = 'var(--btn-secondary-text)';
         b.classList.remove('active');
     });
     btn.style.background = 'var(--xmas-red)';
+    btn.style.color = '#fff';
     btn.classList.add('active');
 
     const personalDiv = document.getElementById('store-items');
@@ -1051,23 +1356,24 @@ window.switchStoreTab = (tab, btn) => {
 window.buyItem = async (itemId, itemName, price, btn) => {
     if (btn && btn.disabled) return;
     if(!confirm(`شراء ${itemName} بـ ${price} شوكولاتة؟`)) return;
-    if(currentChildCoins < price) return alert("معكش شوكولاتة كفاية!");
+    if(currentChildCoins < price) { ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
     setButtonLoading(btn, true, "جاري الشراء...");
     try {
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-price) });
         await addDoc(collection(db, "Purchases"), { childId: currentChildId, childName: currentChildName, itemName: itemName, price: price, timestamp: new Date(), delivered: false });
         await createNotification(currentChildId, `مبروك! اشتريت ${itemName}. تقدر تلاقيه في المستودع. 🎁`);
         await createLeaderNotification(`الطفل ${currentChildName} اشترى ${itemName} من السوق الشخصي.`, currentChildTeam);
+        ShineAudio.playTaskSuccess();
         alert("تم الشراء!"); currentChildCoins -= price; coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; storeModal.style.display = 'none'; checkUnreadNotifications();
-    } catch (error) { alert("خطأ: " + error.message); }
+    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + error.message); }
     finally { setButtonLoading(btn, false); }
 };
 
 donateBtn.addEventListener('click', async () => {
     if (donateBtn.disabled) return;
     const amount = parseInt(donateInput.value);
-    if (isNaN(amount) || amount <= 0) return alert("اكتب عدد شوكولاتة صحيح!");
-    if (amount > currentChildCoins) return alert("معكش شوكولاتة كفاية!");
+    if (isNaN(amount) || amount <= 0) { ShineAudio.playErrorTone(); return alert("اكتب عدد شوكولاتة صحيح!"); }
+    if (amount > currentChildCoins) { ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
     if(!confirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`)) return;
     setButtonLoading(donateBtn, true, "جاري التبرع...");
     try {
@@ -1076,8 +1382,9 @@ donateBtn.addEventListener('click', async () => {
         currentChildCoins -= amount; currentTeamCoins += amount;
         coinsValue.innerText = currentChildCoins; teamCoinsValue.innerText = currentTeamCoins; donateInput.value = "";
         await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} شوكولاتة للفريق.`, currentChildTeam);
+        ShineAudio.playTaskSuccess();
         alert("عاش! شكراً لتبرعك للفريق. ❤️");
-    } catch (error) { alert("خطأ: " + error.message); }
+    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + error.message); }
     finally { setButtonLoading(donateBtn, false); }
 });
 
@@ -1108,6 +1415,7 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
                 for (const member of teamMembers.docs) {
                      await createNotification(member.id, `مبروك! تمت الموافقة على شراء ${pData.itemName} للفريق. 🎁`);
                 }
+                ShineAudio.playTaskSuccess();
                 alert("تمت الموافقة من الجميع! تم خصم المبلغ وإضافة الهدية لمستودع الفرقة.");
             } else {
                 alert(`تم تسجيل موافقتك! (${currentVotes} من ${totalMembers}). بانتظار باقي الفريق.`);
@@ -1209,8 +1517,8 @@ closeMyInventoryBtn.addEventListener('click', () => myInventoryModal.style.displ
 window.switchInvTab = (tab, btn) => {
     const parent = btn.parentElement;
     parent.querySelectorAll('.inv-tab-btn').forEach(b => {
-        b.style.background = 'rgba(255,255,255,0.1)';
-        b.style.color = '#fff';
+        b.style.background = 'var(--btn-secondary-bg)';
+        b.style.color = 'var(--btn-secondary-text)';
         b.classList.remove('active');
     });
     btn.style.background = 'var(--xmas-gold)';
@@ -1309,9 +1617,9 @@ teamZoneBtn.addEventListener('click', async () => {
             const mLevel = calculateLevelForChild(mXp, currentChildTeam, mData.pin, mData.name).level;
             const isMe = mDoc.id === currentChildId;
             membersHtml += `
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid rgba(255,255,255,0.06); font-size:13px;">
-                    <span style="font-weight:bold; color:${isMe ? 'var(--xmas-gold)' : '#fff'};">${mData.name} ${isMe ? '(أنت)' : ''}</span>
-                    <span style="font-family:'Montserrat',sans-serif; color:#2ed573;">ليفل ${mLevel} (${mXp} 🌟)</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-subtle); font-size:13px;">
+                    <span style="font-weight:bold; color:${isMe ? 'var(--xmas-gold-text)' : 'var(--text-main)'};">${mData.name} ${isMe ? '(أنت)' : ''}</span>
+                    <span style="font-family:'Montserrat',sans-serif; color:var(--xmas-success);">ليفل ${mLevel} (${mXp} 🌟)</span>
                 </div>`;
         });
         if (teamMembersList) teamMembersList.innerHTML = membersHtml || emptyStateHtml("مفيش أعضاء في الفريق لسه");
@@ -1337,6 +1645,7 @@ async function checkLeaderNotifications() {
 }
 
 leaderNotifBtn.addEventListener('click', async () => {
+    ShineAudio.playGiftChime();
     leaderNotifModal.style.display = 'flex';
     resetModalScroll(leaderNotifModal);
     leaderNotifList.innerHTML = SPINNER_HTML;
@@ -1371,7 +1680,7 @@ async function loadLeaderArchive() {
     arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
     leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
     arch.forEach(a => {
-        leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${a.action}</strong><small>${a.details}</small><small style="color:#aaa;">${getDateStr(a.timestamp)}</small></div>`;
+        leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${a.action}</strong><small>${a.details}</small><small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small></div>`;
     });
 }
 
@@ -1430,7 +1739,7 @@ async function loadPendingTasks() {
             const card = document.createElement('div'); card.className = 'leader-card';
             card.innerHTML = `
                 <h3>${data.childName} - ${data.taskName}</h3>
-                <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                 <img src="${data.photoURL}">
                 <div class="action-btns">
                     <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}', this)">موافقة ✅</button>
@@ -1459,6 +1768,7 @@ window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
         }
         await createNotification(childId, `تمت الموافقة على مهمة (${taskName})! 🎉`);
         await logToArchive("قبول مهمة", `تم قبول مهمة (${taskName}) للطفل ${childData.name}`, childData.team || "All");
+        ShineAudio.playTaskSuccess();
         triggerConfetti();
         alert("تمت الموافقة!"); loadPendingTasks(); loadSuperPendingTasks(); loadLeaderArchive(); loadSuperArchive();
     } catch (error) { alert("خطأ: " + error.message); }
@@ -1501,10 +1811,10 @@ async function loadChildrenList() {
             card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'leader');
             card.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
-                    <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
+                    <h4 style="margin:0;">${data.name} <small style="color:var(--text-soft);">(${data.team || 'بدون فريق'})</small></h4>
+                    <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
                 </div>
-                <div style="font-size:12px; color:#666; margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
             `;
             childrenList.appendChild(card);
         }
@@ -1532,7 +1842,7 @@ async function loadSuperPendingTasks() {
             const card = document.createElement('div'); card.className = 'leader-card';
             card.innerHTML = `
                 <h3>${data.childName} - ${data.taskName}</h3>
-                <p style="font-size:12px; color:#888; margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                 <img src="${data.photoURL}">
                 <div class="action-btns">
                     <button class="approve-btn" onclick="approveTask('${docSnap.id}', '${data.childId}', ${data.xpReward}, ${data.coinsReward}, '${data.taskName}', this)">موافقة ✅</button>
@@ -1559,10 +1869,10 @@ async function loadSuperChildrenList() {
         card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'super');
         card.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h4 style="margin:0;">${data.name} <small style="color:#666;">(${data.team || 'بدون فريق'})</small></h4>
-                <span style="font-size:12px; color:#ff4757; font-weight:bold;">عرض الملف ⬅️</span>
+                <h4 style="margin:0;">${data.name} <small style="color:var(--text-soft);">(${data.team || 'بدون فريق'})</small></h4>
+                <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
             </div>
-            <div style="font-size:12px; color:#666; margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
         `;
         superChildrenList.appendChild(card);
     });
@@ -1611,7 +1921,7 @@ async function loadSuperArchive() {
                 <strong>${a.action} - فريق: ${a.teamName}</strong>
                 <small>${a.details}</small>
                 <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px;">
-                    <small style="color:#aaa;">${getDateStr(a.timestamp)}</small>
+                    <small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small>
                     <button onclick="deleteArchiveItem('${a.id}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ❌</button>
                 </div>
             </div>`;
@@ -1669,14 +1979,14 @@ window.openChildProfile = async (childId, mode = 'leader') => {
             subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
             subs.forEach(s => {
                 let status = s.status === 'approved' ? "✅ مقبولة" : (s.status === 'rejected' ? "❌ مرفوضة" : "⏳ معلقة");
-                tasksHtml += `<div style="font-size:12px; border-bottom:1px solid #444; padding:5px 0;">${s.taskName} - ${status} <small>(${getDateStr(s.timestamp)})</small></div>`;
+                tasksHtml += `<div style="font-size:12px; border-bottom:1px solid var(--border-subtle); padding:5px 0;">${s.taskName} - ${status} <small style="color:var(--text-soft);">(${getDateStr(s.timestamp)})</small></div>`;
             });
         }
 
         profileContent.innerHTML = `
             <div style="text-align:right;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                    <h3 style="color:#38bdf8; margin:0;">${child.name}</h3>
+                    <h3 style="color:var(--xmas-sky); margin:0;">${child.name}</h3>
                     <button onclick="toggleChildEditForm(true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ✏️</button>
                 </div>
                 
@@ -1685,36 +1995,36 @@ window.openChildProfile = async (childId, mode = 'leader') => {
                     <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${child.phone || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>العنوان:</b> ${child.address || 'غير مسجل'}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>تاريخ الميلاد:</b> ${child.dob || 'غير مسجل'}</p>
-                    <p style="font-size:13px; margin:4px 0 0 0;"><b>آخر دخول للتطبيق:</b> ${child.lastLogin ? `${getDateStr(child.lastLogin)} <small style="color:#ffb703;">(${getRelativeTimeStr(child.lastLogin)})</small>` : '<span style="color:#aaa;">لم يسجل دخول بعد</span>'}</p>
+                    <p style="font-size:13px; margin:4px 0 0 0;"><b>آخر دخول للتطبيق:</b> ${child.lastLogin ? `${getDateStr(child.lastLogin)} <small style="color:var(--xmas-gold-text);">(${getRelativeTimeStr(child.lastLogin)})</small>` : '<span style="color:var(--text-soft);">لم يسجل دخول بعد</span>'}</p>
                 </div>
 
-                <div id="child-edit-form" style="display:none; background:rgba(0,0,0,0.3); padding:10px; border-radius:5px; margin-bottom:10px; border:1px solid rgba(255,255,255,0.1);">
-                    <input type="text" id="edit-child-name" value="${child.name}" placeholder="الاسم" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                    <input type="text" id="edit-child-pin" value="${child.pin}" placeholder="الكود السري" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                    <input type="text" id="edit-child-team" value="${child.team}" placeholder="الفريق" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                    <input type="text" id="edit-child-phone" value="${child.phone || ''}" placeholder="التليفون" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                    <input type="text" id="edit-child-address" value="${child.address || ''}" placeholder="العنوان" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                    <input type="text" id="edit-child-dob" value="${child.dob || ''}" placeholder="تاريخ الميلاد" style="width:100%; margin-bottom:5px; padding:8px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
+                <div id="child-edit-form" style="display:none; background:var(--surface-subtle); padding:10px; border-radius:5px; margin-bottom:10px; border:1px solid var(--border-subtle);">
+                    <input type="text" id="edit-child-name" value="${child.name}" placeholder="الاسم" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                    <input type="text" id="edit-child-pin" value="${child.pin}" placeholder="الكود السري" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                    <input type="text" id="edit-child-team" value="${child.team}" placeholder="الفريق" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                    <input type="text" id="edit-child-phone" value="${child.phone || ''}" placeholder="التليفون" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                    <input type="text" id="edit-child-address" value="${child.address || ''}" placeholder="العنوان" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                    <input type="text" id="edit-child-dob" value="${child.dob || ''}" placeholder="تاريخ الميلاد" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                     <div style="display:flex; gap:5px;">
                         <button onclick="saveChildData('${childId}', this)" style="flex:1; background:#2ed573; color:white; border:none; padding:8px; border-radius:5px;">حفظ</button>
                         <button onclick="toggleChildEditForm(false)" style="flex:1; background:#ff4757; color:white; border:none; padding:8px; border-radius:5px;">إلغاء</button>
                     </div>
                 </div>
 
-                <hr style="border:0; border-top:1px solid #444; margin:10px 0;">
+                <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${child.xp||0} | <b>شوكولاتة:</b> ${child.coins||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.pin, child.name).level}</p>
                 
-                <hr style="border:0; border-top:1px solid #444; margin:10px 0;">
+                <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
-                <div style="max-height:100px; overflow-y:auto; background:rgba(0,0,0,0.3); padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.1);">${tasksHtml}</div>
+                <div style="max-height:100px; overflow-y:auto; background:var(--surface-subtle); padding:10px; border-radius:8px; border:1px solid var(--border-subtle);">${tasksHtml}</div>
 
-                <hr style="border:0; border-top:1px solid #444; margin:10px 0;">
-                <h4 style="margin-bottom:5px; color:#2ed573;">إرسال ظرف (نجوم/شوكولاتة):</h4>
-                <select id="env-type" style="width:100%; padding:8px; margin-bottom:5px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px;">
+                <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
+                <h4 style="margin-bottom:5px; color:var(--xmas-success);">إرسال ظرف (نجوم/شوكولاتة):</h4>
+                <select id="env-type" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
                     <option value="xp">نجوم (XP)</option><option value="coins">شوكولاتة (Coins)</option>
                 </select>
-                <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
-                <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:rgba(0,0,0,0.4); color:white; border:1px solid #444; border-radius:5px; box-sizing:border-box;">
+                <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                 <button onclick="sendEnvelope('${childId}', this)" style="background:#2ed573; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer;">إرسال الظرف ✉️</button>
             </div>
         `;
@@ -1942,7 +2252,7 @@ async function loadLevelConfigsList() {
     const container = document.getElementById('level-configs-list');
     if (!container) return;
     if (cachedLevelConfigs.length === 0) {
-        container.innerHTML = `<small style="color:#aaa;">الافتراضي الحالي: 100 نجمة لكل مستوى.</small>`;
+        container.innerHTML = `<small style="color:var(--text-soft);">الافتراضي الحالي: 100 نجمة لكل مستوى.</small>`;
         return;
     }
     container.innerHTML = cachedLevelConfigs.map(c => {
@@ -2061,7 +2371,7 @@ async function loadAvailableTasks() {
         const div = document.createElement('div'); div.className = "mini-task";
         const childrenStr = Array.isArray(data.targetChildren) ? data.targetChildren.join(', ') : (data.targetChildren || '');
         let targetBadge = data.targetType === 'team' ? `🏰 فرقة: ${data.targetTeam}` : (data.targetType === 'children' ? `👤 ${childrenStr}` : '🌟 للكل');
-        div.innerHTML = `<span style="text-align:right;">${data.name} (🌟:${data.xp} | 🍫:${data.coins}) - ${typeTxt}<br><small style="color:var(--xmas-gold);">${targetBadge}</small></span>
+        div.innerHTML = `<span style="text-align:right;">${data.name} (🌟:${data.xp} | 🍫:${data.coins}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${targetBadge}</small></span>
                          <div>
                             <button onclick="editTask('${docSnap.id}', '${data.name}', ${data.xp}, ${data.coins}, '${data.type}', '${data.recurring}', '${data.taskDate||''}', '${data.dayOfWeek||0}', '${data.targetType||'all'}', '${data.targetTeam||''}', '${childrenStr}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
                             <button onclick="deleteTask('${docSnap.id}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
@@ -2407,6 +2717,11 @@ async function checkLiveUpdateForChild() {
             banner.style.display = 'none';
         } else {
             verSpan.innerText = liveVer;
+            const appUpdateLink = document.getElementById('app-update-link');
+            if (appUpdateLink) {
+                const basePortal = getPublicPortalUrl(false);
+                appUpdateLink.href = `${basePortal}?v=${encodeURIComponent(liveVer)}`;
+            }
             banner.style.display = 'flex';
         }
     } else {
@@ -2943,11 +3258,165 @@ if (superRefreshBtn) {
     });
 }
 
+// --- نافذة التفضيلات (تاب جواها تاب للأصوات + ثيم الكريسماس) ---
+const preferencesModal = document.getElementById('preferences-modal');
+const closePrefsBtn = document.getElementById('close-prefs-btn');
+const prefMasterToggle = document.getElementById('pref-master-toggle');
+const prefBgmToggle = document.getElementById('pref-bgm-toggle');
+const prefBgmVol = document.getElementById('pref-bgm-vol');
+const prefBgmVolVal = document.getElementById('pref-bgm-vol-val');
+const prefBellToggle = document.getElementById('pref-bell-toggle');
+const prefFxToggle = document.getElementById('pref-fx-toggle');
+const prefFxVol = document.getElementById('pref-fx-vol');
+const prefFxVolVal = document.getElementById('pref-fx-vol-val');
+const testBellBtn = document.getElementById('test-bell-btn');
+const testFxBtn = document.getElementById('test-fx-btn');
+const themeDarkBtn = document.getElementById('theme-dark-btn');
+const themeLightBtn = document.getElementById('theme-light-btn');
+const prefSnowToggle = document.getElementById('pref-snow-toggle');
+const prefsLogoutBtn = document.getElementById('prefs-logout-btn');
+
+function setToggleBtnState(btn, isOn) {
+    if (!btn) return;
+    btn.classList.toggle('on', !!isOn);
+    btn.innerText = isOn ? 'شغال ✅' : 'متوقف 🔇';
+}
+
+function syncPrefsUI() {
+    setToggleBtnState(prefMasterToggle, shinePrefs.masterEnabled);
+    setToggleBtnState(prefBgmToggle, shinePrefs.bgmEnabled);
+    setToggleBtnState(prefBellToggle, shinePrefs.bellEnabled);
+    setToggleBtnState(prefFxToggle, shinePrefs.fxEnabled);
+    if (prefSnowToggle) {
+        prefSnowToggle.classList.toggle('on', !!shinePrefs.snowEnabled);
+        prefSnowToggle.innerText = shinePrefs.snowEnabled ? 'شغال ❄️' : 'متوقف';
+    }
+    if (prefBgmVol) prefBgmVol.value = shinePrefs.bgmVolume;
+    if (prefBgmVolVal) prefBgmVolVal.innerText = `${shinePrefs.bgmVolume}%`;
+    if (prefFxVol) prefFxVol.value = shinePrefs.fxVolume;
+    if (prefFxVolVal) prefFxVolVal.innerText = `${shinePrefs.fxVolume}%`;
+    if (themeDarkBtn) themeDarkBtn.classList.toggle('active', shinePrefs.theme !== 'light');
+    if (themeLightBtn) themeLightBtn.classList.toggle('active', shinePrefs.theme === 'light');
+    if (prefsLogoutBtn) {
+        const isLoggedIn = loginSection && loginSection.style.display === 'none';
+        prefsLogoutBtn.style.display = isLoggedIn ? 'flex' : 'none';
+    }
+}
+syncPrefsUI();
+
+document.querySelectorAll('.prefs-trigger-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        if (!preferencesModal) return;
+        syncPrefsUI();
+        preferencesModal.style.display = 'flex';
+        resetModalScroll(preferencesModal);
+    });
+});
+if (prefsLogoutBtn && preferencesModal) {
+    prefsLogoutBtn.addEventListener('click', () => {
+        preferencesModal.style.display = 'none';
+        logoutUser();
+    });
+}
+if (closePrefsBtn && preferencesModal) {
+    closePrefsBtn.addEventListener('click', () => { preferencesModal.style.display = 'none'; });
+}
+
+document.querySelectorAll('.prefs-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const target = btn.dataset.prefsTab;
+        document.querySelectorAll('.prefs-tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const soundPanel = document.getElementById('prefs-panel-sound');
+        const themePanel = document.getElementById('prefs-panel-theme');
+        if (soundPanel) soundPanel.style.display = target === 'sound' ? 'block' : 'none';
+        if (themePanel) themePanel.style.display = target === 'theme' ? 'block' : 'none';
+    });
+});
+
+document.querySelectorAll('.prefs-subtab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        const sub = btn.dataset.soundSub;
+        document.querySelectorAll('.prefs-subtab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        ['bgm', 'bells', 'fx'].forEach(key => {
+            const p = document.getElementById(`sound-subpanel-${key}`);
+            if (p) p.style.display = key === sub ? 'block' : 'none';
+        });
+    });
+});
+
+if (prefMasterToggle) {
+    prefMasterToggle.addEventListener('click', () => {
+        shinePrefs.masterEnabled = !shinePrefs.masterEnabled;
+        saveShinePrefs(); syncPrefsUI(); ShineAudio.updateSettings();
+        if (shinePrefs.masterEnabled) ShineAudio.playBell();
+    });
+}
+if (prefBgmToggle) {
+    prefBgmToggle.addEventListener('click', () => {
+        shinePrefs.bgmEnabled = !shinePrefs.bgmEnabled;
+        saveShinePrefs(); syncPrefsUI(); ShineAudio.updateSettings();
+    });
+}
+if (prefBgmVol) {
+    prefBgmVol.addEventListener('input', (e) => {
+        shinePrefs.bgmVolume = parseInt(e.target.value, 10) || 0;
+        if (prefBgmVolVal) prefBgmVolVal.innerText = `${shinePrefs.bgmVolume}%`;
+        saveShinePrefs(); ShineAudio.updateSettings();
+    });
+}
+if (prefBellToggle) {
+    prefBellToggle.addEventListener('click', () => {
+        shinePrefs.bellEnabled = !shinePrefs.bellEnabled;
+        saveShinePrefs(); syncPrefsUI();
+        if (shinePrefs.bellEnabled && shinePrefs.masterEnabled) ShineAudio.playBell(true);
+    });
+}
+if (prefFxToggle) {
+    prefFxToggle.addEventListener('click', () => {
+        shinePrefs.fxEnabled = !shinePrefs.fxEnabled;
+        saveShinePrefs(); syncPrefsUI();
+        if (shinePrefs.fxEnabled && shinePrefs.masterEnabled) ShineAudio.playGiftChime(true);
+    });
+}
+if (prefFxVol) {
+    prefFxVol.addEventListener('input', (e) => {
+        shinePrefs.fxVolume = parseInt(e.target.value, 10) || 0;
+        if (prefFxVolVal) prefFxVolVal.innerText = `${shinePrefs.fxVolume}%`;
+        saveShinePrefs(); ShineAudio.updateSettings();
+    });
+}
+if (testBellBtn) {
+    testBellBtn.addEventListener('click', () => { ShineAudio.playBell(true); });
+}
+if (testFxBtn) {
+    testFxBtn.addEventListener('click', () => { ShineAudio.playTaskSuccess(true); });
+}
+if (themeDarkBtn) {
+    themeDarkBtn.addEventListener('click', () => {
+        shinePrefs.theme = 'dark';
+        saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+    });
+}
+if (themeLightBtn) {
+    themeLightBtn.addEventListener('click', () => {
+        shinePrefs.theme = 'light';
+        saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+    });
+}
+if (prefSnowToggle) {
+    prefSnowToggle.addEventListener('click', () => {
+        shinePrefs.snowEnabled = !shinePrefs.snowEnabled;
+        saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+    });
+}
+
 // إغلاق أي شاشة منبثقة بالضغط في المنطقة الداكنة خارج المربع
 [
     taskModal, notifModal, envModal, storeModal, teamZoneModal,
     myInventoryModal, teamInventoryModal, leaderboardModal,
-    leaderNotifModal, childProfileModal, pickerModal, customAlertModal
+    leaderNotifModal, childProfileModal, pickerModal, preferencesModal, customAlertModal
 ].forEach(modal => {
     if (!modal) return;
     modal.addEventListener('click', (e) => {
@@ -2987,8 +3456,16 @@ document.addEventListener('contextmenu', (e) => {
     }
 });
 
-// تفاعل فوري بالضغط لكل العناصر والأيقونات حتى التي لا تفتح شاشات
+// تفاعل فوري بالضغط لكل العناصر والأيقونات مع عدم تداخل الأصوات عند وجود صوت مخصص للعنصر
 document.addEventListener('pointerdown', (e) => {
+    ShineAudio.unlock();
+    const tapBtn = e.target.closest('button, .tab-btn, .prefs-tab-btn, .prefs-subtab-btn, .store-tab-btn, .inv-tab-btn, .festive-card, .icon-btn, .task-btn, .picker-row, .child-manage-card');
+    if (tapBtn && !tapBtn.disabled && !e.target.closest('input[type="range"]')) {
+        const hasOwnSound = !!tapBtn.closest('[data-own-sound="1"], .task-btn, .buy-btn, .approve-btn, #env-btn, #notif-btn, #leader-notif-btn, #submit-task-btn, #donate-btn, #test-bell-btn, #test-fx-btn');
+        if (!hasOwnSound) {
+            ShineAudio.playBell();
+        }
+    }
     const el = e.target.closest('.stat-card, .level-container, .leader-info-box, .task-card, .mini-task, .notif-item, .inventory-item, .lb-item, .section-title, .main-logo, .festive-title, .festive-card, .icon-btn, button');
     if (!el || el.disabled) return;
     el.classList.remove('pop-feedback');

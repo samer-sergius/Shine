@@ -9,19 +9,50 @@
     <meta property="og:description" content="SHINE youth tasks, rewards, and team management application">
     <link rel="icon" type="image/png" href="./icon-512.png">
     <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&family=Montserrat:wght@500;700;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=8">
+    <script>
+        (function(){
+            try {
+                var raw = localStorage.getItem('shine_prefs_v2') || localStorage.getItem('shine_prefs_v1');
+                if (raw) {
+                    var p = JSON.parse(raw);
+                    if (p && p.theme === 'light') document.documentElement.classList.add('light-theme');
+                }
+            } catch (e) {}
+        })();
+    </script>
+    <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
-    <div id="splash-screen" style="position: fixed; inset: 0; background: linear-gradient(135deg, #0f2027, #203a43, #2c5364); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; color: white; transition: opacity 0.4s ease;">
+    <div id="splash-screen" style="position: fixed; inset: 0; background: var(--bg-gradient); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; color: var(--text-main); transition: opacity 0.4s ease;">
         <img src="./icon-512.png" alt="SHINE" style="width: 82px; height: 82px; border-radius: 20px; margin-bottom: 12px; box-shadow: 0 10px 26px rgba(0,0,0,0.45); border: 1px solid rgba(255,183,3,0.4);">
-        <h1 style="font-size: 42px; font-weight: 900; color: var(--xmas-gold); margin-bottom: 10px; font-family: 'Montserrat', sans-serif;">SHINE</h1>
-        <div style="width: 45px; height: 45px; border: 4px solid rgba(255,255,255,0.2); border-top-color: var(--xmas-red); border-radius: 50%; animation: shine-spin 0.8s linear infinite; margin-bottom: 15px;"></div>
-        <p style="font-size: 15px; color: #ddd; font-family: 'Cairo', sans-serif;">جاري تحضير هداياك ومهامك يا بطل... 🎁</p>
+        <h1 style="font-size: 42px; font-weight: 900; color: var(--xmas-gold-text); margin-bottom: 10px; font-family: 'Montserrat', sans-serif;">SHINE</h1>
+        <div style="width: 45px; height: 45px; border: 4px solid var(--border-subtle); border-top-color: var(--xmas-red); border-radius: 50%; animation: shine-spin 0.8s linear infinite; margin-bottom: 15px;"></div>
+        <p style="font-size: 15px; color: var(--text-muted); font-family: 'Cairo', sans-serif;">جاري تحضير هداياك ومهامك يا بطل... 🎁</p>
+    </div>
+    <div class="snowflakes" aria-hidden="true">
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+        <div class="snowflake">❄</div><div class="snowflake">❅</div>
+        <div class="snowflake">❆</div><div class="snowflake">❄</div>
+        <div class="snowflake">❅</div><div class="snowflake">❆</div>
+        <div class="snowflake">❄</div><div class="snowflake">❅</div>
+        <div class="snowflake">❆</div><div class="snowflake">❄</div>
     </div>
     <div class="container">
+        <div class="fairy-lights" aria-hidden="true">
+            <span class="bulb b-gold"></span>
+            <span class="bulb b-red"></span>
+            <span class="bulb b-green"></span>
+            <span class="bulb b-sky"></span>
+            <span class="bulb b-gold"></span>
+            <span class="bulb b-red"></span>
+            <span class="bulb b-green"></span>
+            <span class="bulb b-sky"></span>
+            <span class="bulb b-gold"></span>
+        </div>
         <!-- قسم تسجيل الدخول -->
         <div id="login-section">
+            <button id="login-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر" style="position:absolute; top:0; left:0;">⚙️</button>
             <img src="./icon-512.png" alt="SHINE" style="width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 8px; display: block; box-shadow: 0 8px 20px rgba(0,0,0,0.35); border: 1px solid rgba(255,183,3,0.35);">
             <h1 class="main-logo">SHINE</h1>
             <h2>ادخل رقمك السري</h2>
@@ -45,40 +76,32 @@
 
         <!-- لوحة تحكم الطفل -->
         <div id="dashboard-section" style="display: none;">
-            <div class="snowflakes" aria-hidden="true">
-                <div class="snowflake">❅</div><div class="snowflake">❆</div>
-                <div class="snowflake">❄</div><div class="snowflake">❅</div>
-                <div class="snowflake">❆</div><div class="snowflake">❄</div>
-                <div class="snowflake">❅</div><div class="snowflake">❆</div>
-                <div class="snowflake">❄</div><div class="snowflake">❅</div>
-            </div>
-
             <div class="header-bar">
                 <div>
                     <h1 id="welcome-name" class="festive-title">أهلاً بك</h1>
                     <p class="english-subtitle">MERRY CHRISTMAS</p>
                 </div>
                 <div class="header-icons">
-                    <button id="env-btn" class="icon-btn">🎁 <span id="env-badge">0</span></button>
-                    <button id="notif-btn" class="icon-btn">🦌 <span id="notif-badge">0</span></button>
-                    <button id="logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                    <button id="env-btn" class="icon-btn" data-own-sound="1" title="الهدايا">🎁 <span id="env-badge">0</span></button>
+                    <button id="notif-btn" class="icon-btn" data-own-sound="1" title="الإشعارات">🦌 <span id="notif-badge">0</span></button>
+                    <button id="child-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
                 </div>
             </div>
 
-            <div id="app-update-banner" style="display:none; background:linear-gradient(135deg, rgba(42,157,143,0.28), rgba(255,183,3,0.18)); border:1px solid rgba(255,183,3,0.5); border-radius:12px; padding:10px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px;">
-                <div style="text-align:right; font-size:13px; color:#fff; line-height:1.4; flex:1;">
-                    <strong style="color:var(--xmas-gold); display:block;">تحديث جديد متاح لـ SHINE (<span id="app-update-ver"></span>) 🎄</strong>
-                    <span style="font-size:11.5px; color:#d8e6ed;">اضغط لتحميل أحدث إصدار وتثبيته</span>
+            <div id="app-update-banner" style="display:none; border-radius:12px; padding:10px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px;">
+                <div style="text-align:right; font-size:13px; color:var(--text-main); line-height:1.4; flex:1;">
+                    <strong style="color:var(--xmas-gold-text); display:block;">تحديث جديد متاح لـ SHINE (<span id="app-update-ver"></span>) 🎄</strong>
+                    <span style="font-size:11.5px; color:var(--text-muted);">اضغط لتحميل أحدث إصدار وتثبيته</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
                     <a id="app-update-link" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="background:var(--xmas-green); color:#fff; text-decoration:none; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:bold; white-space:nowrap;">تحديث 📲</a>
-                    <button type="button" id="close-update-banner-btn" style="background:transparent; border:none; color:#bbb; font-size:16px; cursor:pointer; padding:2px 6px; line-height:1;" title="إغلاق">✕</button>
+                    <button type="button" id="close-update-banner-btn" style="background:transparent; border:none; color:var(--text-soft); font-size:16px; cursor:pointer; padding:2px 6px; line-height:1;" title="إغلاق">✕</button>
                 </div>
             </div>
 
             <div class="leader-info-box" style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="color:#ccc;">القائد: <strong id="child-leader-name" style="color:var(--xmas-gold);">جاري التحميل...</strong></span>
-                <span style="color:#ccc;">الفريق: <strong id="child-team-display" style="color:var(--xmas-gold);">-</strong></span>
+                <span>القائد: <strong id="child-leader-name">جاري التحميل...</strong></span>
+                <span>الفريق: <strong id="child-team-display">-</strong></span>
             </div>
             
             <div class="stats-container">
@@ -128,8 +151,8 @@
                 <h1>لوحة القائد</h1>
                 <div class="header-icons">
                     <button id="leader-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
-                    <button id="leader-notif-btn" class="icon-btn">🦌 <span id="leader-notif-badge">0</span></button>
-                    <button id="leader-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                    <button id="leader-notif-btn" class="icon-btn" data-own-sound="1">🦌 <span id="leader-notif-badge">0</span></button>
+                    <button id="leader-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
                 </div>
             </div>
             
@@ -161,7 +184,7 @@
                 <h1>لوحة القائد الأعلى</h1>
                 <div class="header-icons">
                     <button id="super-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
-                    <button id="super-logout-btn" class="icon-btn" title="تسجيل خروج">🚪</button>
+                    <button id="super-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
                 </div>
             </div>
             
@@ -222,36 +245,36 @@
                         <select id="new-task-recurring"><option value="yes">قابلة للتكرار</option><option value="no">لمرة واحدة</option></select>
                     </div>
 
-                    <label style="display:block; text-align:right; font-size:13px; margin:8px 0 3px 0; color:#ddd;">استهداف المهمة:</label>
-                    <select id="new-task-target-type" onchange="toggleTaskTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px;">
+                    <label style="display:block; text-align:right; font-size:13px; margin:8px 0 3px 0; color:var(--text-muted);">استهداف المهمة:</label>
+                    <select id="new-task-target-type" onchange="toggleTaskTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
                         <option value="all">كل الأطفال 🌟</option>
                         <option value="team">فرقة معينة 🏰</option>
                         <option value="children">أطفال معينين (بالاسم) 👤</option>
                     </select>
                     <div id="task-target-team-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
-                        <input type="text" id="new-task-target-team" readonly onclick="openSelectionModal('task-team')" placeholder="اضغط لاختيار الفرقة المستهدفة" style="flex:1; margin-bottom:0; padding:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                        <input type="text" id="new-task-target-team" readonly onclick="openSelectionModal('task-team')" placeholder="اضغط لاختيار الفرقة المستهدفة" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
                         <button type="button" onclick="openSelectionModal('task-team')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
                     </div>
                     <div id="task-target-children-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
-                        <input type="text" id="new-task-target-children" readonly onclick="openSelectionModal('task-children')" placeholder="اضغط لاختيار الأطفال" style="flex:1; margin-bottom:0; padding:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                        <input type="text" id="new-task-target-children" readonly onclick="openSelectionModal('task-children')" placeholder="اضغط لاختيار الأطفال" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
                         <button type="button" onclick="openSelectionModal('task-children')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
                     </div>
 
                     <button id="add-task-btn" style="margin-top:10px;">إضافة المهمة</button>
-                    <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
 
-                    <div style="background:rgba(255,255,255,0.05); padding:12px; border-radius:12px; margin-top:15px; text-align:right; border:1px solid rgba(255,255,255,0.1);">
-                        <h4 style="margin:0 0 8px 0; font-size:14px; color:var(--xmas-gold);">⚙️ تخصيص نقاط المستوى التالي (XP per Level):</h4>
-                        <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:8px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px;">
+                    <div style="background:var(--surface-subtle); padding:12px; border-radius:12px; margin-top:15px; text-align:right; border:1px solid var(--border-subtle);">
+                        <h4 style="margin:0 0 8px 0; font-size:14px; color:var(--xmas-gold-text);">⚙️ تخصيص نقاط المستوى التالي (XP per Level):</h4>
+                        <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:8px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
                             <option value="all">كل الأبطال (افتراضي عام)</option>
                             <option value="team">فرقة معينة</option>
                             <option value="child">طفل أو عدة أطفال (بالاسم)</option>
                         </select>
                         <div id="level-target-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
-                            <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                            <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
                             <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:8px 12px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
                         </div>
-                        <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:8px; margin-bottom:8px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:8px; box-sizing:border-box;">
+                        <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:8px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box;">
                         <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:8px; border:none; border-radius:8px; font-weight:bold; cursor:pointer; color:#fff;">حفظ إعداد المستوى ✅</button>
                         <div id="level-configs-list" style="margin-top:10px;"></div>
                     </div>
@@ -332,50 +355,50 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
                         <h3 style="margin:0;">إدارة صفحة التعريف وإصدارات الـ APK 🌐</h3>
                         <div style="display:flex; gap:6px; align-items:center;">
-                            <a id="open-live-site-btn" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية ↗</a>
-                            <button type="button" id="copy-live-link-btn" style="background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); color:#fff; font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط صفحة الشباب">📋 نسخ</button>
+                            <a id="open-live-site-btn" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold-text); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية ↗</a>
+                            <button type="button" id="copy-live-link-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط صفحة الشباب">📋 نسخ</button>
                         </div>
                     </div>
-                    <div style="font-size:11px; color:#88a0b0; direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html</div>
+                    <div style="font-size:11px; color:var(--text-soft); direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html</div>
 
                     <div style="background:rgba(46,213,115,0.12); border:1px solid rgba(46,213,115,0.38); border-radius:10px; padding:10px 12px; margin-bottom:14px; text-align:right; font-size:12.5px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-                            <strong style="color:#2ed573;">الإصدار المعتمد والظاهر للشباب حالياً ✅</strong>
-                            <span id="live-status-version" style="font-family:'Montserrat',sans-serif; font-weight:bold; color:var(--xmas-gold);">لم يُنشر بعد</span>
+                            <strong style="color:var(--xmas-success);">الإصدار المعتمد والظاهر للشباب حالياً ✅</strong>
+                            <span id="live-status-version" style="font-family:'Montserrat',sans-serif; font-weight:bold; color:var(--xmas-gold-text);">لم يُنشر بعد</span>
                         </div>
-                        <div id="live-status-url" style="color:#b8ced8; font-size:11.5px; word-break:break-all;">لا يوجد رابط APK منشور للشباب حتى الآن.</div>
-                        <div id="live-status-date" style="color:#96b0bc; font-size:11px; margin-top:3px;"></div>
+                        <div id="live-status-url" style="color:var(--text-muted); font-size:11.5px; word-break:break-all;">لا يوجد رابط APK منشور للشباب حتى الآن.</div>
+                        <div id="live-status-date" style="color:var(--text-soft); font-size:11px; margin-top:3px;"></div>
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
-                        <strong style="font-size:13px; color:var(--xmas-gold);">منطقة التجربة والتجهيز للقادة 🧪</strong>
+                        <strong style="font-size:13px; color:var(--xmas-gold-text);">منطقة التجربة والتجهيز للقادة 🧪</strong>
                         <div style="display:flex; gap:6px; align-items:center;">
-                            <a id="open-preview-site-btn" href="https://samer-sergius.github.io/Shine/download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:#38bdf8; text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) ↗</a>
-                            <button type="button" id="copy-preview-link-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc; font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط التجربة للقادة">📋 نسخ</button>
+                            <a id="open-preview-site-btn" href="https://samer-sergius.github.io/Shine/download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-sky); text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) ↗</a>
+                            <button type="button" id="copy-preview-link-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); color:var(--xmas-sky); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط التجربة للقادة">📋 نسخ</button>
                         </div>
                     </div>
-                    <div style="font-size:11px; color:#88a0b0; direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html?preview=1</div>
+                    <div style="font-size:11px; color:var(--text-soft); direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html?preview=1</div>
 
-                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">العنوان المختصر للتطبيق:</label>
+                    <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">العنوان المختصر للتطبيق:</label>
                     <input type="text" id="site-tagline-input" placeholder="مثال: رحلة المهام والنجوم والمكافآت للأبطال والفرق">
 
-                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">التعريف بالتطبيق (الكلام اللي يظهر للناس):</label>
+                    <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">التعريف بالتطبيق (الكلام اللي يظهر للناس):</label>
                     <textarea id="site-desc-input" rows="4" placeholder="اكتب هنا نبذة تعريفية عن فكرة SHINE وأهدافه..."></textarea>
 
-                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">رقم الإصدار التجريبي (مثال: V.2.1):</label>
+                    <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">رقم الإصدار التجريبي (مثال: V.2.1):</label>
                     <input type="text" id="site-apk-version-input" placeholder="مثال: V.2.1">
 
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:6px;">
-                        <label style="font-size:12px; color:#ccc;">رابط ملف الـ APK التجريبي من GitHub:</label>
-                        <button type="button" id="fetch-gh-release-btn" style="background:rgba(56,189,248,0.18); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; padding:4px 9px; border-radius:7px; font-size:11.5px; width:auto; margin:0; cursor:pointer;">جلب آخر APK من GitHub 🔄</button>
+                        <label style="font-size:12px; color:var(--text-muted);">رابط ملف الـ APK التجريبي من GitHub:</label>
+                        <button type="button" id="fetch-gh-release-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:var(--xmas-sky); padding:4px 9px; border-radius:7px; font-size:11.5px; width:auto; margin:0; cursor:pointer;">جلب آخر APK من GitHub 🔄</button>
                     </div>
                     <input type="text" id="site-apk-url-input" dir="ltr" placeholder="https://github.com/samer-sergius/Shine/releases/download/...">
 
-                    <label style="display:block; font-size:12px; color:#ccc; margin-bottom:4px;">ملاحظات التحديث (ما الجديد في هذا الإصدار؟):</label>
+                    <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">ملاحظات التحديث (ما الجديد في هذا الإصدار؟):</label>
                     <textarea id="site-apk-notes-input" rows="3" placeholder="اكتب هنا الحاجات الجديدة في التحديث ده..."></textarea>
 
                     <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
-                        <button type="button" id="save-site-config-btn" style="background:rgba(255,255,255,0.14); border:1px solid rgba(255,255,255,0.25); color:#fff; margin:0;">حفظ للتجربة فقط (لا يظهر للشباب) 🧪</button>
+                        <button type="button" id="save-site-config-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); margin:0;">حفظ للتجربة فقط (لا يظهر للشباب) 🧪</button>
                         <button type="button" id="publish-live-release-btn" style="background:var(--xmas-gold); color:#000; font-weight:bold; margin:0;">اعتماد ونشر هذا الإصدار لكل الشباب الآن 🚀</button>
                     </div>
                 </div>
@@ -383,33 +406,133 @@
         </div>
     </div>
     
-    <div id="app-version-tag" style="text-align: center; font-size: 12px; color: #666; margin-bottom: 20px;">الإصدار V.2.10</div>
+    <div id="app-version-tag" style="text-align: center; font-size: 12px; color: var(--text-soft); margin-bottom: 20px;">الإصدار V.2.10</div>
 
     <!-- المودالز -->
     <div id="task-modal">
         <div class="modal-content" style="max-height:85vh; overflow-y:auto;">
             <h2>مهمة: <span id="modal-task-name"></span></h2>
-            <p style="margin: 4px 0 10px; font-size: 14px; color: #ddd;">ارفع صورة الإثبات 📸</p>
-            <div style="background: rgba(42, 157, 143, 0.15); border: 1px dashed var(--xmas-green); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
+            <p style="margin: 4px 0 10px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸</p>
+            <div style="background: rgba(42, 157, 143, 0.14); border: 1px dashed var(--xmas-green); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
                 <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
                 <div id="scanner-status" style="display: none; margin-top: 10px; text-align: center;">
-                    <div style="font-size: 12.5px; color: var(--xmas-gold); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
-                    <img id="scanner-preview-img" style="max-width: 100%; max-height: 180px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
-                    <div id="scanner-size-info" style="font-size: 11.5px; color: #2ed573;"></div>
+                    <div style="font-size: 12.5px; color: var(--xmas-gold-text); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
+                    <img id="scanner-preview-img" style="max-width: 100%; max-height: 180px; border-radius: 8px; border: 1px solid var(--border-input); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
+                    <div id="scanner-size-info" style="font-size: 11.5px; color: var(--xmas-success);"></div>
                 </div>
             </div>
-            <button id="submit-task-btn">إرسال للقائد 🚀</button>
-            <button id="close-modal" style="background: rgba(255,255,255,0.15); margin-top: 6px;">إلغاء</button>
+            <button id="submit-task-btn" data-own-sound="1">إرسال للقائد 🚀</button>
+            <button id="close-modal" style="margin-top: 6px;">إلغاء</button>
         </div>
     </div>
     <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
     <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
-    <div id="store-modal"><div class="modal-content" style="max-height:85vh;"><h2>عجلة بابا نويل 🛷</h2><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:rgba(255,255,255,0.1); color:#fff; font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 10px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper" style="overflow-y:auto; flex:1;"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div><button id="close-store-btn">إغلاق</button></div></div>
-    <div id="team-zone-modal"><div class="modal-content" style="max-height:88vh;"><h2>بيت الفريق 🏡</h2><div style="background:rgba(0,0,0,0.3); padding:12px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid rgba(255,255,255,0.1);"><h3 id="team-zone-name" style="color:var(--xmas-gold); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:#ddd;">القائد المسؤول: <strong id="team-leader-display" style="color:#38bdf8;">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:#ddd;">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><h4 style="text-align:right; margin:0 0 5px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="max-height:130px; overflow-y:auto; margin-bottom:12px; background:rgba(255,255,255,0.04); padding:8px; border-radius:10px; border:1px solid rgba(255,255,255,0.05);"></div><div style="background:rgba(42,157,143,0.15); padding:10px; border-radius:10px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; display:flex; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid #ccc; background:rgba(0,0,0,0.4); color:#fff;"><button id="donate-btn">تأكيد التبرع</button></div></div><button id="close-team-zone-btn" style="margin-top:10px;">إغلاق</button></div></div>
-    <div id="my-inventory-modal"><div class="modal-content" style="max-height:85vh;"><h2>المستودعات 🎒</h2><div style="display:flex; gap:5px; margin-bottom:10px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:rgba(255,255,255,0.1); color:#fff; font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper" style="overflow-y:auto; flex:1;"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
+    <div id="store-modal"><div class="modal-content" style="max-height:85vh;"><h2>عجلة بابا نويل 🛷</h2><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 10px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper" style="overflow-y:auto; flex:1;"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div><button id="close-store-btn">إغلاق</button></div></div>
+    <div id="team-zone-modal"><div class="modal-content" style="max-height:88vh;"><h2>بيت الفريق 🏡</h2><div style="background:var(--surface-subtle); padding:12px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid var(--border-subtle);"><h3 id="team-zone-name" style="color:var(--xmas-gold-text); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:var(--text-muted);">القائد المسؤول: <strong id="team-leader-display" style="color:var(--xmas-sky);">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:var(--text-muted);">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><h4 style="text-align:right; margin:0 0 5px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="max-height:130px; overflow-y:auto; margin-bottom:12px; background:var(--surface-subtle); padding:8px; border-radius:10px; border:1px solid var(--border-subtle);"></div><div style="background:rgba(42,157,143,0.14); padding:10px; border-radius:10px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; display:flex; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main);"><button id="donate-btn" data-own-sound="1">تأكيد التبرع</button></div></div><button id="close-team-zone-btn" style="margin-top:10px;">إغلاق</button></div></div>
+    <div id="my-inventory-modal"><div class="modal-content" style="max-height:85vh;"><h2>المستودعات 🎒</h2><div style="display:flex; gap:5px; margin-bottom:10px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper" style="overflow-y:auto; flex:1;"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
     <div id="team-inventory-modal" style="display:none;"></div>
-    <div id="leaderboard-modal"><div class="modal-content"><h2>مرتبة الشرف 🏆</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold);">-</strong></p><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:#38bdf8;">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:15px; max-height:160px; overflow-y:auto;"></div><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:#38bdf8;">ترتيب الفرق:</h3><div id="teams-lb-list" style="max-height:130px; overflow-y:auto;"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
+    <div id="leaderboard-modal"><div class="modal-content"><h2>مرتبة الشرف 🏆</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold-text);">-</strong></p><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:var(--xmas-sky);">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:15px; max-height:160px; overflow-y:auto;"></div><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:var(--xmas-sky);">ترتيب الفرق:</h3><div id="teams-lb-list" style="max-height:130px; overflow-y:auto;"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
     <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 🦌</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+
+    <!-- مودال تفضيلات الصوت والمظهر (تاب جواها تاب) -->
+    <div id="preferences-modal">
+        <div class="modal-content" style="max-height: 85vh;">
+            <h2 style="margin-top:0; margin-bottom:10px; font-size:20px;">تفضيلات SHINE 🎄</h2>
+            <div class="prefs-tabs">
+                <button type="button" class="prefs-tab-btn active" data-prefs-tab="sound">الأصوات 🔔</button>
+                <button type="button" class="prefs-tab-btn" data-prefs-tab="theme">المظهر 🌓</button>
+            </div>
+
+            <!-- تاب الأصوات (وتحكم كامل بتابات فرعية داخلها) -->
+            <div id="prefs-panel-sound" class="prefs-panel">
+                <div class="pref-card">
+                    <div class="pref-row">
+                        <div>
+                            <span class="pref-label">التشغيل العام للصوت 🔊</span>
+                            <span class="pref-sub">تحكم فوري في كل أصوات التطبيق</span>
+                        </div>
+                        <button type="button" id="pref-master-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+                </div>
+
+                <div class="prefs-subtabs">
+                    <button type="button" class="prefs-subtab-btn active" data-sound-sub="bgm">🎵 الموسيقى</button>
+                    <button type="button" class="prefs-subtab-btn" data-sound-sub="bells">🔔 الأجراس</button>
+                    <button type="button" class="prefs-subtab-btn" data-sound-sub="fx">🎁 المهام والهدايا</button>
+                </div>
+
+                <div id="sound-subpanel-bgm" class="pref-card">
+                    <div class="pref-row">
+                        <div>
+                            <span class="pref-label">موسيقى الكريسماس الهادئة 🎶</span>
+                            <span class="pref-sub">ألحان كريسماس دافئة وواضحة في الخلفية</span>
+                        </div>
+                        <button type="button" id="pref-bgm-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+                    <div class="pref-slider-wrap">
+                        <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
+                        <input type="range" id="pref-bgm-vol" class="pref-slider" min="0" max="100" value="55">
+                        <span id="pref-bgm-vol-val" class="pref-slider-val">55%</span>
+                    </div>
+                </div>
+
+                <div id="sound-subpanel-bells" class="pref-card" style="display:none;">
+                    <div class="pref-row">
+                        <div>
+                            <span class="pref-label">رنة جرس الكريسماس عند اللمس 🔔</span>
+                            <span class="pref-sub">صوت جرس ناعم للأزرار التي لا تملك صوتاً خاصاً</span>
+                        </div>
+                        <button type="button" id="pref-bell-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+                    <button type="button" id="test-bell-btn" data-own-sound="1" class="prefs-test-secondary-btn">جرب رنة الجرس 🔔</button>
+                </div>
+
+                <div id="sound-subpanel-fx" class="pref-card" style="display:none;">
+                    <div class="pref-row">
+                        <div>
+                            <span class="pref-label">أصوات المهام والهدايا 🎁</span>
+                            <span class="pref-sub">نغمة مميزة لفتح المهام وتسليمها وفتح الهدايا</span>
+                        </div>
+                        <button type="button" id="pref-fx-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+                    <div class="pref-slider-wrap">
+                        <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
+                        <input type="range" id="pref-fx-vol" class="pref-slider" min="0" max="100" value="75">
+                        <span id="pref-fx-vol-val" class="pref-slider-val">75%</span>
+                    </div>
+                    <button type="button" id="test-fx-btn" data-own-sound="1" class="prefs-test-primary-btn">جرب صوت المهمة والهدية 🎉</button>
+                </div>
+            </div>
+
+            <!-- تاب المظهر (داكن وفاتح بثيم الكريسماس) -->
+            <div id="prefs-panel-theme" class="prefs-panel" style="display:none;">
+                <div class="theme-choice-grid">
+                    <button type="button" id="theme-dark-btn" class="theme-choice-btn active">
+                        <span style="font-size:28px;">🌙</span>
+                        <span>ليلي كريسماس</span>
+                        <small style="font-size:11px; color:var(--text-soft); font-weight:500;">الوضع الدافئ</small>
+                    </button>
+                    <button type="button" id="theme-light-btn" class="theme-choice-btn">
+                        <span style="font-size:28px;">❄️</span>
+                        <span>نهاري ثلجي</span>
+                        <small style="font-size:11px; color:var(--text-soft); font-weight:500;">كريسماس فاتح</small>
+                    </button>
+                </div>
+                <div class="pref-card">
+                    <div class="pref-row">
+                        <div>
+                            <span class="pref-label">تساقط الثلوج على الشاشة 🌨️</span>
+                            <span class="pref-sub">تأثير نديف الثلج المتحركة</span>
+                        </div>
+                        <button type="button" id="pref-snow-toggle" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button" id="prefs-logout-btn" class="prefs-logout-btn" style="display:none;">تسجيل الخروج 🚪</button>
+            <button id="close-prefs-btn" style="margin-top: 8px;">إغلاق</button>
+        </div>
+    </div>
     
     <!-- مودال ملف الطفل -->
     <div id="child-profile-modal">
@@ -417,8 +540,8 @@
             <h2>ملف الطفل 👤</h2>
             <div id="profile-content" style="overflow-y: auto; flex: 1; padding-right: 5px;"></div>
             <div style="display:flex; gap:5px;">
-                <button id="close-child-profile-btn" style="flex:2; background:#555;">رجوع للقائمة</button>
-                <button id="delete-child-btn" style="flex:1; background:#e63946; display:none;">مسح الطفل ❌</button>
+                <button id="close-child-profile-btn" style="flex:2; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle);">رجوع للقائمة</button>
+                <button id="delete-child-btn" style="flex:1; background:#e63946; color:#fff; display:none;">مسح الطفل ❌</button>
             </div>
         </div>
     </div>
@@ -427,15 +550,15 @@
     <div id="picker-modal">
         <div class="modal-content" style="max-height: 85vh;">
             <h2 id="picker-modal-title" style="margin-top:0; font-size:18px;">اختر من القائمة 📋</h2>
-            <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم..." style="width:100%; padding:10px; margin-bottom:10px; background:rgba(0,0,0,0.4); color:#fff; border:1px solid rgba(255,255,255,0.2); border-radius:10px; box-sizing:border-box; text-align:right;">
+            <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم...">
             <div id="picker-quick-actions" style="display:none; gap:6px; margin-bottom:10px;">
-                <button type="button" id="picker-select-all-btn" style="flex:1; padding:7px; background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:8px; font-size:12px; cursor:pointer;">تحديد الكل ✅</button>
-                <button type="button" id="picker-clear-all-btn" style="flex:1; padding:7px; background:rgba(255,255,255,0.1); color:#fff; border:none; border-radius:8px; font-size:12px; cursor:pointer;">مسح الكل ❌</button>
+                <button type="button" id="picker-select-all-btn" class="picker-quick-btn">تحديد الكل ✅</button>
+                <button type="button" id="picker-clear-all-btn" class="picker-quick-btn">مسح الكل ❌</button>
             </div>
             <div id="picker-items-list" style="overflow-y:auto; flex:1; text-align:right; max-height:45vh; padding-right:4px;"></div>
             <div style="display:flex; gap:8px; margin-top:12px;">
-                <button type="button" id="picker-confirm-btn" style="flex:2; background:var(--xmas-green); color:#fff; border:none; padding:12px; border-radius:12px; font-weight:bold; cursor:pointer;">تمام ✅</button>
-                <button type="button" id="picker-cancel-btn" style="flex:1; background:rgba(255,255,255,0.12); color:#fff; border:none; padding:12px; border-radius:12px; font-weight:bold; cursor:pointer;">إلغاء</button>
+                <button type="button" id="picker-confirm-btn">تمام ✅</button>
+                <button type="button" id="picker-cancel-btn">إلغاء</button>
             </div>
         </div>
     </div>
@@ -444,10 +567,10 @@
     <div id="custom-alert-modal">
         <div class="modal-content" style="max-width: 300px;">
             <p id="custom-alert-msg" style="font-size:16px; font-weight:bold; margin-bottom:15px;"></p>
-            <button id="custom-alert-ok-btn" style="background:var(--xmas-red);">حسناً</button>
+            <button id="custom-alert-ok-btn">حسناً</button>
         </div>
     </div>
 
-    <script type="module" src="app.js?v=8"></script>
+    <script type="module" src="app.js?v=11"></script>
 </body>
 </html>
