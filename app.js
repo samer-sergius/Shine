@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -11,8 +11,11 @@ const firebaseConfig = {
 };
 const app = initializeApp(firebaseConfig);
 const db = initializeFirestore(app, {
-    experimentalForceLongPolling: true,
-    useFetchStreams: false
+    experimentalAutoDetectLongPolling: true
+});
+
+window.addEventListener('online', () => {
+    enableNetwork(db).catch(() => {});
 });
 
 const CLOUDINARY_CLOUD_NAME = "oiogzcfg";
@@ -358,6 +361,43 @@ window.alert = function(message) {
     if (cancelBtn) cancelBtn.style.display = 'none';
     customAlertModal.style.display = 'flex';
 };
+
+function shineConfirm(message) {
+    return new Promise((resolve) => {
+        if (!customAlertModal || !customAlertMsg) {
+            resolve(true);
+            return;
+        }
+        customAlertMsg.innerText = String(message ?? '');
+        const okBtn = document.getElementById('custom-alert-ok-btn');
+        if (!okBtn) { resolve(true); return; }
+
+        let cancelBtn = document.getElementById('custom-alert-cancel-btn');
+        if (!cancelBtn) {
+            cancelBtn = document.createElement('button');
+            cancelBtn.id = 'custom-alert-cancel-btn';
+            cancelBtn.innerText = 'إلغاء';
+            cancelBtn.style.cssText = 'background:var(--btn-secondary-bg); margin-top:10px; color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:12px; border-radius:12px; width:100%; font-weight:bold; cursor:pointer;';
+            okBtn.parentNode.appendChild(cancelBtn);
+        }
+        okBtn.innerText = 'تأكيد ✅';
+        cancelBtn.style.display = 'block';
+
+        const cleanup = (result) => {
+            customAlertModal.style.display = 'none';
+            cancelBtn.style.display = 'none';
+            okBtn.innerText = 'حسناً';
+            okBtn.onclick = () => { customAlertModal.style.display = 'none'; };
+            cancelBtn.onclick = null;
+            resolve(result);
+        };
+
+        okBtn.onclick = () => cleanup(true);
+        cancelBtn.onclick = () => cleanup(false);
+        customAlertModal.style.display = 'flex';
+    });
+}
+
 if (customAlertBtn && customAlertModal) {
     customAlertBtn.onclick = () => { customAlertModal.style.display = 'none'; };
 }
@@ -484,6 +524,37 @@ let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = 
 // --- دوال مساعدة ---
 let cachedLevelConfigs = [];
 async function fetchLevelConfigs() {
+    try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
+        const res = await fetch(
+            `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/LevelConfigs?pageSize=100`,
+            controller ? { signal: controller.signal } : undefined
+        );
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+            const json = await res.json();
+            const docs = Array.isArray(json.documents) ? json.documents : [];
+            cachedLevelConfigs = docs.map(d => {
+                const f = d.fields || {};
+                const arrVals = Array.isArray(f.targetVals?.arrayValue?.values)
+                    ? f.targetVals.arrayValue.values.map(v => v.stringValue || '').filter(Boolean)
+                    : undefined;
+                const tsRaw = f.timestamp?.timestampValue || f.timestamp?.stringValue || '';
+                const tsMs = tsRaw ? Date.parse(tsRaw) : 0;
+                return {
+                    id: (d.name || '').split('/').pop() || '',
+                    targetType: f.targetType?.stringValue || '',
+                    targetVal: f.targetVal?.stringValue || '',
+                    targetVals: arrVals,
+                    xpStep: Number(f.xpStep?.integerValue ?? f.xpStep?.doubleValue ?? 100) || 100,
+                    _tsMs: Number.isFinite(tsMs) ? tsMs : 0
+                };
+            });
+            cachedLevelConfigs.sort((a, b) => (b._tsMs || 0) - (a._tsMs || 0));
+            return;
+        }
+    } catch {}
     try {
         const snap = await getDocs(collection(db, "LevelConfigs"));
         cachedLevelConfigs = [];
@@ -733,27 +804,41 @@ function triggerConfetti() {
 async function exportReportCsv() {
     try {
         const snap = await getDocs(collection(db, "Archives"));
+        const isLeaderScoped = leaderSection && leaderSection.style.display === 'block' && currentLeaderTeam && currentLeaderTeam !== "All";
+        const csvCell = (val) => {
+            let s = String(val ?? '');
+            if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+            return `"${s.replace(/"/g, '""')}"`;
+        };
         let rows = [["Action", "Details", "Team", "Timestamp"]];
+        let items = [];
         snap.forEach(d => {
             const data = d.data();
+            if (isLeaderScoped && data.teamName !== currentLeaderTeam && data.teamName !== "All") return;
+            items.push(data);
+        });
+        items.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        items.forEach(data => {
             const dt = data.timestamp ? getDateStr(data.timestamp) : '';
             rows.push([
-                `"${(data.action || '').replace(/"/g, '""')}"`,
-                `"${(data.details || '').replace(/"/g, '""')}"`,
-                `"${(data.teamName || 'All').replace(/"/g, '""')}"`,
-                `"${dt}"`
+                csvCell(data.action || ''),
+                csvCell(data.details || ''),
+                csvCell(data.teamName || 'All'),
+                csvCell(dt)
             ]);
         });
-        const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + rows.map(e => e.join(",")).join("\n");
-        const encodedUri = encodeURI(csvContent);
+        const csvString = "\uFEFF" + rows.map(e => e.join(",")).join("\n");
+        const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.setAttribute("href", encodedUri);
+        link.setAttribute("href", url);
         link.setAttribute("download", `SHINE_Report_${getTodayDateString()}.csv`);
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        setTimeout(() => { try { URL.revokeObjectURL(url); } catch {} }, 2000);
     } catch (e) {
-        alert("خطأ في تصدير التقرير: " + e.message);
+        alert("خطأ في تصدير التقرير: " + (e?.message || "تعذر التصدير"));
     }
 }
 
@@ -894,8 +979,8 @@ envBtn.addEventListener('click', async () => {
             let color = e.amount > 0 ? 'var(--xmas-success)' : 'var(--xmas-danger)';
             envList.innerHTML += `
                 <div class="env-item ${e.read ? 'read' : 'unread'}">
-                    <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${e.amount} ${typeTxt}</h4>
-                    <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${e.message}</p>
+                    <h4 style="margin:0 0 5px 0; color:${color};">${e.amount > 0 ? '+' : ''}${Number(e.amount) || 0} ${typeTxt}</h4>
+                    <p style="margin:0 0 5px 0; font-size:14px;">رسالة من القائد: ${escapeHtml(e.message)}</p>
                     <small style="color:var(--text-soft);">${getDateStr(e.timestamp)}</small>
                 </div>`;
         });
@@ -920,6 +1005,7 @@ window.attemptAdminLogin = async (type) => {
     if (!pin) return alert("ادخل الكود!");
 
     try {
+        if (navigator.onLine !== false) await enableNetwork(db).catch(() => {});
         if (type === 'super') {
             await loadSettings();
             if (pin === superAdminPin) {
@@ -997,20 +1083,34 @@ async function loginChild(pin) {
     setButtonLoading(loginBtn, true, "جاري التحقق...");
     errorMsg.style.display = 'none';
     try {
+        if (navigator.onLine !== false) await enableNetwork(db).catch(() => {});
+        if (!cachedLevelConfigs.length) await fetchLevelConfigs();
         const querySnapshot = await getDocs(collection(db, "Children"));
         let foundChild = null;
-        querySnapshot.forEach((doc) => { if (String(doc.data().pin) === String(pin)) { foundChild = doc.data(); currentChildId = doc.id; } });
+        querySnapshot.forEach((docSnap) => {
+            if (String(docSnap.data().pin ?? '').trim() === String(pin).trim()) {
+                foundChild = docSnap.data();
+                currentChildId = docSnap.id;
+            }
+        });
         
         if (foundChild) {
             saveSession('child', { id: currentChildId });
-            await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() });
+            await updateDoc(doc(db, "Children", currentChildId), { lastLogin: new Date() }).catch(() => {});
             populateChildData(foundChild);
             showSection('dashboard'); loadChildTasks(); checkUnreadNotifications(); checkEnvelopes(); checkLiveUpdateForChild();
             setupRealtimeListeners();
         } else {
             errorMsg.innerText = "الرقم السري غير موجود!"; errorMsg.style.display = 'block';
         }
-    } catch (error) { alert("خطأ: " + error.message); } 
+    } catch (error) {
+        const msg = String(error?.message || '').toLowerCase();
+        if (error?.code === 'unavailable' || msg.includes('offline') || msg.includes('backend')) {
+            alert("تعذر الاتصال بقاعدة البيانات حالياً، تأكد من اتصالك بالإنترنت وحاول مرة أخرى.");
+        } else {
+            alert("خطأ: " + (error?.message || "تعذر تسجيل الدخول"));
+        }
+    } 
     finally { setButtonLoading(loginBtn, false); }
 }
 
@@ -1051,33 +1151,12 @@ if (pinInput) {
     });
 }
 
-window.logoutUser = () => {
-    if (!customAlertModal || !customAlertMsg) return;
-    customAlertMsg.innerText = "متأكد إنك عايز تسجل خروجك؟";
-
-    const okBtn = document.getElementById('custom-alert-ok-btn');
-    if (!okBtn) return;
-
-    let cancelBtn = document.getElementById('custom-alert-cancel-btn');
-    if (!cancelBtn) {
-        cancelBtn = document.createElement('button');
-        cancelBtn.id = 'custom-alert-cancel-btn';
-        cancelBtn.innerText = 'إلغاء';
-        cancelBtn.style.cssText = 'background:var(--btn-secondary-bg); margin-top:10px; color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:12px; border-radius:12px; width:100%; font-weight:bold; cursor:pointer;';
-        okBtn.parentNode.appendChild(cancelBtn);
-    }
-    cancelBtn.style.display = 'block';
-
-    okBtn.onclick = () => {
-        clearSession();
-        location.reload();
-    };
-    cancelBtn.onclick = () => {
-        customAlertModal.style.display = 'none';
-        cancelBtn.style.display = 'none';
-        okBtn.onclick = () => { customAlertModal.style.display = 'none'; };
-    };
-    customAlertModal.style.display = 'flex';
+window.logoutUser = async () => {
+    const confirmed = await shineConfirm("متأكد إنك عايز تسجل خروجك؟");
+    if (!confirmed) return;
+    cleanupRealtimeListeners();
+    clearSession();
+    location.reload();
 };
 
 function showSection(section) {
@@ -1085,7 +1164,7 @@ function showSection(section) {
     if (section === 'dashboard') dashboardSection.style.display = 'block';
     if (section === 'leader') leaderSection.style.display = 'block';
     if (section === 'super') superAdminSection.style.display = 'block';
-    window.scrollTo({ top: 0, behavior: 'instant' });
+    window.scrollTo(0, 0);
 }
 
 
@@ -1098,51 +1177,60 @@ function cleanupRealtimeListeners() {
 
 async function setupRealtimeListeners() {
     cleanupRealtimeListeners();
-    // Child real-time listeners for unread notifications and envelopes
-    if (currentChildId) {
-        // Notifications listener
-        import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js").then(({ onSnapshot, query, collection, where }) => {
-            childListenerUnsubs.push(
-                onSnapshot(query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-                    if (snap.size > 0) {
-                        notifBadge.innerText = snap.size;
-                        notifBadge.style.display = 'block';
-                    } else {
-                        notifBadge.style.display = 'none';
-                    }
-                }, () => {})
-            );
+    if (!currentChildId) return;
 
-            childListenerUnsubs.push(
-                onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-                    if (snap.size > 0) {
-                        envBadge.innerText = snap.size;
-                        envBadge.style.display = 'block';
-                    } else {
-                        envBadge.style.display = 'none';
-                    }
-                }, () => {})
-            );
+    childListenerUnsubs.push(
+        onSnapshot(query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
+            if (snap.size > 0) {
+                notifBadge.innerText = snap.size;
+                notifBadge.style.display = 'block';
+            } else {
+                notifBadge.style.display = 'none';
+            }
+        }, () => {})
+    );
 
-            // Child balance listener
-            childListenerUnsubs.push(
-                onSnapshot(doc(db, "Children", currentChildId), (docSnap) => {
-                    if (docSnap.exists()) {
-                        const data = docSnap.data();
-                        const xp = data.xp || 0;
-                        currentChildCoins = data.coins || 0;
-                        const { level, progress, xpStep } = calculateLevelForChild(xp, data.team || currentChildTeam, data.pin, data.name || currentChildName);
-                        xpValue.innerText = xp;
-                        coinsValue.innerText = currentChildCoins;
-                        levelValue.innerText = level;
-                        progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
-                        const xpNeededEl = document.getElementById('xp-needed');
-                        if (xpNeededEl) xpNeededEl.innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
+    childListenerUnsubs.push(
+        onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
+            if (snap.size > 0) {
+                envBadge.innerText = snap.size;
+                envBadge.style.display = 'block';
+            } else {
+                envBadge.style.display = 'none';
+            }
+        }, () => {})
+    );
+
+    childListenerUnsubs.push(
+        onSnapshot(doc(db, "Children", currentChildId), (docSnap) => {
+            if (docSnap.exists()) {
+                const data = docSnap.data();
+                if (data.name && data.name !== currentChildName) {
+                    currentChildName = data.name;
+                    if (welcomeName) welcomeName.innerText = `أهلاً بك يا ${data.name}!`;
+                }
+                const nextTeam = data.team || "بدون فريق";
+                if (nextTeam !== currentChildTeam) {
+                    currentChildTeam = nextTeam;
+                    if (childTeamDisplay) childTeamDisplay.innerText = nextTeam;
+                    if (nextTeam === "بدون فريق") {
+                        currentChildTeamId = "";
+                        currentTeamCoins = 0;
+                        if (childLeaderName) childLeaderName.innerText = "غير محدد";
                     }
-                }, () => {})
-            );
-        }).catch(() => {});
-    }
+                }
+                const xp = data.xp || 0;
+                currentChildCoins = data.coins || 0;
+                const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.pin, data.name || currentChildName);
+                xpValue.innerText = xp;
+                coinsValue.innerText = currentChildCoins;
+                levelValue.innerText = level;
+                progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
+                const xpNeededEl = document.getElementById('xp-needed');
+                if (xpNeededEl) xpNeededEl.innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
+            }
+        }, () => {})
+    );
 }
 
 
@@ -1168,7 +1256,7 @@ notifBtn.addEventListener('click', async () => {
         notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد! 🦌") : "";
         notifs.forEach(n => {
             const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
-            div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
+            div.innerHTML = `<p>${escapeHtml(n.message)}</p><small>${getDateStr(n.timestamp)}</small>`;
             notifList.appendChild(div);
         });
         const batch = writeBatch(db);
@@ -1193,11 +1281,21 @@ async function loadChildTasks() {
     const childPin = normalizeText(childData.pin);
     const childNameNorm = normalizeText(childData.name || currentChildName);
 
-    let completedToday = {};
+    let todaySubs = [];
     subSnap.forEach(d => {
         const data = d.data();
         const tsMs = toMillis(data.timestamp);
-        if (tsMs >= today.getTime()) completedToday[data.taskName] = data.status;
+        if (tsMs >= today.getTime()) todaySubs.push({ tsMs, taskName: data.taskName, status: data.status });
+    });
+    todaySubs.sort((a, b) => a.tsMs - b.tsMs);
+
+    const statusPriority = { rejected: 1, pending: 2, approved: 3 };
+    let completedToday = {};
+    todaySubs.forEach(s => {
+        const prev = completedToday[s.taskName];
+        if (!prev || (statusPriority[s.status] || 0) >= (statusPriority[prev] || 0)) {
+            completedToday[s.taskName] = s.status;
+        }
     });
 
     tasksContainer.innerHTML = "";
@@ -1419,36 +1517,79 @@ window.switchStoreTab = (tab, btn) => {
 
 window.buyItem = async (itemId, itemName, price, btn) => {
     if (btn && btn.disabled) return;
-    if(!confirm(`شراء ${itemName} بـ ${price} شوكولاتة؟`)) return;
-    if(currentChildCoins < price) { ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
+    if (!currentChildId) return;
+    const itemPrice = Number(price) || 0;
+    if (itemPrice < 0) return;
+    if (currentChildCoins < itemPrice) { ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
+    if (!(await shineConfirm(`شراء ${itemName} بـ ${itemPrice} شوكولاتة؟`))) return;
     setButtonLoading(btn, true, "جاري الشراء...");
     try {
-        await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-price) });
-        await addDoc(collection(db, "Purchases"), { childId: currentChildId, childName: currentChildName, itemName: itemName, price: price, timestamp: new Date(), delivered: false });
+        const freshChildSnap = await getDoc(doc(db, "Children", currentChildId));
+        if (!freshChildSnap.exists()) { ShineAudio.playErrorTone(); return alert("حساب الطفل غير موجود!"); }
+        const freshCoins = Number(freshChildSnap.data().coins) || 0;
+        if (freshCoins < itemPrice) {
+            currentChildCoins = freshCoins;
+            coinsValue.innerText = currentChildCoins;
+            storeCoinsValue.innerText = currentChildCoins;
+            ShineAudio.playErrorTone();
+            return alert("معكش شوكولاتة كفاية!");
+        }
+        await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-itemPrice) });
+        await addDoc(collection(db, "Purchases"), {
+            childId: currentChildId,
+            childName: currentChildName,
+            team: currentChildTeam,
+            itemName: itemName,
+            price: itemPrice,
+            timestamp: new Date(),
+            delivered: false
+        });
         await createNotification(currentChildId, `مبروك! اشتريت ${itemName}. تقدر تلاقيه في المستودع. 🎁`);
         await createLeaderNotification(`الطفل ${currentChildName} اشترى ${itemName} من السوق الشخصي.`, currentChildTeam);
         ShineAudio.playTaskSuccess();
-        alert("تم الشراء!"); currentChildCoins -= price; coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; storeModal.style.display = 'none'; checkUnreadNotifications();
-    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + error.message); }
+        alert("تم الشراء!"); currentChildCoins = Math.max(0, freshCoins - itemPrice); coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; storeModal.style.display = 'none'; checkUnreadNotifications();
+    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(btn, false); }
 };
 
 donateBtn.addEventListener('click', async () => {
     if (donateBtn.disabled) return;
-    const amount = parseInt(donateInput.value);
+    if (!currentChildId) return;
+    const amount = parseInt(donateInput.value, 10);
     if (isNaN(amount) || amount <= 0) { ShineAudio.playErrorTone(); return alert("اكتب عدد شوكولاتة صحيح!"); }
     if (amount > currentChildCoins) { ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
-    if(!confirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`)) return;
+    if (!(await shineConfirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`))) return;
     setButtonLoading(donateBtn, true, "جاري التبرع...");
     try {
+        let targetTeamId = currentChildTeamId;
+        if (!targetTeamId && currentChildTeam) {
+            const tq = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
+            if (!tq.empty) {
+                targetTeamId = tq.docs[0].id;
+                currentChildTeamId = targetTeamId;
+            }
+        }
+        if (!targetTeamId) {
+            ShineAudio.playErrorTone();
+            return alert("مش منضم لفريق مسجل حالياً!");
+        }
+        const freshChildSnap = await getDoc(doc(db, "Children", currentChildId));
+        if (!freshChildSnap.exists()) { ShineAudio.playErrorTone(); return alert("حساب الطفل غير موجود!"); }
+        const freshCoins = Number(freshChildSnap.data().coins) || 0;
+        if (freshCoins < amount) {
+            currentChildCoins = freshCoins;
+            coinsValue.innerText = currentChildCoins;
+            ShineAudio.playErrorTone();
+            return alert("معكش شوكولاتة كفاية!");
+        }
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-amount) });
-        await updateDoc(doc(db, "Teams", currentChildTeamId), { teamCoins: increment(amount) });
-        currentChildCoins -= amount; currentTeamCoins += amount;
+        await updateDoc(doc(db, "Teams", targetTeamId), { teamCoins: increment(amount) });
+        currentChildCoins = Math.max(0, freshCoins - amount); currentTeamCoins += amount;
         coinsValue.innerText = currentChildCoins; teamCoinsValue.innerText = currentTeamCoins; donateInput.value = "";
         await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} شوكولاتة للفريق.`, currentChildTeam);
         ShineAudio.playTaskSuccess();
         alert("عاش! شكراً لتبرعك للفريق. ❤️");
-    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + error.message); }
+    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(donateBtn, false); }
 });
 
@@ -1464,6 +1605,11 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
         const pSnap = await getDoc(purchaseRef);
         if (!pSnap.exists()) return;
         const pData = pSnap.data();
+        if (pData.status !== "voting") {
+            alert("تم حسم هذا الطلب بالفعل!");
+            teamZoneBtn.click();
+            return;
+        }
 
         if (vote) {
             await updateDoc(purchaseRef, { votes: arrayUnion(currentChildId) });
@@ -1473,10 +1619,19 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
             const totalMembers = teamMembers.size;
 
             if (totalMembers > 0 && currentVotes >= totalMembers) {
-                await updateDoc(purchaseRef, { status: "approved" });
+                const itemPrice = Number(pData.price) || 0;
                 if (pData.teamId) {
-                    await updateDoc(doc(db, "Teams", pData.teamId), { teamCoins: increment(-(Number(pData.price) || 0)) });
+                    const teamDocSnap = await getDoc(doc(db, "Teams", pData.teamId));
+                    const availableTeamCoins = teamDocSnap.exists() ? (Number(teamDocSnap.data().teamCoins) || 0) : 0;
+                    if (availableTeamCoins < itemPrice) {
+                        ShineAudio.playErrorTone();
+                        alert("رصيد حصالة الفريق لم يعد كافياً لإتمام هذا الطلب حالياً!");
+                        return;
+                    }
+                    await updateDoc(doc(db, "Teams", pData.teamId), { teamCoins: increment(-itemPrice) });
+                    currentTeamCoins = Math.max(0, availableTeamCoins - itemPrice);
                 }
+                await updateDoc(purchaseRef, { status: "approved" });
                 await createLeaderNotification(`فريق ${pData.teamName} اشترى ${pData.itemName}.`, pData.teamName);
                 for (const member of teamMembers.docs) {
                     await createNotification(member.id, `مبروك! تمت الموافقة على شراء ${pData.itemName} للفريق. 🎁`);
@@ -1495,8 +1650,8 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
             await createLeaderNotification(`الطفل ${currentChildName} رفض شراء ${pData.itemName} لفريق ${pData.teamName}.`, pData.teamName);
             alert("تم رفض الشراء.");
         }
-        teamZoneBtn.click(); 
-    } catch (e) { alert("خطأ: " + e.message); }
+        teamZoneBtn.click();
+    } catch (e) { ShineAudio.playErrorTone(); alert("خطأ: " + e.message); }
     finally {
         setButtonLoading(btn, false);
         rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
@@ -1505,26 +1660,51 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
 
 window.buyTeamItem = async (itemId, itemName, price, btn) => {
     if (btn && btn.disabled) return;
-    if(currentTeamCoins < price) return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
-    if(!confirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`)) return;
+    if (!currentChildId) return;
+    const itemPrice = Number(price) || 0;
+    if (itemPrice < 0) return;
+    if (currentChildTeam === "بدون فريق") return alert("لازم تكون منضم لفريق عشان تشتري من سوق الفرقة!");
+    if (currentTeamCoins < itemPrice) return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
+    if (!(await shineConfirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`))) return;
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
+        let targetTeamId = currentChildTeamId;
+        if (!targetTeamId && currentChildTeam) {
+            const tq = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
+            if (!tq.empty) {
+                targetTeamId = tq.docs[0].id;
+                currentChildTeamId = targetTeamId;
+            }
+        }
+        if (!targetTeamId) {
+            ShineAudio.playErrorTone();
+            return alert("مش لاقي بيانات الفريق المسجلة!");
+        }
+        const teamSnap = await getDoc(doc(db, "Teams", targetTeamId));
+        const liveTeamCoins = teamSnap.exists() ? (Number(teamSnap.data().teamCoins) || 0) : 0;
+        if (liveTeamCoins < itemPrice) {
+            currentTeamCoins = liveTeamCoins;
+            if (teamCoinsValue) teamCoinsValue.innerText = currentTeamCoins;
+            ShineAudio.playErrorTone();
+            return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
+        }
         await addDoc(collection(db, "TeamPurchases"), {
-            teamId: currentChildTeamId, teamName: currentChildTeam, itemName: itemName, price: price,
+            teamId: targetTeamId, teamName: currentChildTeam, itemName: itemName, price: itemPrice,
             boughtBy: currentChildName, boughtById: currentChildId,
             votes: [currentChildId], status: "voting", delivered: false, timestamp: new Date()
         });
         const teamMembers = await getDocs(query(collection(db, "Children"), where("team", "==", currentChildTeam)));
         for (const member of teamMembers.docs) {
             if (member.id !== currentChildId) {
-                await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${price} شوكولاتة. محتاج موافقتك!`);
+                await createNotification(member.id, `طلب شراء جديد للفريق: ${itemName} بـ ${itemPrice} شوكولاتة. محتاج موافقتك!`);
             }
         }
         await createLeaderNotification(`الطفل ${currentChildName} طلب شراء جماعي: ${itemName} لفريق ${currentChildTeam}.`, currentChildTeam);
         if (storeModal) storeModal.style.display = 'none';
+        ShineAudio.playTaskSuccess();
         alert("تم إرسال الطلب!");
-        teamZoneBtn.click(); 
-    } catch (error) { alert("خطأ: " + error.message); }
+        teamZoneBtn.click();
+    } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(btn, false); }
 };
 
@@ -1536,24 +1716,22 @@ myInventoryBtn.addEventListener('click', async () => {
     if (teamInvEl) teamInvEl.innerHTML = SPINNER_HTML;
 
     try {
-        // Personal inventory
         const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId));
         const snap = await getDocs(q);
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        
+
         myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق! 🎁") : "";
         purchases.forEach(p => {
             let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمك هديتك";
             myInventoryList.innerHTML += `
                 <div class="inventory-item">
-                    <h4>${p.itemName}</h4>
+                    <h4>${escapeHtml(p.itemName)}</h4>
                     <small>${getDateStr(p.timestamp)}</small>
-                    <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
+                    <p style="color:${p.delivered ? 'var(--xmas-success)' : 'var(--xmas-danger)'}; font-weight:bold;">${statusText}</p>
                 </div>`;
         });
 
-        // Team inventory
         if (currentChildTeam !== "بدون فريق" && teamInvEl) {
             const tq = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"));
             const tsnap = await getDocs(tq);
@@ -1565,9 +1743,9 @@ myInventoryBtn.addEventListener('click', async () => {
                 let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمكم هديتكم";
                 teamInvEl.innerHTML += `
                     <div class="inventory-item">
-                        <h4>${p.itemName}</h4>
-                        <small>${getDateStr(p.timestamp)} - اشتراها: ${p.boughtBy}</small>
-                        <p style="color:${p.delivered ? '#2ed573' : '#ff4757'}; font-weight:bold;">${statusText}</p>
+                        <h4>${escapeHtml(p.itemName)}</h4>
+                        <small>${getDateStr(p.timestamp)} - اشتراها: ${escapeHtml(p.boughtBy)}</small>
+                        <p style="color:${p.delivered ? 'var(--xmas-success)' : 'var(--xmas-danger)'}; font-weight:bold;">${statusText}</p>
                     </div>`;
             });
         } else if (teamInvEl) {
@@ -1576,7 +1754,8 @@ myInventoryBtn.addEventListener('click', async () => {
 
         resetModalScroll(myInventoryModal);
     } catch (e) {
-        myInventoryList.innerHTML = "<p>خطأ في التحميل</p>";
+        myInventoryList.innerHTML = emptyStateHtml("تعذر تحميل المستودع حالياً، حاول مرة أخرى 🔄");
+        if (teamInvEl) teamInvEl.innerHTML = emptyStateHtml("تعذر تحميل مستودع الفرقة حالياً 🔄");
     }
 });
 closeMyInventoryBtn.addEventListener('click', () => myInventoryModal.style.display = 'none');
@@ -1626,7 +1805,7 @@ leaderboardBtn.addEventListener('click', async () => {
         children.sort((a,b) => (b.xp||0) - (a.xp||0));
         childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه 🌟") : "";
         children.slice(0, 10).forEach((c, i) => {
-            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${c.name}</span><strong>${c.xp||0} نجوم 🌟</strong></div>`;
+            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(c.name)}</span><strong>${Number(c.xp)||0} نجوم 🌟</strong></div>`;
         });
 
         const teamsSnap = await getDocs(collection(db, "Teams"));
@@ -1634,11 +1813,11 @@ leaderboardBtn.addEventListener('click', async () => {
         teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
         teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه 🎄") : "";
         teams.forEach((t, i) => {
-            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${t.name}</span><strong>${t.totalXP||0} نجوم 🌟</strong></div>`;
+            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(t.name)}</span><strong>${Number(t.totalXP)||0} نجوم 🌟</strong></div>`;
         });
         resetModalScroll(leaderboardModal);
     } catch(e) {
-        childrenLbList.innerHTML = "<p>خطأ في التحميل</p>"; teamsLbList.innerHTML = "<p>خطأ في التحميل</p>";
+        childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄");
     }
 });
 closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.style.display = 'none');
@@ -1726,7 +1905,11 @@ teamZoneBtn.addEventListener('click', async () => {
         if (teamMembersList) teamMembersList.innerHTML = membersHtml || emptyStateHtml("مفيش أعضاء في الفريق لسه");
 
         resetModalScroll(teamZoneModal);
-    } catch(e) { if (teamMembersList) teamMembersList.innerHTML = "<p>خطأ: " + escapeHtml(e.message) + "</p>"; }
+    } catch(e) {
+        if (teamLeaderDisplay) teamLeaderDisplay.innerText = "غير محدد";
+        if (teamCoinsValue) teamCoinsValue.innerText = "0";
+        if (teamMembersList) teamMembersList.innerHTML = emptyStateHtml("تعذر تحميل بيانات الفريق حالياً 🔄");
+    }
 });
 closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
 
@@ -1738,11 +1921,13 @@ function loginLeader() {
 }
 
 async function checkLeaderNotifications() {
-    const q = query(collection(db, "LeaderNotifications"), where("read", "==", false));
-    const snap = await getDocs(q);
-    let count = 0;
-    snap.forEach(d => { if (currentLeaderTeam === "All" || d.data().teamName === currentLeaderTeam || d.data().teamName === "All") count++; });
-    if (count > 0) { leaderNotifBadge.innerText = count; leaderNotifBadge.style.display = 'block'; } else { leaderNotifBadge.style.display = 'none'; }
+    try {
+        const q = query(collection(db, "LeaderNotifications"), where("read", "==", false));
+        const snap = await getDocs(q);
+        let count = 0;
+        snap.forEach(d => { if (currentLeaderTeam === "All" || d.data().teamName === currentLeaderTeam || d.data().teamName === "All") count++; });
+        if (count > 0) { leaderNotifBadge.innerText = count; leaderNotifBadge.style.display = 'block'; } else { leaderNotifBadge.style.display = 'none'; }
+    } catch (e) {}
 }
 
 leaderNotifBtn.addEventListener('click', async () => {
@@ -1750,69 +1935,95 @@ leaderNotifBtn.addEventListener('click', async () => {
     leaderNotifModal.style.display = 'flex';
     resetModalScroll(leaderNotifModal);
     leaderNotifList.innerHTML = SPINNER_HTML;
-    const q = query(collection(db, "LeaderNotifications"));
-    const snap = await getDocs(q);
-    let notifs = []; 
-    snap.forEach(d => {
-        const data = d.data();
-        if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
-    });
-    notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-    leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي 🦌") : "";
-    notifs.forEach(n => {
-        const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
-        div.innerHTML = `<p>${n.message}</p><small>${getDateStr(n.timestamp)}</small>`;
-        leaderNotifList.appendChild(div);
-    });
-    const batch = writeBatch(db);
-    snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
-    await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none';
+    try {
+        const q = query(collection(db, "LeaderNotifications"));
+        const snap = await getDocs(q);
+        let notifs = [];
+        snap.forEach(d => {
+            const data = d.data();
+            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
+        });
+        notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي 🦌") : "";
+        notifs.forEach(n => {
+            const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
+            div.innerHTML = `<p>${escapeHtml(n.message)}</p><small>${getDateStr(n.timestamp)}</small>`;
+            leaderNotifList.appendChild(div);
+        });
+        const batch = writeBatch(db);
+        snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
+        await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none';
+    } catch (e) {
+        leaderNotifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
+    }
 });
 closeLeaderNotifBtn.addEventListener('click', () => leaderNotifModal.style.display = 'none');
 
 async function loadLeaderArchive() {
     leaderArchiveList.innerHTML = SPINNER_HTML;
-    const snap = await getDocs(collection(db, "Archives"));
-    let arch = [];
-    snap.forEach(d => {
-        const data = d.data();
-        if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
-    });
-    arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-    leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
-    arch.forEach(a => {
-        leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${a.action}</strong><small>${a.details}</small><small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small></div>`;
-    });
+    try {
+        const snap = await getDocs(collection(db, "Archives"));
+        let arch = [];
+        snap.forEach(d => {
+            const data = d.data();
+            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
+        });
+        arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
+        arch.forEach(a => {
+            leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${escapeHtml(a.action)}</strong><small>${escapeHtml(a.details)}</small><small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small></div>`;
+        });
+    } catch (e) {
+        leaderArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً 🔄");
+    }
 }
 
 async function loadLeaderPurchases() {
     leaderPurchasesList.innerHTML = SPINNER_HTML;
-    const pSnap = await getDocs(collection(db, "Purchases"));
-    let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
-    const tpSnap = await getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")));
-    let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
+    try {
+        const [pSnap, tpSnap, cSnap] = await Promise.all([
+            getDocs(collection(db, "Purchases")),
+            getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved"))),
+            getDocs(collection(db, "Children"))
+        ]);
+        const childTeamMap = {};
+        cSnap.forEach(c => { childTeamMap[c.id] = c.data().team || ''; });
 
-    let all = [...purchases, ...teamPurchases];
-    if (currentLeaderTeam !== "All") all = all.filter(item => item.teamName === currentLeaderTeam || item.team === currentLeaderTeam);
-    all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
+        let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
 
-    leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
-    all.forEach(item => {
-        let title = item.type === 'personal' ? `${item.childName} اشترى: ${item.itemName}` : `فريق ${item.teamName} اشترى: ${item.itemName}`;
-        let statusColor = item.delivered ? '#2ed573' : '#ff4757';
-        let statusText = item.delivered ? 'تم التسليم' : 'لم يتم التسليم';
-        let btnText = item.delivered ? 'إلغاء التسليم' : 'تأكيد التسليم';
+        let all = [...purchases, ...teamPurchases];
+        if (currentLeaderTeam !== "All") {
+            all = all.filter(item =>
+                item.teamName === currentLeaderTeam ||
+                item.team === currentLeaderTeam ||
+                (item.childId && childTeamMap[item.childId] === currentLeaderTeam)
+            );
+        }
+        all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        leaderPurchasesList.innerHTML += `
-            <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
-                <strong>${title}</strong>
-                <small>${getDateStr(item.timestamp)}</small>
-                <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
-                    <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
-                </div>
-            </div>`;
-    });
+        leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
+        all.forEach(item => {
+            let title = item.type === 'personal'
+                ? `${escapeHtml(item.childName)} اشترى: ${escapeHtml(item.itemName)}`
+                : `فريق ${escapeHtml(item.teamName)} اشترى: ${escapeHtml(item.itemName)}`;
+            let statusColor = item.delivered ? 'var(--xmas-success)' : 'var(--xmas-danger)';
+            let statusText = item.delivered ? 'تم التسليم' : 'لم يتم التسليم';
+            let btnText = item.delivered ? 'إلغاء التسليم' : 'تأكيد التسليم';
+
+            leaderPurchasesList.innerHTML += `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
+                    <strong>${title}</strong>
+                    <small>${getDateStr(item.timestamp)}</small>
+                    <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
+                        <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
+                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                    </div>
+                </div>`;
+        });
+    } catch (e) {
+        leaderPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً 🔄");
+    }
 }
 
 window.toggleDelivery = async (id, type, currentStatus, btn) => {
@@ -1830,38 +2041,49 @@ window.toggleDelivery = async (id, type, currentStatus, btn) => {
 
 async function loadPendingTasks() {
     pendingList.innerHTML = SPINNER_HTML;
-    const querySnapshot = await getDocs(collection(db, "Submissions"));
-    pendingList.innerHTML = ""; let count = 0;
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.status === "pending" && (currentLeaderTeam === "All" || data.team === currentLeaderTeam)) {
-            count++;
-            const dateStr = data.timestamp ? getDateStr(data.timestamp) : 'غير محدد';
-            const card = document.createElement('div'); card.className = 'leader-card';
-            const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
-            const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
-            card.innerHTML = `
-                <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
-                <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                <img src="${escapeHtml(data.photoURL)}">
-                <div class="action-btns">
-                    <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
-                    <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
-                </div>`;
-            pendingList.appendChild(card);
-        }
-    });
-    if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+    try {
+        const querySnapshot = await getDocs(collection(db, "Submissions"));
+        pendingList.innerHTML = ""; let count = 0;
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.status === "pending" && (currentLeaderTeam === "All" || data.team === currentLeaderTeam)) {
+                count++;
+                const dateStr = data.timestamp ? getDateStr(data.timestamp) : 'غير محدد';
+                const card = document.createElement('div'); card.className = 'leader-card';
+                const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
+                const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
+                card.innerHTML = `
+                    <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
+                    <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                    <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة">
+                    <div class="action-btns">
+                        <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
+                        <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
+                    </div>`;
+                pendingList.appendChild(card);
+            }
+        });
+        if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+    } catch (e) {
+        pendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
+    }
 }
 
 window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
     if (btn && btn.disabled) return;
-    if(!confirm("تأكيد الموافقة؟")) return;
+    if (!(await shineConfirm("تأكيد الموافقة على المهمة؟"))) return;
     const rowBtns = btn?.parentElement ? Array.from(btn.parentElement.querySelectorAll('button')) : [];
     rowBtns.forEach(b => { if (b !== btn) b.disabled = true; });
     setButtonLoading(btn, true, "جاري القبول...");
     try {
-        await updateDoc(doc(db, "Submissions", subId), { status: "approved", timestamp: new Date() });
+        const subRef = doc(db, "Submissions", subId);
+        const existingSub = await getDoc(subRef);
+        if (!existingSub.exists() || existingSub.data().status !== "pending") {
+            alert("تمت مراجعة هذه المهمة بالفعل!");
+            loadPendingTasks(); loadSuperPendingTasks();
+            return;
+        }
+        await updateDoc(subRef, { status: "approved", timestamp: new Date() });
         const safeXp = Number.isFinite(Number(xp)) ? Number(xp) : 10;
         const safeCoins = Number.isFinite(Number(coins)) ? Number(coins) : 10;
         const childRef = doc(db, "Children", childId);
@@ -1889,14 +2111,20 @@ window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
 
 window.rejectTask = async (subId, childId, taskName, btn) => {
     if (btn && btn.disabled) return;
-    if(!confirm("تأكيد الرفض؟")) return;
+    if (!(await shineConfirm("تأكيد رفض المهمة؟"))) return;
     const rowBtns = btn?.parentElement ? Array.from(btn.parentElement.querySelectorAll('button')) : [];
     rowBtns.forEach(b => { if (b !== btn) b.disabled = true; });
     setButtonLoading(btn, true, "جاري الرفض...");
     try {
-        const subSnap = await getDoc(doc(db, "Submissions", subId));
-        const subData = subSnap.exists() ? subSnap.data() : {};
-        await updateDoc(doc(db, "Submissions", subId), { status: "rejected", timestamp: new Date() });
+        const subRef = doc(db, "Submissions", subId);
+        const subSnap = await getDoc(subRef);
+        if (!subSnap.exists() || subSnap.data().status !== "pending") {
+            alert("تمت مراجعة هذه المهمة بالفعل!");
+            loadPendingTasks(); loadSuperPendingTasks();
+            return;
+        }
+        const subData = subSnap.data() || {};
+        await updateDoc(subRef, { status: "rejected", timestamp: new Date() });
         await createNotification(childId, `تم رفض صورة مهمة (${taskName}). ❌`);
         await logToArchive("رفض مهمة", `تم رفض مهمة (${taskName}) للطفل ${subData.childName || ''}`, subData.team || "All");
         loadPendingTasks(); loadSuperPendingTasks(); loadLeaderArchive(); loadSuperArchive();
@@ -1909,26 +2137,30 @@ window.rejectTask = async (subId, childId, taskName, btn) => {
 
 async function loadChildrenList() {
     childrenList.innerHTML = SPINNER_HTML;
-    const querySnapshot = await getDocs(collection(db, "Children"));
-    childrenList.innerHTML = "";
-    let count = 0;
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (currentLeaderTeam === "All" || data.team === currentLeaderTeam) {
-            count++;
-            const card = document.createElement('div'); card.className = 'child-manage-card';
-            card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'leader');
-            card.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <h4 style="margin:0;">${data.name} <small style="color:var(--text-soft);">(${data.team || 'بدون فريق'})</small></h4>
-                    <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
-                </div>
-                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
-            `;
-            childrenList.appendChild(card);
-        }
-    });
-    if (count === 0) childrenList.innerHTML = emptyStateHtml("مفيش أطفال مسجلين في الفريق حالياً 👧👦");
+    try {
+        const querySnapshot = await getDocs(collection(db, "Children"));
+        childrenList.innerHTML = "";
+        let count = 0;
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (currentLeaderTeam === "All" || data.team === currentLeaderTeam) {
+                count++;
+                const card = document.createElement('div'); card.className = 'child-manage-card';
+                card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'leader');
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
+                        <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
+                    </div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
+                `;
+                childrenList.appendChild(card);
+            }
+        });
+        if (count === 0) childrenList.innerHTML = emptyStateHtml("مفيش أطفال مسجلين في الفريق حالياً 👧👦");
+    } catch (e) {
+        childrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً 🔄");
+    }
 }
 
 
@@ -1936,33 +2168,37 @@ async function loadChildrenList() {
 function loginSuperAdmin() {
     saveSession('super', {});
     showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadLevelConfigsList(); loadSiteConfigForAdmin();
-    document.getElementById('new-super-pin').value = ""; 
+    document.getElementById('new-super-pin').value = "";
 }
 
 async function loadSuperPendingTasks() {
     superPendingList.innerHTML = SPINNER_HTML;
-    const querySnapshot = await getDocs(collection(db, "Submissions"));
-    superPendingList.innerHTML = ""; let count = 0;
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.status === "pending") {
-            count++;
-            const dateStr = data.timestamp ? getDateStr(data.timestamp) : 'غير محدد';
-            const card = document.createElement('div'); card.className = 'leader-card';
-            const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
-            const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
-            card.innerHTML = `
-                <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
-                <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                <img src="${escapeHtml(data.photoURL)}">
-                <div class="action-btns">
-                    <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
-                    <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
-                </div>`;
-            superPendingList.appendChild(card);
-        }
-    });
-    if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+    try {
+        const querySnapshot = await getDocs(collection(db, "Submissions"));
+        superPendingList.innerHTML = ""; let count = 0;
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.status === "pending") {
+                count++;
+                const dateStr = data.timestamp ? getDateStr(data.timestamp) : 'غير محدد';
+                const card = document.createElement('div'); card.className = 'leader-card';
+                const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
+                const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
+                card.innerHTML = `
+                    <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
+                    <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
+                    <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة">
+                    <div class="action-btns">
+                        <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
+                        <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
+                    </div>`;
+                superPendingList.appendChild(card);
+            }
+        });
+        if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+    } catch (e) {
+        superPendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
+    }
 }
 
 let cachedChildrenForPicker = [];
@@ -1970,102 +2206,126 @@ let cachedTeamsForPicker = [];
 
 async function loadSuperChildrenList() {
     superChildrenList.innerHTML = SPINNER_HTML;
-    const querySnapshot = await getDocs(collection(db, "Children"));
-    superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه 👧👦") : "";
-    cachedChildrenForPicker = [];
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        if (data.name) cachedChildrenForPicker.push({ name: data.name, team: data.team || 'بدون فريق' });
-        const card = document.createElement('div'); card.className = 'child-manage-card';
-        card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'super');
-        card.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <h4 style="margin:0;">${data.name} <small style="color:var(--text-soft);">(${data.team || 'بدون فريق'})</small></h4>
-                <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
-            </div>
-            <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${data.xp||0} | شوكولاتة: ${data.coins||0}</div>
-        `;
-        superChildrenList.appendChild(card);
-    });
+    try {
+        const querySnapshot = await getDocs(collection(db, "Children"));
+        superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه 👧👦") : "";
+        cachedChildrenForPicker = [];
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            if (data.name) cachedChildrenForPicker.push({ name: data.name, team: data.team || 'بدون فريق' });
+            const card = document.createElement('div'); card.className = 'child-manage-card';
+            card.style.cursor = "pointer"; card.onclick = () => openChildProfile(docSnap.id, 'super');
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                    <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
+                    <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
+                </div>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
+            `;
+            superChildrenList.appendChild(card);
+        });
+    } catch (e) {
+        superChildrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً 🔄");
+    }
 }
 
 async function loadSuperPurchases() {
     superPurchasesList.innerHTML = SPINNER_HTML;
-    const pSnap = await getDocs(collection(db, "Purchases"));
-    let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
-    const tpSnap = await getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")));
-    let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
+    try {
+        const [pSnap, tpSnap] = await Promise.all([
+            getDocs(collection(db, "Purchases")),
+            getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")))
+        ]);
+        let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
+        let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
 
-    let all = [...purchases, ...teamPurchases];
-    all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        let all = [...purchases, ...teamPurchases];
+        all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-    superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
-    all.forEach(item => {
-        let title = item.type === 'personal' ? `${item.childName} اشترى: ${item.itemName}` : `فريق ${item.teamName} اشترى: ${item.itemName}`;
-        let statusColor = item.delivered ? '#2ed573' : '#ff4757';
-        let statusText = item.delivered ? 'تم التسليم' : 'لم يتم التسليم';
-        let btnText = item.delivered ? 'إلغاء التسليم' : 'تأكيد التسليم';
+        superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
+        all.forEach(item => {
+            let title = item.type === 'personal'
+                ? `${escapeHtml(item.childName)} اشترى: ${escapeHtml(item.itemName)}`
+                : `فريق ${escapeHtml(item.teamName)} اشترى: ${escapeHtml(item.itemName)}`;
+            let statusColor = item.delivered ? 'var(--xmas-success)' : 'var(--xmas-danger)';
+            let statusText = item.delivered ? 'تم التسليم' : 'لم يتم التسليم';
+            let btnText = item.delivered ? 'إلغاء التسليم' : 'تأكيد التسليم';
 
-        superPurchasesList.innerHTML += `
-            <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
-                <strong>${title}</strong>
-                <small>${getDateStr(item.timestamp)}</small>
-                <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
-                    <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                    <button onclick="toggleDelivery('${item.id}', '${item.type}', ${item.delivered}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
-                </div>
-            </div>`;
-    });
+            superPurchasesList.innerHTML += `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
+                    <strong>${title}</strong>
+                    <small>${getDateStr(item.timestamp)}</small>
+                    <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
+                        <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
+                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                    </div>
+                </div>`;
+        });
+    } catch (e) {
+        superPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً 🔄");
+    }
 }
 
 async function loadSuperArchive() {
     superArchiveList.innerHTML = SPINNER_HTML;
-    const snap = await getDocs(collection(db, "Archives"));
-    let arch = [];
-    snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
-    arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-    
-    superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
-    arch.forEach(a => {
-        superArchiveList.innerHTML += `
-            <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
-                <strong>${a.action} - فريق: ${a.teamName}</strong>
-                <small>${a.details}</small>
-                <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px;">
-                    <small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small>
-                    <button onclick="deleteArchiveItem('${a.id}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ❌</button>
-                </div>
-            </div>`;
-    });
+    try {
+        const snap = await getDocs(collection(db, "Archives"));
+        let arch = [];
+        snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
+        arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+
+        superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
+        arch.forEach(a => {
+            superArchiveList.innerHTML += `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
+                    <strong>${escapeHtml(a.action)} - فريق: ${escapeHtml(a.teamName)}</strong>
+                    <small>${escapeHtml(a.details)}</small>
+                    <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px;">
+                        <small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small>
+                        <button onclick="deleteArchiveItem('${escapeJsStr(a.id)}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ❌</button>
+                    </div>
+                </div>`;
+        });
+    } catch (e) {
+        superArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً 🔄");
+    }
 }
 
 window.deleteArchiveItem = async (id) => {
-    if(!confirm("مسح السجل ده من الأرشيف؟")) return;
-    await deleteDoc(doc(db, "Archives", id));
-    loadSuperArchive(); loadLeaderArchive();
+    if (!(await shineConfirm("مسح السجل ده من الأرشيف؟"))) return;
+    try {
+        await deleteDoc(doc(db, "Archives", id));
+        loadSuperArchive(); loadLeaderArchive();
+    } catch (e) { alert("خطأ أثناء المسح: " + e.message); }
 };
 
 async function loadImagesToDelete() {
     superDeleteImagesList.innerHTML = SPINNER_HTML;
-    const snap = await getDocs(collection(db, "Images_To_Delete"));
-    let imgs = []; snap.forEach(d => imgs.push({ id: d.id, ...d.data() }));
-    imgs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+    try {
+        const snap = await getDocs(collection(db, "Images_To_Delete"));
+        let imgs = []; snap.forEach(d => imgs.push({ id: d.id, ...d.data() }));
+        imgs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-    superDeleteImagesList.innerHTML = imgs.length === 0 ? emptyStateHtml("مفيش صور محتاجة مسح دلوقتي ✨") : "";
-    imgs.forEach(img => {
-        superDeleteImagesList.innerHTML += `
-            <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
-                <img src="${img.url}" style="width:100px; height:100px; border-radius:5px; object-fit:cover; margin-bottom:5px;">
-                <small style="color:#0984e3;"><a href="https://console.cloudinary.com/console/media_library" target="_blank" style="text-decoration:underline;">افتح لوحة Cloudinary لمسح الصورة</a></small>
-                <button onclick="deleteImageRecord('${img.id}')" style="background:#2ed573; color:white; border:none; padding:5px 10px; border-radius:5px; margin-top:5px; cursor:pointer; width:100%;">تم المسح من Cloudinary ✅</button>
-            </div>`;
-    });
+        superDeleteImagesList.innerHTML = imgs.length === 0 ? emptyStateHtml("مفيش صور محتاجة مسح دلوقتي ✨") : "";
+        imgs.forEach(img => {
+            superDeleteImagesList.innerHTML += `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
+                    <img src="${escapeHtml(img.url)}" alt="صورة مهمة قديمة" style="width:100px; height:100px; border-radius:5px; object-fit:cover; margin-bottom:5px;">
+                    <small style="color:var(--xmas-sky);"><a href="https://console.cloudinary.com/console/media_library" target="_blank" rel="noopener noreferrer" style="color:var(--xmas-sky); text-decoration:underline;">افتح لوحة Cloudinary لمسح الصورة</a></small>
+                    <button onclick="deleteImageRecord('${escapeJsStr(img.id)}')" style="background:#2ed573; color:white; border:none; padding:5px 10px; border-radius:5px; margin-top:5px; cursor:pointer; width:100%;">تم المسح من Cloudinary ✅</button>
+                </div>`;
+        });
+    } catch (e) {
+        superDeleteImagesList.innerHTML = emptyStateHtml("تعذر تحميل الصور حالياً 🔄");
+    }
 }
 
 window.deleteImageRecord = async (id) => {
-    if(!confirm("متأكد إنك مسحت الصورة من Cloudinary؟ هتختفي من القائمة هنا.")) return;
-    await deleteDoc(doc(db, "Images_To_Delete", id));
-    loadImagesToDelete();
+    if (!(await shineConfirm("متأكد إنك مسحت الصورة من Cloudinary؟ هتختفي من القائمة هنا."))) return;
+    try {
+        await deleteDoc(doc(db, "Images_To_Delete", id));
+        loadImagesToDelete();
+    } catch (e) { alert("خطأ أثناء المسح: " + e.message); }
 };
 
 
@@ -2090,7 +2350,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
 
         const subSnap = await getDocs(query(collection(db, "Submissions"), where("childId", "==", childId)));
         let tasksHtml = "";
-        if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; } 
+        if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; }
         else {
             let subs = []; subSnap.forEach(d => subs.push(d.data()));
             subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
@@ -2106,7 +2366,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     <h3 style="color:var(--xmas-sky); margin:0;">${escapeHtml(child.name)}</h3>
                     <button onclick="toggleChildEditForm(true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ✏️</button>
                 </div>
-                
+
                 <div id="child-info-view">
                     <p style="font-size:13px; margin:2px 0;"><b>الفريق:</b> ${escapeHtml(child.team || 'بدون')}</p>
                     <p style="font-size:13px; margin:2px 0;"><b>رقم التليفون:</b> ${escapeHtml(child.phone || 'غير مسجل')}</p>
@@ -2129,8 +2389,8 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
-                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${child.xp||0} | <b>شوكولاتة:</b> ${child.coins||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.pin, child.name).level}</p>
-                
+                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${Number(child.xp)||0} | <b>شوكولاتة:</b> ${Number(child.coins)||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.pin, child.name).level}</p>
+
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
                 <div style="max-height:100px; overflow-y:auto; background:var(--surface-subtle); padding:10px; border-radius:8px; border:1px solid var(--border-subtle);">${tasksHtml}</div>
@@ -2146,7 +2406,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             </div>
         `;
         resetModalScroll(childProfileModal);
-    } catch(e) { profileContent.innerHTML = "<p>حدث خطأ.</p>"; }
+    } catch(e) { profileContent.innerHTML = emptyStateHtml("حدث خطأ في تحميل بيانات الطفل."); }
 };
 
 window.toggleChildEditForm = (show) => {
@@ -2156,15 +2416,21 @@ window.toggleChildEditForm = (show) => {
 
 window.saveChildData = async (childId, btn) => {
     if (btn && btn.disabled) return;
-    const name = document.getElementById('edit-child-name').value;
-    const pin = document.getElementById('edit-child-pin').value;
-    const team = document.getElementById('edit-child-team').value;
-    const phone = document.getElementById('edit-child-phone').value;
-    const address = document.getElementById('edit-child-address').value;
-    const dob = document.getElementById('edit-child-dob').value;
+    const name = document.getElementById('edit-child-name').value.trim();
+    const pin = document.getElementById('edit-child-pin').value.trim();
+    const team = document.getElementById('edit-child-team').value.trim();
+    const phone = document.getElementById('edit-child-phone').value.trim();
+    const address = document.getElementById('edit-child-address').value.trim();
+    const dob = document.getElementById('edit-child-dob').value.trim();
 
+    if (!name || !pin) return alert("لازم تكتب الاسم والكود السري!");
     setButtonLoading(btn, true, "جاري الحفظ...");
     try {
+        const allChildren = await getDocs(collection(db, "Children"));
+        const duplicate = allChildren.docs.find(d => d.id !== childId && String(d.data().pin ?? '').trim() === pin);
+        if (duplicate) {
+            return alert("الكود السري ده مستخدم لطفل تاني بالفعل! اختر كوداً مختلفاً.");
+        }
         await updateDoc(doc(db, "Children", childId), { name, pin, team, phone, address, dob });
         alert("تم حفظ التعديلات!");
         openChildProfile(childId, currentViewingChildMode);
@@ -2200,7 +2466,7 @@ closeChildProfileBtn.addEventListener('click', () => childProfileModal.style.dis
 
 deleteChildBtn.addEventListener('click', async () => {
     if (deleteChildBtn.disabled) return;
-    if(!confirm("هل أنت متأكد من مسح هذا الطفل نهائياً؟ لا يمكن التراجع!")) return;
+    if (!(await shineConfirm("هل أنت متأكد من مسح هذا الطفل نهائياً؟ لا يمكن التراجع!"))) return;
     setButtonLoading(deleteChildBtn, true, "جاري المسح...");
     try {
         await deleteDoc(doc(db, "Children", currentViewingChildId));
@@ -2265,8 +2531,8 @@ function renderPickerItems() {
         row.className = `picker-row ${isSel ? 'selected' : ''}`;
         row.innerHTML = `
             <div class="picker-row-info">
-                <span class="picker-row-name">${item.name}</span>
-                ${item.sub ? `<span class="picker-row-sub">${item.sub}</span>` : ''}
+                <span class="picker-row-name">${escapeHtml(item.name)}</span>
+                ${item.sub ? `<span class="picker-row-sub">${escapeHtml(item.sub)}</span>` : ''}
             </div>
             <span class="picker-check">${isSel ? '✅' : (currentPickerMulti ? '⬜' : '⚪')}</span>
         `;
@@ -2302,36 +2568,40 @@ window.openSelectionModal = async (mode) => {
         else pickerModalTitle.innerText = 'اختر الطفل 👤';
     }
 
-    if (isTeamPick) {
-        if (cachedTeamsForPicker.length === 0) {
-            const snap = await getDocs(collection(db, "Teams"));
-            cachedTeamsForPicker = [];
-            snap.forEach(d => {
-                const t = d.data();
-                if (t.name) cachedTeamsForPicker.push({ name: t.name, leaderName: t.leaderName || 'غير محدد' });
-            });
+    try {
+        if (isTeamPick) {
+            if (cachedTeamsForPicker.length === 0) {
+                const snap = await getDocs(collection(db, "Teams"));
+                cachedTeamsForPicker = [];
+                snap.forEach(d => {
+                    const t = d.data();
+                    if (t.name) cachedTeamsForPicker.push({ name: t.name, leaderName: t.leaderName || 'غير محدد' });
+                });
+            }
+            currentPickerSourceItems = cachedTeamsForPicker.map(t => ({ name: t.name, sub: `القائد: ${t.leaderName}` }));
+        } else {
+            if (cachedChildrenForPicker.length === 0) {
+                const snap = await getDocs(collection(db, "Children"));
+                cachedChildrenForPicker = [];
+                snap.forEach(d => {
+                    const c = d.data();
+                    if (c.name) cachedChildrenForPicker.push({ name: c.name, team: c.team || 'بدون فريق' });
+                });
+            }
+            currentPickerSourceItems = cachedChildrenForPicker.map(c => ({ name: c.name, sub: `الفريق: ${c.team}` }));
         }
-        currentPickerSourceItems = cachedTeamsForPicker.map(t => ({ name: t.name, sub: `القائد: ${t.leaderName}` }));
-    } else {
-        if (cachedChildrenForPicker.length === 0) {
-            const snap = await getDocs(collection(db, "Children"));
-            cachedChildrenForPicker = [];
-            snap.forEach(d => {
-                const c = d.data();
-                if (c.name) cachedChildrenForPicker.push({ name: c.name, team: c.team || 'بدون فريق' });
-            });
-        }
-        currentPickerSourceItems = cachedChildrenForPicker.map(c => ({ name: c.name, sub: `الفريق: ${c.team}` }));
+
+        currentPickerSelected = new Set();
+        let existingVal = '';
+        if (mode === 'task-team') existingVal = document.getElementById('new-task-target-team').value;
+        else if (mode === 'task-children') existingVal = document.getElementById('new-task-target-children').value;
+        else if (mode === 'level-target') existingVal = document.getElementById('level-target-val').value;
+
+        existingVal.split(',').map(s => s.trim()).filter(Boolean).forEach(v => currentPickerSelected.add(v));
+        renderPickerItems();
+    } catch (e) {
+        pickerItemsList.innerHTML = emptyStateHtml("تعذر تحميل القائمة حالياً 🔄");
     }
-
-    currentPickerSelected = new Set();
-    let existingVal = '';
-    if (mode === 'task-team') existingVal = document.getElementById('new-task-target-team').value;
-    else if (mode === 'task-children') existingVal = document.getElementById('new-task-target-children').value;
-    else if (mode === 'level-target') existingVal = document.getElementById('level-target-val').value;
-
-    existingVal.split(',').map(s => s.trim()).filter(Boolean).forEach(v => currentPickerSelected.add(v));
-    renderPickerItems();
 };
 
 if (pickerSearchInput) pickerSearchInput.addEventListener('input', renderPickerItems);
@@ -2373,18 +2643,20 @@ async function loadLevelConfigsList() {
         return;
     }
     container.innerHTML = cachedLevelConfigs.map(c => {
-        const label = c.targetType === 'all' ? 'الكل (افتراضي عام)' : (c.targetType === 'team' ? `فرقة: ${c.targetVal}` : `أطفال: ${c.targetVal}`);
+        const label = c.targetType === 'all' ? 'الكل (افتراضي عام)' : (c.targetType === 'team' ? `فرقة: ${escapeHtml(c.targetVal)}` : `أطفال: ${escapeHtml(c.targetVal)}`);
         return `<div class="mini-task" style="padding:8px 10px; font-size:12px;">
-            <span>${label} ⬅️ <strong>${c.xpStep} 🌟</strong> لكل مستوى</span>
-            <button onclick="deleteLevelConfig('${c.id}')" style="color:#ff4757; background:none; border:none; width:auto; padding:0 4px; cursor:pointer;">❌</button>
+            <span>${label} ⬅️ <strong>${Number(c.xpStep) || 100} 🌟</strong> لكل مستوى</span>
+            <button onclick="deleteLevelConfig('${escapeJsStr(c.id)}')" style="color:var(--xmas-danger); background:none; border:none; width:auto; padding:0 4px; cursor:pointer;">❌</button>
         </div>`;
     }).join('');
 }
 
 window.deleteLevelConfig = async (id) => {
-    if (!confirm("حذف إعداد المستوى ده؟")) return;
-    await deleteDoc(doc(db, "LevelConfigs", id));
-    loadLevelConfigsList();
+    if (!(await shineConfirm("حذف إعداد المستوى ده؟"))) return;
+    try {
+        await deleteDoc(doc(db, "LevelConfigs", id));
+        loadLevelConfigsList();
+    } catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
 };
 
 window.saveLevelConfig = async () => {
@@ -2392,7 +2664,7 @@ window.saveLevelConfig = async () => {
     setButtonLoading(btn, true, "جاري الحفظ...");
     const targetType = document.getElementById('level-target-type').value;
     const targetVal = document.getElementById('level-target-val').value.trim();
-    const xpStep = parseInt(document.getElementById('level-xp-step').value) || 100;
+    const xpStep = parseInt(document.getElementById('level-xp-step').value, 10) || 100;
 
     if (targetType !== 'all' && !targetVal) {
         setButtonLoading(btn, false);
@@ -2413,7 +2685,7 @@ window.saveLevelConfig = async () => {
 const addTaskBtn = document.getElementById('add-task-btn');
 addTaskBtn.addEventListener('click', async () => {
     if (addTaskBtn.disabled) return;
-    const name = document.getElementById('new-task-name').value;
+    const name = document.getElementById('new-task-name').value.trim();
     const parsedXp = parseInt(document.getElementById('new-task-xp').value, 10);
     const parsedCoins = parseInt(document.getElementById('new-task-coins').value, 10);
     const xp = Number.isFinite(parsedXp) ? parsedXp : 10;
@@ -2433,7 +2705,7 @@ addTaskBtn.addEventListener('click', async () => {
         if (editTaskId) { await updateDoc(doc(db, "Tasks", editTaskId), taskData); alert("تم تعديل المهمة!"); } 
         else { await addDoc(collection(db, "Tasks"), taskData); alert("تمت الإضافة!"); }
         resetTaskForm(); loadAvailableTasks();
-    } catch (error) { alert("خطأ"); }
+    } catch (error) { alert("خطأ: " + (error?.message || "تعذر الحفظ")); }
     finally { setButtonLoading(addTaskBtn, false); }
 });
 
@@ -2448,10 +2720,11 @@ window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek, ta
     document.getElementById('new-task-day').value = dayOfWeek || "0";
     document.getElementById('new-task-target-type').value = targetType || "all";
     document.getElementById('new-task-target-team').value = targetTeam || "";
-    document.getElementById('new-task-target-children').value = Array.isArray(targetChildren) ? targetChildren.join(',') : (targetChildren || "");
+    document.getElementById('new-task-target-children').value = Array.isArray(targetChildren) ? targetChildren.join(', ') : (targetChildren || "");
     toggleTaskFields();
     toggleTaskTargetInputs();
-    document.getElementById('add-task-btn').innerText = "حفظ التعديلات ✅";
+    delete addTaskBtn.dataset.origHtml;
+    addTaskBtn.innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-task-edit').style.display = 'block';
     window.scrollTo(0, 0); 
 };
@@ -2470,7 +2743,8 @@ window.resetTaskForm = () => {
     document.getElementById('new-task-target-children').value = "";
     toggleTaskFields();
     toggleTaskTargetInputs();
-    document.getElementById('add-task-btn').innerText = "إضافة المهمة";
+    delete addTaskBtn.dataset.origHtml;
+    addTaskBtn.innerText = "إضافة المهمة";
     document.getElementById('cancel-task-edit').style.display = 'none';
 };
 
@@ -2482,36 +2756,47 @@ window.toggleTaskFields = () => {
 };
 
 async function loadAvailableTasks() {
-    availableTasksList.innerHTML = "";
-    const querySnapshot = await getDocs(collection(db, "Tasks"));
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        let typeTxt = data.type === 'daily' ? 'يومية' : (data.type === 'weekly' ? 'أسبوعية' : 'لمرة واحدة');
-        const div = document.createElement('div'); div.className = "mini-task";
-        const childrenStr = Array.isArray(data.targetChildren) ? data.targetChildren.join(', ') : (data.targetChildren || '');
-        let targetBadge = data.targetType === 'team' ? `🏰 فرقة: ${data.targetTeam}` : (data.targetType === 'children' ? `👤 ${childrenStr}` : '🌟 للكل');
-        div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (🌟:${Number(data.xp) || 0} | 🍫:${Number(data.coins) || 0}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${escapeHtml(targetBadge)}</small></span>
-                         <div>
-                            <button onclick="editTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.xp) || 0}, ${Number(data.coins) || 0}, '${escapeJsStr(data.type)}', '${escapeJsStr(data.recurring || 'no')}', '${escapeJsStr(data.taskDate||'')}', '${escapeJsStr(data.dayOfWeek||0)}', '${escapeJsStr(data.targetType||'all')}', '${escapeJsStr(data.targetTeam||'')}', '${escapeJsStr(childrenStr)}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
-                            <button onclick="deleteTask('${escapeJsStr(docSnap.id)}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
-                         </div>`;
-        availableTasksList.appendChild(div);
-    });
+    availableTasksList.innerHTML = SPINNER_HTML;
+    try {
+        const querySnapshot = await getDocs(collection(db, "Tasks"));
+        availableTasksList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش مهام مضافة لسه 📝") : "";
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            let typeTxt = data.type === 'daily' ? 'يومية' : (data.type === 'weekly' ? 'أسبوعية' : 'لمرة واحدة');
+            const div = document.createElement('div'); div.className = "mini-task";
+            const childrenStr = Array.isArray(data.targetChildren) ? data.targetChildren.join(', ') : (data.targetChildren || '');
+            let targetBadge = data.targetType === 'team' ? `🏰 فرقة: ${data.targetTeam}` : (data.targetType === 'children' ? `👤 ${childrenStr}` : '🌟 للكل');
+            const xpNum = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
+            const coinsNum = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
+            div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (🌟:${xpNum} | 🍫:${coinsNum}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${escapeHtml(targetBadge)}</small></span>
+                             <div>
+                                <button onclick="editTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${xpNum}, ${coinsNum}, '${escapeJsStr(data.type)}', '${escapeJsStr(data.recurring || 'no')}', '${escapeJsStr(data.taskDate||'')}', '${escapeJsStr(data.dayOfWeek||0)}', '${escapeJsStr(data.targetType||'all')}', '${escapeJsStr(data.targetTeam||'')}', '${escapeJsStr(childrenStr)}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
+                                <button onclick="deleteTask('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                             </div>`;
+            availableTasksList.appendChild(div);
+        });
+    } catch (e) {
+        availableTasksList.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً 🔄");
+    }
 }
-window.deleteTask = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); };
+window.deleteTask = async (id) => {
+    if (!(await shineConfirm("حذف هذه المهمة؟"))) return;
+    try { await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); }
+    catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
+};
 
 const addTeamBtn = document.getElementById('add-team-btn');
 addTeamBtn.addEventListener('click', async () => {
     if (addTeamBtn.disabled) return;
-    const name = document.getElementById('new-team-name').value;
-    const leaderName = document.getElementById('new-team-leader').value;
+    const name = document.getElementById('new-team-name').value.trim();
+    const leaderName = document.getElementById('new-team-leader').value.trim();
     if (!name || !leaderName) return alert("اكتب اسم الفرقة واسم القائد!");
     setButtonLoading(addTeamBtn, true, "جاري الحفظ...");
     try {
-        if (editTeamId) { await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName }); alert("تم تعديل الفرقة!"); } 
+        if (editTeamId) { await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName }); alert("تم تعديل الفرقة!"); }
         else { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); }
         resetTeamForm(); loadAdminTeams(); loadTeamsDropdown();
-    } catch (error) { alert("خطأ"); }
+    } catch (error) { alert("خطأ: " + (error?.message || "تعذر الحفظ")); }
     finally { setButtonLoading(addTeamBtn, false); }
 });
 
@@ -2519,7 +2804,8 @@ window.editTeam = (id, name, leaderName) => {
     editTeamId = id;
     document.getElementById('new-team-name').value = name;
     document.getElementById('new-team-leader').value = leaderName;
-    document.getElementById('add-team-btn').innerText = "حفظ التعديلات ✅";
+    delete addTeamBtn.dataset.origHtml;
+    addTeamBtn.innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-team-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -2528,54 +2814,71 @@ window.resetTeamForm = () => {
     editTeamId = null;
     document.getElementById('new-team-name').value = "";
     document.getElementById('new-team-leader').value = "";
-    document.getElementById('add-team-btn').innerText = "إضافة الفرقة";
+    delete addTeamBtn.dataset.origHtml;
+    addTeamBtn.innerText = "إضافة الفرقة";
     document.getElementById('cancel-team-edit').style.display = 'none';
 };
 
 async function loadAdminTeams() {
-    adminTeamsList.innerHTML = "";
-    const querySnapshot = await getDocs(collection(db, "Teams"));
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${escapeHtml(data.name)} (القائد: ${escapeHtml(data.leaderName || 'غير محدد')})</span>
-                         <div>
-                            <button onclick="editTeam('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.leaderName||'')}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
-                            <button onclick="deleteTeam('${escapeJsStr(docSnap.id)}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
-                         </div>`;
-        adminTeamsList.appendChild(div);
-    });
-    loadTeamsDropdown();
+    adminTeamsList.innerHTML = SPINNER_HTML;
+    try {
+        const querySnapshot = await getDocs(collection(db, "Teams"));
+        adminTeamsList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش فرق مضافة لسه 🏰") : "";
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const div = document.createElement('div'); div.className = "mini-task";
+            div.innerHTML = `<span>${escapeHtml(data.name)} (القائد: ${escapeHtml(data.leaderName || 'غير محدد')})</span>
+                             <div>
+                                <button onclick="editTeam('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.leaderName||'')}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
+                                <button onclick="deleteTeam('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                             </div>`;
+            adminTeamsList.appendChild(div);
+        });
+        loadTeamsDropdown();
+    } catch (e) {
+        adminTeamsList.innerHTML = emptyStateHtml("تعذر تحميل الفرق حالياً 🔄");
+    }
 }
-window.deleteTeam = async (id) => { if(!confirm("حذف الفرقة؟")) return; await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); };
+window.deleteTeam = async (id) => {
+    if (!(await shineConfirm("حذف الفرقة؟"))) return;
+    try { await deleteDoc(doc(db, "Teams", id)); loadAdminTeams(); }
+    catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
+};
 
 async function loadTeamsDropdown() {
     const select = document.getElementById('new-child-team');
-    const teamSnap = await getDocs(collection(db, "Teams"));
-    let options = `<option value="">بدون فريق</option>`;
-    cachedTeamsForPicker = [];
-    teamSnap.forEach(t => {
-        const tData = t.data();
-        const tName = tData.name;
-        options += `<option value="${tName}">${tName}</option>`;
-        if (tName) cachedTeamsForPicker.push({ name: tName, leaderName: tData.leaderName || 'غير محدد' });
-    });
-    if (select) select.innerHTML = options;
+    try {
+        const teamSnap = await getDocs(collection(db, "Teams"));
+        let options = `<option value="">بدون فريق</option>`;
+        cachedTeamsForPicker = [];
+        teamSnap.forEach(t => {
+            const tData = t.data();
+            const tName = tData.name;
+            options += `<option value="${escapeHtml(tName)}">${escapeHtml(tName)}</option>`;
+            if (tName) cachedTeamsForPicker.push({ name: tName, leaderName: tData.leaderName || 'غير محدد' });
+        });
+        if (select) select.innerHTML = options;
+    } catch {}
 }
 
 const addChildBtn = document.getElementById('add-child-btn');
 addChildBtn.addEventListener('click', async () => {
     if (addChildBtn.disabled) return;
-    const name = document.getElementById('new-child-name').value;
-    const pin = document.getElementById('new-child-pin').value;
-    const team = document.getElementById('new-child-team').value;
-    const dob = document.getElementById('new-child-dob').value;
-    const phone = document.getElementById('new-child-phone').value;
-    const address = document.getElementById('new-child-address').value;
+    const name = document.getElementById('new-child-name').value.trim();
+    const pin = document.getElementById('new-child-pin').value.trim();
+    const team = document.getElementById('new-child-team').value.trim();
+    const dob = document.getElementById('new-child-dob').value.trim();
+    const phone = document.getElementById('new-child-phone').value.trim();
+    const address = document.getElementById('new-child-address').value.trim();
 
     if (!name || !pin) return alert("لازم تكتب الاسم والكود!");
     setButtonLoading(addChildBtn, true, "جاري الإضافة...");
     try {
+        const existingSnap = await getDocs(collection(db, "Children"));
+        const duplicate = existingSnap.docs.find(d => String(d.data().pin ?? '').trim() === pin);
+        if (duplicate) {
+            return alert("الكود السري ده مستخدم لطفل تاني بالفعل! اختر كوداً مختلفاً.");
+        }
         await addDoc(collection(db, "Children"), { name, pin, team, dob, phone, address, xp: 0, coins: 0 });
         alert("تمت إضافة الطفل بنجاح!");
         document.getElementById('new-child-name').value = ""; document.getElementById('new-child-pin').value = "";
@@ -2589,13 +2892,13 @@ addChildBtn.addEventListener('click', async () => {
 const addLeaderBtn = document.getElementById('add-leader-btn');
 addLeaderBtn.addEventListener('click', async () => {
     if (addLeaderBtn.disabled) return;
-    const name = document.getElementById('new-leader-name').value;
-    const pin = document.getElementById('new-leader-pin').value;
-    const team = document.getElementById('new-leader-team').value;
+    const name = document.getElementById('new-leader-name').value.trim();
+    const pin = document.getElementById('new-leader-pin').value.trim();
+    const team = document.getElementById('new-leader-team').value.trim();
     if (!name || !pin) return alert("اكتب اسم القائد والكود!");
     setButtonLoading(addLeaderBtn, true, "جاري الحفظ...");
     try {
-        if (editLeaderId) { await updateDoc(doc(db, "Leaders", editLeaderId), { name, pin, team }); alert("تم تعديل القائد!"); } 
+        if (editLeaderId) { await updateDoc(doc(db, "Leaders", editLeaderId), { name, pin, team }); alert("تم تعديل القائد!"); }
         else { await addDoc(collection(db, "Leaders"), { name, pin, team }); alert("تمت إضافة القائد!"); }
         resetLeaderForm(); loadAdminLeaders();
     } catch(e) { alert("خطأ: " + e.message); }
@@ -2607,7 +2910,8 @@ window.editLeader = (id, name, pin, team) => {
     document.getElementById('new-leader-name').value = name;
     document.getElementById('new-leader-pin').value = pin;
     document.getElementById('new-leader-team').value = team;
-    document.getElementById('add-leader-btn').innerText = "حفظ التعديلات ✅";
+    delete addLeaderBtn.dataset.origHtml;
+    addLeaderBtn.innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-leader-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -2617,38 +2921,48 @@ window.resetLeaderForm = () => {
     document.getElementById('new-leader-name').value = "";
     document.getElementById('new-leader-pin').value = "";
     document.getElementById('new-leader-team').value = "";
-    document.getElementById('add-leader-btn').innerText = "إضافة القائد";
+    delete addLeaderBtn.dataset.origHtml;
+    addLeaderBtn.innerText = "إضافة القائد";
     document.getElementById('cancel-leader-edit').style.display = 'none';
 };
 
 async function loadAdminLeaders() {
-    adminLeadersList.innerHTML = "";
-    const querySnapshot = await getDocs(collection(db, "Leaders"));
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${escapeHtml(data.name)} (كود: ${escapeHtml(data.pin)} | فريق: ${escapeHtml(data.team || 'عام')})</span>
-                         <div>
-                            <button onclick="editLeader('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.pin)}', '${escapeJsStr(data.team||'')}')" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
-                            <button onclick="deleteLeader('${escapeJsStr(docSnap.id)}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
-                         </div>`;
-        adminLeadersList.appendChild(div);
-    });
+    adminLeadersList.innerHTML = SPINNER_HTML;
+    try {
+        const querySnapshot = await getDocs(collection(db, "Leaders"));
+        adminLeadersList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش قادة مسجلين لسه 🛡️") : "";
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const div = document.createElement('div'); div.className = "mini-task";
+            div.innerHTML = `<span>${escapeHtml(data.name)} (كود: ${escapeHtml(data.pin)} | فريق: ${escapeHtml(data.team || 'عام')})</span>
+                             <div>
+                                <button onclick="editLeader('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.pin)}', '${escapeJsStr(data.team||'')}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
+                                <button onclick="deleteLeader('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                             </div>`;
+            adminLeadersList.appendChild(div);
+        });
+    } catch (e) {
+        adminLeadersList.innerHTML = emptyStateHtml("تعذر تحميل القادة حالياً 🔄");
+    }
 }
-window.deleteLeader = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "Leaders", id)); loadAdminLeaders(); };
+window.deleteLeader = async (id) => {
+    if (!(await shineConfirm("حذف القائد؟"))) return;
+    try { await deleteDoc(doc(db, "Leaders", id)); loadAdminLeaders(); }
+    catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
+};
 
 const addStoreItemBtn = document.getElementById('add-store-item-btn');
 addStoreItemBtn.addEventListener('click', async () => {
     if (addStoreItemBtn.disabled) return;
-    const name = document.getElementById('new-item-name').value;
-    const price = parseInt(document.getElementById('new-item-price').value);
-    if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+    const name = document.getElementById('new-item-name').value.trim();
+    const price = parseInt(document.getElementById('new-item-price').value, 10);
+    if (!name || isNaN(price) || price < 0) return alert("اكتب الاسم والسعر الصحيح!");
     setButtonLoading(addStoreItemBtn, true, "جاري الحفظ...");
     try {
-        if (editStoreId) { await updateDoc(doc(db, "StoreItems", editStoreId), { name, price }); alert("تم التعديل!"); } 
+        if (editStoreId) { await updateDoc(doc(db, "StoreItems", editStoreId), { name, price }); alert("تم التعديل!"); }
         else { await addDoc(collection(db, "StoreItems"), { name, price }); alert("تمت الإضافة!"); }
         resetStoreForm(); loadAdminStore();
-    } catch (error) { alert("خطأ"); }
+    } catch (error) { alert("خطأ: " + (error?.message || "تعذر الحفظ")); }
     finally { setButtonLoading(addStoreItemBtn, false); }
 });
 
@@ -2656,7 +2970,8 @@ window.editStoreItem = (id, name, price) => {
     editStoreId = id;
     document.getElementById('new-item-name').value = name;
     document.getElementById('new-item-price').value = price;
-    document.getElementById('add-store-item-btn').innerText = "حفظ التعديلات ✅";
+    delete addStoreItemBtn.dataset.origHtml;
+    addStoreItemBtn.innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-store-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -2665,38 +2980,48 @@ window.resetStoreForm = () => {
     editStoreId = null;
     document.getElementById('new-item-name').value = "";
     document.getElementById('new-item-price').value = "";
-    document.getElementById('add-store-item-btn').innerText = "إضافة المنتج";
+    delete addStoreItemBtn.dataset.origHtml;
+    addStoreItemBtn.innerText = "إضافة المنتج";
     document.getElementById('cancel-store-edit').style.display = 'none';
 };
 
 async function loadAdminStore() {
-    adminStoreList.innerHTML = "";
-    const querySnapshot = await getDocs(collection(db, "StoreItems"));
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
-                         <div>
-                            <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
-                            <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
-                         </div>`;
-        adminStoreList.appendChild(div);
-    });
+    adminStoreList.innerHTML = SPINNER_HTML;
+    try {
+        const querySnapshot = await getDocs(collection(db, "StoreItems"));
+        adminStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("السوق الشخصي فاضي حالياً 🛷") : "";
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const div = document.createElement('div'); div.className = "mini-task";
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
+                             <div>
+                                <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
+                                <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                             </div>`;
+            adminStoreList.appendChild(div);
+        });
+    } catch (e) {
+        adminStoreList.innerHTML = emptyStateHtml("تعذر تحميل منتجات السوق حالياً 🔄");
+    }
 }
-window.deleteStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); };
+window.deleteStoreItem = async (id) => {
+    if (!(await shineConfirm("حذف المنتج؟"))) return;
+    try { await deleteDoc(doc(db, "StoreItems", id)); loadAdminStore(); }
+    catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
+};
 
 const addTeamStoreItemBtn = document.getElementById('add-team-store-item-btn');
 addTeamStoreItemBtn.addEventListener('click', async () => {
     if (addTeamStoreItemBtn.disabled) return;
-    const name = document.getElementById('new-team-item-name').value;
-    const price = parseInt(document.getElementById('new-team-item-price').value);
-    if (!name || isNaN(price)) return alert("اكتب الاسم والسعر!");
+    const name = document.getElementById('new-team-item-name').value.trim();
+    const price = parseInt(document.getElementById('new-team-item-price').value, 10);
+    if (!name || isNaN(price) || price < 0) return alert("اكتب الاسم والسعر الصحيح!");
     setButtonLoading(addTeamStoreItemBtn, true, "جاري الحفظ...");
     try {
-        if (editTeamStoreId) { await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price }); alert("تم التعديل!"); } 
+        if (editTeamStoreId) { await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price }); alert("تم التعديل!"); }
         else { await addDoc(collection(db, "TeamStoreItems"), { name, price }); alert("تمت الإضافة!"); }
         resetTeamStoreForm(); loadAdminTeamStore();
-    } catch (error) { alert("خطأ"); }
+    } catch (error) { alert("خطأ: " + (error?.message || "تعذر الحفظ")); }
     finally { setButtonLoading(addTeamStoreItemBtn, false); }
 });
 
@@ -2704,7 +3029,8 @@ window.editTeamStoreItem = (id, name, price) => {
     editTeamStoreId = id;
     document.getElementById('new-team-item-name').value = name;
     document.getElementById('new-team-item-price').value = price;
-    document.getElementById('add-team-store-item-btn').innerText = "حفظ التعديلات ✅";
+    delete addTeamStoreItemBtn.dataset.origHtml;
+    addTeamStoreItemBtn.innerText = "حفظ التعديلات ✅";
     document.getElementById('cancel-team-store-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -2713,25 +3039,35 @@ window.resetTeamStoreForm = () => {
     editTeamStoreId = null;
     document.getElementById('new-team-item-name').value = "";
     document.getElementById('new-team-item-price').value = "";
-    document.getElementById('add-team-store-item-btn').innerText = "إضافة المنتج";
+    delete addTeamStoreItemBtn.dataset.origHtml;
+    addTeamStoreItemBtn.innerText = "إضافة المنتج";
     document.getElementById('cancel-team-store-edit').style.display = 'none';
 };
 
 async function loadAdminTeamStore() {
-    adminTeamStoreList.innerHTML = "";
-    const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
-    querySnapshot.forEach((docSnap) => {
-        const data = docSnap.data();
-        const div = document.createElement('div'); div.className = "mini-task";
-        div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
-                         <div>
-                            <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:blue; border:none; background:none; cursor:pointer;">✏️</button>
-                            <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:red; border:none; background:none; cursor:pointer;">❌</button>
-                         </div>`;
-        adminTeamStoreList.appendChild(div);
-    });
+    adminTeamStoreList.innerHTML = SPINNER_HTML;
+    try {
+        const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
+        adminTeamStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("سوق الفرقة فاضي حالياً 🛷") : "";
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            const div = document.createElement('div'); div.className = "mini-task";
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
+                             <div>
+                                <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
+                                <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                             </div>`;
+            adminTeamStoreList.appendChild(div);
+        });
+    } catch (e) {
+        adminTeamStoreList.innerHTML = emptyStateHtml("تعذر تحميل سوق الفرقة حالياً 🔄");
+    }
 }
-window.deleteTeamStoreItem = async (id) => { if(!confirm("حذف؟")) return; await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); };
+window.deleteTeamStoreItem = async (id) => {
+    if (!(await shineConfirm("حذف المنتج من سوق الفرقة؟"))) return;
+    try { await deleteDoc(doc(db, "TeamStoreItems", id)); loadAdminTeamStore(); }
+    catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
+};
 
 const saveSuperPinBtn = document.getElementById('save-super-pin-btn');
 saveSuperPinBtn.addEventListener('click', async () => {
@@ -3211,7 +3547,7 @@ async function loadSuperUsage() {
                     <h4>🔥 Firebase (Firestore)</h4>
                     <span class="usage-badge warn">خطأ في القياس</span>
                 </div>
-                <p class="usage-sub">تعذر قراءة بيانات Firestore: ${firebaseError}</p>
+                <p class="usage-sub">تعذر قراءة بيانات Firestore: ${escapeHtml(firebaseError)}</p>
             </div>`;
     } else {
         const remainingStorageBytes = Math.max(0, SPARK_STORAGE_LIMIT_BYTES - totalFirestoreBytes);

@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=13">
+    <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -289,7 +289,7 @@
                     <input type="text" id="new-team-name" placeholder="اسم الفرقة">
                     <input type="text" id="new-team-leader" placeholder="اسم القائد المسؤول">
                     <button id="add-team-btn">إضافة الفرقة</button>
-                    <button id="cancel-team-edit" onclick="resetTeamForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <button id="cancel-team-edit" onclick="resetTeamForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>الفرق:</h4><div id="admin-teams-list"></div>
                 </div>
             </div>
@@ -301,7 +301,7 @@
                     <input type="text" id="new-leader-pin" placeholder="الكود السري للقائد">
                     <input type="text" id="new-leader-team" placeholder="الفرقة المسؤول عنها">
                     <button id="add-leader-btn">إضافة القائد</button>
-                    <button id="cancel-leader-edit" onclick="resetLeaderForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <button id="cancel-leader-edit" onclick="resetLeaderForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>قائمة القادة:</h4><div id="admin-leaders-list"></div>
                 </div>
             </div>
@@ -312,7 +312,7 @@
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-store-item-btn">إضافة المنتج</button>
-                    <button id="cancel-store-edit" onclick="resetStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <button id="cancel-store-edit" onclick="resetStoreForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات السوق:</h4><div id="admin-store-list"></div>
                 </div>
                 <div class="admin-section">
@@ -320,7 +320,7 @@
                     <input type="text" id="new-team-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-team-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-team-store-item-btn">إضافة المنتج</button>
-                    <button id="cancel-team-store-edit" onclick="resetTeamStoreForm()" style="background:#ff4757; display:none; margin-top:5px;">إلغاء التعديل</button>
+                    <button id="cancel-team-store-edit" onclick="resetTeamStoreForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات سوق الفريق:</h4><div id="admin-team-store-list"></div>
                 </div>
             </div>
@@ -571,6 +571,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=11"></script>
+    <script type="module" src="app.js?v=12"></script>
 </body>
 </html>

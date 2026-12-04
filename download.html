@@ -17,13 +17,22 @@
             --xmas-green: #2a9d8f;
             --xmas-green-dark: #1d7268;
             --xmas-gold: #ffb703;
-            --bg-1: #0b191e;
-            --bg-2: #142c34;
-            --bg-3: #1e424d;
+            --xmas-gold-text: #ffd166;
+            --xmas-success: #2ed573;
+            --bg-1: #071117;
+            --bg-2: #0f252e;
+            --bg-3: #183a47;
             --surface: rgba(255, 255, 255, 0.045);
-            --border: rgba(255, 255, 255, 0.12);
+            --border: rgba(255, 183, 3, 0.2);
             --text-main: #f8fafc;
             --text-muted: #c2d1db;
+            --candy-stripes: repeating-linear-gradient(
+                -45deg,
+                #d90429 0px,
+                #d90429 5px,
+                #ffffff 5px,
+                #ffffff 10px
+            );
         }
 
         * {
@@ -52,27 +61,49 @@
             font-family: 'Cairo', sans-serif;
             color: var(--text-main);
             background:
-                radial-gradient(circle at 15% 12%, rgba(217, 4, 41, 0.16), transparent 38%),
-                radial-gradient(circle at 85% 22%, rgba(255, 183, 3, 0.14), transparent 40%),
-                radial-gradient(circle at 50% 90%, rgba(42, 157, 143, 0.15), transparent 45%),
+                radial-gradient(circle at 18% 12%, rgba(255, 183, 3, 0.10), transparent 36%),
+                radial-gradient(circle at 82% 18%, rgba(42, 157, 143, 0.14), transparent 40%),
+                radial-gradient(circle at 50% 88%, rgba(217, 4, 41, 0.09), transparent 45%),
                 linear-gradient(155deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+            background-attachment: fixed;
             line-height: 1.8;
             overflow-x: hidden;
         }
 
-        /* Snowfall matching SHINE main app */
-        .snowflakes {
+        /* Twinkling sky + Snowfall matching SHINE main app */
+        body::before {
+            content: "";
             position: fixed;
             inset: 0;
             pointer-events: none;
             z-index: 0;
+            background-image:
+                radial-gradient(1.5px 1.5px at 14% 18%, rgba(255, 240, 190, 0.75), transparent),
+                radial-gradient(1.2px 1.2px at 28% 42%, rgba(255, 255, 255, 0.55), transparent),
+                radial-gradient(1.8px 1.8px at 46% 14%, rgba(255, 209, 102, 0.7), transparent),
+                radial-gradient(1.3px 1.3px at 68% 26%, rgba(255, 255, 255, 0.6), transparent),
+                radial-gradient(1.6px 1.6px at 84% 12%, rgba(255, 209, 102, 0.75), transparent),
+                radial-gradient(1.2px 1.2px at 90% 52%, rgba(255, 255, 255, 0.5), transparent);
+            animation: twinkle-sky 4.5s ease-in-out infinite alternate;
+        }
+
+        @keyframes twinkle-sky {
+            0% { opacity: 0.45; }
+            100% { opacity: 0.95; }
+        }
+
+        .snowflakes {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 1;
             overflow: hidden;
         }
 
         .snowflake {
             position: absolute;
             top: -20px;
-            color: rgba(255, 255, 255, 0.55);
+            color: rgba(255, 255, 255, 0.52);
             font-size: 1.15em;
             animation: xmas-fall linear infinite;
         }
@@ -93,9 +124,9 @@
         .page-shell {
             position: relative;
             z-index: 2;
-            max-width: 1040px;
+            max-width: 1080px;
             margin: 0 auto;
-            padding: 20px 20px 56px;
+            padding: 18px 18px 56px;
         }
 
         /* Header */
@@ -103,9 +134,10 @@
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 10px 0 20px;
+            gap: 12px;
+            padding: 10px 0 18px;
             border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-            margin-bottom: 36px;
+            margin-bottom: 32px;
         }
 
         .brand-lockup {
@@ -144,7 +176,7 @@
             font-size: 10px;
             font-weight: 700;
             letter-spacing: 2.4px;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         .topbar-link {
@@ -156,6 +188,7 @@
             padding: 9px 16px;
             border: 1px solid rgba(255, 183, 3, 0.4);
             border-radius: 12px;
+            white-space: nowrap;
             transition: background 0.2s ease, transform 0.15s ease;
         }
 
@@ -168,14 +201,14 @@
         .hero {
             display: grid;
             grid-template-columns: 1fr;
-            gap: 36px;
+            gap: 32px;
             align-items: center;
-            margin-bottom: 48px;
+            margin-bottom: 52px;
         }
 
-        @media (min-width: 840px) {
+        @media (min-width: 860px) {
             .hero {
-                grid-template-columns: 1.2fr 0.85fr;
+                grid-template-columns: 1.12fr 0.88fr;
                 gap: 44px;
             }
         }
@@ -189,7 +222,7 @@
             font-size: 12px;
             font-weight: 800;
             letter-spacing: 2.5px;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
             margin: 0 0 10px;
         }
 
@@ -221,7 +254,7 @@
             margin: 6px 0 0;
             font-size: clamp(16px, 2.2vw, 20px);
             font-weight: 700;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         .hero-desc {
@@ -230,6 +263,13 @@
             color: var(--text-muted);
             white-space: pre-line;
             max-width: 60ch;
+        }
+
+        .hero-cta-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
         }
 
         .quick-jump {
@@ -243,6 +283,7 @@
             font-size: 15px;
             padding: 13px 22px;
             border-radius: 14px;
+            white-space: nowrap;
             box-shadow: 0 10px 24px rgba(217, 4, 41, 0.38);
             transition: transform 0.15s ease, background 0.2s ease;
         }
@@ -252,57 +293,222 @@
             transform: translateY(-2px);
         }
 
-        /* App Screen Showcase Card */
+        .quick-tour {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 183, 3, 0.36);
+            color: #fff;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14.5px;
+            padding: 12px 18px;
+            border-radius: 14px;
+            white-space: nowrap;
+            transition: transform 0.15s ease, background 0.2s ease;
+        }
+
+        .quick-tour:hover {
+            background: rgba(255, 183, 3, 0.14);
+            transform: translateY(-2px);
+        }
+
+        /* Theme Switcher Control */
+        .preview-theme-bar {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(4, 13, 19, 0.6);
+            border: 1px solid rgba(255, 183, 3, 0.28);
+            padding: 5px;
+            border-radius: 14px;
+            margin-bottom: 14px;
+        }
+
+        .preview-theme-btn {
+            border: none;
+            background: transparent;
+            color: var(--text-muted);
+            font-family: 'Cairo', sans-serif;
+            font-weight: 700;
+            font-size: 12.5px;
+            padding: 8px 14px;
+            border-radius: 10px;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: background 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .preview-theme-btn.active {
+            background: linear-gradient(135deg, var(--xmas-red), var(--xmas-red-dark));
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(217, 4, 41, 0.35);
+        }
+
+        .preview-theme-btn[data-theme-mode="light"].active {
+            background: linear-gradient(135deg, #1a8a73, #116251);
+            box-shadow: 0 4px 12px rgba(22, 122, 100, 0.35);
+        }
+
+        /* Realistic SHINE Phone Frame (Matches actual SHINE Dark & Light Candy themes) */
         .phone-stage {
             display: flex;
-            justify-content: center;
+            flex-direction: column;
+            align-items: center;
         }
 
         .phone-chassis {
-            width: 286px;
-            background: #071014;
-            border-radius: 38px;
-            padding: 12px;
-            border: 2px solid rgba(255, 183, 3, 0.3);
-            box-shadow: 0 28px 60px rgba(0, 0, 0, 0.68), 0 0 42px rgba(217, 4, 41, 0.16);
+            width: 306px;
+            max-width: 100%;
+            background: #060e12;
+            border-radius: 36px;
+            padding: 10px;
+            border: 1.5px solid rgba(255, 183, 3, 0.35);
+            box-shadow: 0 28px 60px rgba(0, 0, 0, 0.68), 0 0 38px rgba(42, 157, 143, 0.14);
+            transition: border-color 0.3s ease, box-shadow 0.3s ease;
         }
 
         .phone-notch {
-            width: 88px;
-            height: 16px;
-            background: #071014;
-            border-bottom-left-radius: 12px;
-            border-bottom-right-radius: 12px;
+            width: 78px;
+            height: 14px;
+            background: #060e12;
+            border-bottom-left-radius: 10px;
+            border-bottom-right-radius: 10px;
             margin: 0 auto 6px;
         }
 
-        .phone-screen {
-            background: linear-gradient(145deg, #0f2027, #203a43, #2c5364);
+        /* Inside Phone Container - Dark Mode Default */
+        .shine-screen {
+            position: relative;
+            background:
+                radial-gradient(1.5px 1.5px at 14% 16%, rgba(255, 240, 190, 0.75), transparent),
+                radial-gradient(1.2px 1.2px at 78% 12%, rgba(255, 209, 102, 0.7), transparent),
+                radial-gradient(1.4px 1.4px at 32% 64%, rgba(255, 255, 255, 0.55), transparent),
+                radial-gradient(1.5px 1.5px at 86% 72%, rgba(255, 209, 102, 0.6), transparent),
+                linear-gradient(165deg, rgba(16, 36, 46, 0.96), rgba(9, 20, 27, 0.98));
             border-radius: 26px;
-            padding: 16px 14px 18px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 20px 13px 16px;
+            border: 1.5px solid rgba(255, 183, 3, 0.28);
             text-align: right;
+            color: #ffffff;
+            overflow: hidden;
+            transition: background 0.3s ease, border-color 0.3s ease, color 0.25s ease;
         }
 
+        /* Fairy Lights inside Dark Mode phone */
+        .mock-fairy-lights {
+            position: absolute;
+            top: 0;
+            left: 14px;
+            right: 14px;
+            height: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            pointer-events: none;
+        }
+
+        .mock-fairy-lights::before {
+            content: "";
+            position: absolute;
+            top: 2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, rgba(255, 209, 102, 0.4), transparent);
+        }
+
+        .mock-bulb {
+            width: 6px;
+            height: 8px;
+            border-radius: 50% 50% 45% 45%;
+            margin-top: 2px;
+            animation: bulb-glow 2.2s ease-in-out infinite alternate;
+        }
+
+        .mock-bulb:nth-child(even) { animation-delay: 0.9s; }
+        .mock-bulb.b-gold { background: #ffd166; box-shadow: 0 2px 8px rgba(255, 209, 102, 0.9); }
+        .mock-bulb.b-red { background: #ff4d6d; box-shadow: 0 2px 8px rgba(255, 77, 109, 0.9); }
+        .mock-bulb.b-green { background: #2ec4b6; box-shadow: 0 2px 8px rgba(46, 196, 182, 0.9); }
+        .mock-bulb.b-sky { background: #56cfe1; box-shadow: 0 2px 8px rgba(86, 207, 225, 0.9); }
+
+        @keyframes bulb-glow {
+            0% { opacity: 0.5; transform: scale(0.92); }
+            100% { opacity: 1; transform: scale(1.08); }
+        }
+
+        /* Header inside mock phone */
         .mock-header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 12px;
+            gap: 6px;
+            margin-bottom: 10px;
         }
 
         .mock-title {
             font-weight: 900;
-            font-size: 15px;
-            color: #fff;
+            font-size: 14.5px;
+            color: #ffffff;
+            line-height: 1.25;
         }
 
         .mock-sub {
             font-family: 'Montserrat', sans-serif;
-            font-size: 9px;
+            font-size: 8.5px;
             letter-spacing: 2px;
-            color: var(--xmas-gold);
+            color: #ffd166;
             font-weight: 700;
+            margin-top: 2px;
+        }
+
+        .mock-icon-row {
+            display: flex;
+            gap: 5px;
+            flex-shrink: 0;
+        }
+
+        .mock-icon-btn {
+            position: relative;
+            width: 31px;
+            height: 31px;
+            border-radius: 9px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 183, 3, 0.28);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 13.5px;
+        }
+
+        .mock-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: #d90429;
+            color: #fff;
+            font-family: 'Montserrat', sans-serif;
+            font-size: 8px;
+            font-weight: 800;
+            padding: 1px 4px;
+            border-radius: 99px;
+            line-height: 1.2;
+        }
+
+        .mock-leader-bar {
+            background: rgba(4, 14, 20, 0.38);
+            border: 1px solid rgba(255, 183, 3, 0.22);
+            border-radius: 10px;
+            padding: 7px 9px;
+            font-size: 11px;
+            color: #d2dfe6;
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .mock-leader-bar strong {
+            color: #ffd166;
         }
 
         .mock-stats {
@@ -313,91 +519,479 @@
         }
 
         .mock-stat-xp {
-            background: linear-gradient(135deg, #1e6f63, #0f3b34);
-            border: 1px solid #2a9d8f;
-            padding: 10px 8px;
+            background: linear-gradient(135deg, #1f7a6c, #0d3a33);
+            border: 1px solid rgba(255, 183, 3, 0.38);
+            padding: 9px 8px;
             border-radius: 12px;
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            color: #fff;
         }
 
         .mock-stat-coins {
-            background: linear-gradient(135deg, #9a031e, #4a0110);
-            border: 1px solid #d90429;
-            padding: 10px 8px;
+            background: linear-gradient(135deg, #a80421, #4f0211);
+            border: 1px solid rgba(255, 183, 3, 0.38);
+            padding: 9px 8px;
             border-radius: 12px;
-            text-align: center;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            color: #fff;
         }
 
         .mock-stat-num {
             font-family: 'Montserrat', sans-serif;
             font-weight: 900;
-            font-size: 16px;
+            font-size: 15px;
             display: block;
+            line-height: 1.1;
         }
 
         .mock-stat-lbl {
-            font-size: 11px;
-            color: rgba(255, 255, 255, 0.88);
+            font-size: 10px;
+            font-weight: 700;
+            display: block;
+            line-height: 1.1;
+        }
+
+        .mock-stat-en {
+            font-family: 'Montserrat', sans-serif;
+            font-size: 7.5px;
+            opacity: 0.72;
+            letter-spacing: 0.8px;
+            display: block;
         }
 
         .mock-level {
-            background: rgba(0, 0, 0, 0.3);
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            background: rgba(4, 14, 20, 0.36);
+            border: 1px solid rgba(255, 183, 3, 0.22);
             border-radius: 12px;
-            padding: 10px;
+            padding: 9px 10px;
             margin-bottom: 10px;
         }
 
+        .mock-level-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+        }
+
+        .mock-level-num {
+            color: #ffd166;
+            font-family: 'Montserrat', sans-serif;
+            font-weight: 900;
+            font-size: 16px;
+        }
+
         .mock-bar {
-            height: 7px;
+            height: 8px;
             border-radius: 99px;
-            background: rgba(0, 0, 0, 0.55);
+            background: rgba(0, 0, 0, 0.42);
+            border: 1px solid rgba(255, 183, 3, 0.18);
             overflow: hidden;
             margin-top: 6px;
         }
 
         .mock-bar-fill {
-            width: 75%;
+            width: 76%;
             height: 100%;
-            background: linear-gradient(90deg, var(--xmas-gold), #ffd700);
+            border-radius: 99px;
+            background: linear-gradient(90deg, #f59e0b, #ffb703, #ffe066);
+        }
+
+        .mock-level-sub {
+            font-size: 10px;
+            color: #c2d1db;
+            text-align: center;
+            margin-top: 5px;
+        }
+
+        .mock-sec-title {
+            font-size: 12px;
+            font-weight: 900;
+            margin: 0 0 7px;
+            color: #fff;
         }
 
         .mock-task {
-            background: rgba(255, 255, 255, 0.06);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+            border: 1px solid rgba(255, 183, 3, 0.22);
             border-radius: 12px;
-            padding: 10px;
+            padding: 8px 10px;
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 12px;
-            font-size: 12px;
+            gap: 8px;
+            margin-bottom: 8px;
+            font-size: 11.5px;
         }
 
-        .mock-task-btn {
-            background: var(--xmas-red);
-            color: #fff;
-            padding: 4px 10px;
-            border-radius: 8px;
-            font-size: 11px;
+        .mock-task-meta {
+            font-size: 10px;
+            color: #ffd166;
             font-weight: 700;
         }
 
-        .mock-icons {
-            display: flex;
-            justify-content: space-around;
-            font-size: 24px;
-            padding-top: 4px;
+        .mock-task-done {
+            color: #2ed573;
+            font-weight: 800;
+            font-size: 10.5px;
+            white-space: nowrap;
         }
 
-        /* Features Gallery */
-        .section-heading {
-            font-size: 22px;
+        .mock-task-btn {
+            background: #d90429;
+            color: #fff;
+            padding: 5px 10px;
+            border-radius: 9px;
+            font-size: 10.5px;
+            font-weight: 800;
+            white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(217, 4, 41, 0.4);
+        }
+
+        .mock-festive-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 7px;
+            margin-top: 10px;
+        }
+
+        .mock-festive-card {
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(10, 26, 35, 0.72));
+            border: 1.5px solid rgba(255, 183, 3, 0.36);
+            border-radius: 13px;
+            padding: 7px 4px;
+            text-align: center;
+            font-size: 20px;
+            line-height: 1.1;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+        }
+
+        /* Secondary In-App Kid Screens inside Phones */
+        .mock-modal-title {
+            text-align: center;
+            font-size: 14px;
             font-weight: 900;
-            margin: 0 0 18px;
+            margin: 0 0 8px;
+            color: #ffd166;
+        }
+
+        .mock-tabs-row {
+            display: flex;
+            gap: 5px;
+            background: rgba(4, 13, 19, 0.45);
+            border: 1px solid rgba(255, 183, 3, 0.22);
+            border-radius: 10px;
+            padding: 4px;
+            margin-bottom: 9px;
+        }
+
+        .mock-tab {
+            flex: 1;
+            text-align: center;
+            font-size: 10.5px;
+            font-weight: 800;
+            padding: 5px 6px;
+            border-radius: 7px;
+            color: #c2d1db;
+        }
+
+        .mock-tab.active {
+            background: #d90429;
             color: #fff;
         }
 
+        .mock-tab.active-green {
+            background: #2a9d8f;
+            color: #fff;
+        }
+
+        .mock-store-card {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 183, 3, 0.22);
+            border-radius: 11px;
+            padding: 8px 10px;
+            margin-bottom: 7px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .mock-buy-btn {
+            background: #2a9d8f;
+            color: #fff;
+            border-radius: 8px;
+            padding: 5px 10px;
+            font-size: 10.5px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .mock-box-card {
+            background: rgba(4, 14, 20, 0.36);
+            border: 1px solid rgba(255, 183, 3, 0.24);
+            border-radius: 12px;
+            padding: 9px 10px;
+            margin-bottom: 8px;
+            font-size: 11px;
+        }
+
+        .mock-scanner-preview {
+            background: linear-gradient(145deg, #f8fafc, #e2edf5);
+            color: #102a23;
+            border-radius: 11px;
+            padding: 10px;
+            border: 1.5px solid #2a9d8f;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .mock-env-card {
+            background: rgba(255, 183, 3, 0.14);
+            border: 1px solid rgba(255, 183, 3, 0.45);
+            border-radius: 11px;
+            padding: 9px 10px;
+            margin-bottom: 8px;
+            font-size: 11px;
+        }
+
+        .mock-lb-row {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 183, 3, 0.2);
+            border-radius: 10px;
+            padding: 6px 9px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 11px;
+        }
+
+        .mock-theme-pills {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 7px;
+            margin-top: 6px;
+        }
+
+        .mock-theme-box {
+            border-radius: 10px;
+            padding: 7px 6px;
+            text-align: center;
+            font-size: 10.5px;
+            font-weight: 800;
+            border: 1.5px solid rgba(255, 183, 3, 0.25);
+            background: rgba(255, 255, 255, 0.05);
+        }
+
+        .mock-theme-box.selected {
+            border-color: #ffb703;
+            background: rgba(255, 183, 3, 0.16);
+        }
+
+        /* =========================================================
+           LIGHT CANDY THEME PREVIEW (mirrors html.light-theme)
+           White clean snowy background + Santa Candy Stripes 🍭
+        ========================================================= */
+        .showcase-scope.preview-light .phone-chassis {
+            border-color: rgba(217, 4, 41, 0.45);
+            box-shadow: 0 24px 52px rgba(0, 0, 0, 0.48), 0 0 32px rgba(56, 189, 248, 0.22);
+        }
+
+        .showcase-scope.preview-light .shine-screen {
+            background: linear-gradient(180deg, #ffffff 0%, #f5faff 100%);
+            border: 1.5px solid rgba(56, 189, 248, 0.35);
+            color: #102a23;
+            padding-top: 16px;
+        }
+
+        .showcase-scope.preview-light .mock-fairy-lights {
+            display: none;
+        }
+
+        .showcase-scope.preview-light .mock-title {
+            background: linear-gradient(135deg, #d90429, #167a64);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .showcase-scope.preview-light .mock-sub {
+            color: #9c5b00;
+        }
+
+        .showcase-scope.preview-light .mock-modal-title {
+            color: #d90429;
+        }
+
+        .showcase-scope.preview-light .mock-sec-title {
+            color: #102a23;
+        }
+
+        .showcase-scope.preview-light .mock-level-sub,
+        .showcase-scope.preview-light .mock-leader-bar {
+            color: #3b574e;
+        }
+
+        .showcase-scope.preview-light .mock-leader-bar strong,
+        .showcase-scope.preview-light .mock-level-num {
+            color: #9c5b00;
+        }
+
+        .showcase-scope.preview-light .mock-task-meta {
+            color: #9c5b00;
+        }
+
+        .showcase-scope.preview-light .mock-task-done {
+            color: #15803d;
+        }
+
+        .showcase-scope.preview-light .mock-bar {
+            background: #e6f0f6;
+            border: 1.5px solid rgba(217, 4, 41, 0.28);
+        }
+
+        .showcase-scope.preview-light .mock-bar-fill {
+            background: linear-gradient(90deg, #d90429, #f59e0b, #ffb703);
+        }
+
+        /* Santa Candy Stripes around every card/button in Light Mode */
+        .showcase-scope.preview-light .mock-icon-btn,
+        .showcase-scope.preview-light .mock-leader-bar,
+        .showcase-scope.preview-light .mock-level,
+        .showcase-scope.preview-light .mock-task,
+        .showcase-scope.preview-light .mock-festive-card,
+        .showcase-scope.preview-light .mock-tabs-row,
+        .showcase-scope.preview-light .mock-store-card,
+        .showcase-scope.preview-light .mock-box-card,
+        .showcase-scope.preview-light .mock-lb-row,
+        .showcase-scope.preview-light .mock-theme-box {
+            border: 2.2px solid transparent;
+            background-image: linear-gradient(145deg, #ffffff, #f8fbff), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            color: #102a23;
+            box-shadow: 0 5px 12px rgba(16, 42, 35, 0.08);
+        }
+
+        .showcase-scope.preview-light .mock-env-card,
+        .showcase-scope.preview-light .mock-theme-box.selected {
+            border: 2.2px solid transparent;
+            background-image: linear-gradient(145deg, #fffbe6, #ffffff), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            color: #102a23;
+        }
+
+        .showcase-scope.preview-light .mock-stat-xp {
+            border: 2.5px solid transparent;
+            background-image: linear-gradient(135deg, #1a8a73, #0e5446), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+        }
+
+        .showcase-scope.preview-light .mock-stat-coins {
+            border: 2.5px solid transparent;
+            background-image: linear-gradient(135deg, #cf1b33, #8f081d), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+        }
+
+        .showcase-scope.preview-light .mock-task-btn,
+        .showcase-scope.preview-light .mock-tab.active {
+            border: 2px solid transparent;
+            background-image: linear-gradient(135deg, #d90429, #ad0320), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            color: #fff;
+        }
+
+        .showcase-scope.preview-light .mock-buy-btn,
+        .showcase-scope.preview-light .mock-tab.active-green {
+            border: 2px solid transparent;
+            background-image: linear-gradient(135deg, #1a8a73, #116251), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            color: #fff;
+        }
+
+        .showcase-scope.preview-light .mock-tab {
+            color: #3b574e;
+        }
+
+        /* Multi-Screen Gallery Section */
+        .section-head-row {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .section-heading {
+            font-size: 22px;
+            font-weight: 900;
+            margin: 0;
+            color: #fff;
+        }
+
+        .section-sub {
+            margin: 4px 0 0;
+            font-size: 14px;
+            color: var(--text-muted);
+        }
+
+        .screens-gallery {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 24px;
+            margin-bottom: 44px;
+        }
+
+        @media (min-width: 720px) {
+            .screens-gallery {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        .screen-showcase-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 22px;
+            padding: 20px 16px 22px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            backdrop-filter: blur(12px);
+        }
+
+        .screen-showcase-title {
+            margin: 0 0 4px;
+            font-size: 17px;
+            font-weight: 900;
+            color: var(--xmas-gold-text);
+        }
+
+        .screen-showcase-desc {
+            margin: 0 0 16px;
+            font-size: 13.5px;
+            color: var(--text-muted);
+            max-width: 34ch;
+        }
+
+        .screen-showcase-card .phone-chassis {
+            width: 288px;
+        }
+
+        /* Features Grid */
         .features-grid {
             display: grid;
             grid-template-columns: 1fr;
@@ -432,7 +1026,7 @@
             margin: 0 0 6px;
             font-size: 17px;
             font-weight: 800;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         .feature-card p {
@@ -445,8 +1039,7 @@
         /* Release Notes */
         .release-card {
             background: rgba(255, 255, 255, 0.055);
-            border: 1px solid var(--border);
-            border-right: 4px solid var(--xmas-gold);
+            border: 1px solid rgba(255, 183, 3, 0.28);
             border-radius: 18px;
             padding: 20px 22px;
             margin-bottom: 36px;
@@ -474,7 +1067,7 @@
             font-family: 'Montserrat', sans-serif;
             font-weight: 800;
             font-size: 14px;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         .release-notes {
@@ -586,7 +1179,7 @@
 
         .apk-meta strong {
             font-family: 'Montserrat', sans-serif;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         /* Footer */
@@ -599,7 +1192,7 @@
         }
 
         .portal-footer a {
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
             text-decoration: none;
             font-weight: 700;
         }
@@ -631,7 +1224,7 @@
         .modal-card h3 {
             margin: 0 0 10px;
             font-size: 19px;
-            color: var(--xmas-gold);
+            color: var(--xmas-gold-text);
         }
 
         .modal-card p {
@@ -667,10 +1260,11 @@
         <div class="snowflake">❅</div><div class="snowflake">❆</div>
     </div>
 
-    <div class="page-shell">
+    <div class="page-shell showcase-scope" id="showcase-scope">
         <div id="preview-banner" style="display:none; background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.5); color:#e0f2fe; border-radius:14px; padding:12px 16px; margin-bottom:16px; text-align:center; font-size:13.5px; font-weight:700;">
             🧪 وضع التجربة للقادة فقط — يتم الآن عرض النسخة التجريبية ولن تظهر للشباب إلا بعد الضغط على «اعتماد ونشر لكل الشباب» في لوحة القائد الأعلى.
         </div>
+
         <header class="topbar">
             <a class="brand-lockup" href="./index.html">
                 <img src="./icon-512.png" alt="شعار SHINE">
@@ -696,57 +1290,275 @@
 
                     <p id="portal-description" class="hero-desc">SHINE تجربة تفاعلية ممتعة بروح الكريسماس لمتابعة المهام اليومية والأسبوعية، جمع النجوم والشوكولاتة، المنافسة الحلوة بين الفرق، وفتح هدايا القادة وعجلة بابا نويل.</p>
 
-                    <a href="#download-box" class="quick-jump">انزل لتحميل SHINE ⬇️</a>
+                    <div class="hero-cta-row">
+                        <a href="#download-box" class="quick-jump">انزل لتحميل SHINE ⬇️</a>
+                        <a href="#screens-tour" class="quick-tour">اتفرج من جوا SHINE 📱</a>
+                    </div>
                 </div>
 
-                <div class="phone-stage" aria-hidden="true">
-                    <div class="phone-chassis">
+                <!-- Hero Live Phone Mockup (New Dark & Light Candy Themes) -->
+                <div class="phone-stage">
+                    <div class="preview-theme-bar" role="group" aria-label="اختر مظهر المعاينة">
+                        <button type="button" class="preview-theme-btn active" data-theme-mode="dark">🌙 المظهر الليلي</button>
+                        <button type="button" class="preview-theme-btn" data-theme-mode="light">🍭 المظهر النهاري</button>
+                    </div>
+
+                    <div class="phone-chassis" aria-hidden="true">
                         <div class="phone-notch"></div>
-                        <div class="phone-screen">
+                        <div class="shine-screen">
+                            <div class="mock-fairy-lights">
+                                <span class="mock-bulb b-gold"></span>
+                                <span class="mock-bulb b-red"></span>
+                                <span class="mock-bulb b-green"></span>
+                                <span class="mock-bulb b-sky"></span>
+                                <span class="mock-bulb b-gold"></span>
+                                <span class="mock-bulb b-red"></span>
+                                <span class="mock-bulb b-green"></span>
+                                <span class="mock-bulb b-sky"></span>
+                            </div>
+
                             <div class="mock-header">
                                 <div>
-                                    <div class="mock-title">أهلاً يا بطل 🎄</div>
+                                    <div class="mock-title">أهلاً بك يا بطل!</div>
                                     <div class="mock-sub">MERRY CHRISTMAS</div>
                                 </div>
-                                <div style="font-size:16px;">🎁 🦌</div>
+                                <div class="mock-icon-row">
+                                    <span class="mock-icon-btn">🎁<span class="mock-badge">2</span></span>
+                                    <span class="mock-icon-btn">🦌<span class="mock-badge">1</span></span>
+                                    <span class="mock-icon-btn">⚙️</span>
+                                </div>
                             </div>
+
+                            <div class="mock-leader-bar">
+                                القائد: <strong>مينا</strong> | الفريق: <strong>فريق النجوم 🌟</strong>
+                            </div>
+
                             <div class="mock-stats">
                                 <div class="mock-stat-xp">
-                                    <span class="mock-stat-num">240</span>
-                                    <span class="mock-stat-lbl">🌟 نجوم</span>
+                                    <span style="font-size:21px;">🌟</span>
+                                    <div>
+                                        <span class="mock-stat-lbl">نجوم</span>
+                                        <span class="mock-stat-en">XP</span>
+                                        <span class="mock-stat-num">240</span>
+                                    </div>
                                 </div>
                                 <div class="mock-stat-coins">
-                                    <span class="mock-stat-num">85</span>
-                                    <span class="mock-stat-lbl">🍫 شوكولاتة</span>
+                                    <span style="font-size:21px;">🍫</span>
+                                    <div>
+                                        <span class="mock-stat-lbl">شوكولاتة</span>
+                                        <span class="mock-stat-en">COINS</span>
+                                        <span class="mock-stat-num">85</span>
+                                    </div>
                                 </div>
                             </div>
+
                             <div class="mock-level">
-                                <div style="display:flex; justify-content:space-between; font-size:12px;">
-                                    <span>المستوى الحالي</span>
-                                    <strong style="color:var(--xmas-gold); font-family:'Montserrat',sans-serif;">LVL 3</strong>
+                                <div class="mock-level-top">
+                                    <span style="font-weight:700;">المستوى الحالي</span>
+                                    <span class="mock-level-num">3</span>
                                 </div>
                                 <div class="mock-bar"><div class="mock-bar-fill"></div></div>
+                                <div class="mock-level-sub">فاضل 25 🌟 للمستوى 4</div>
+                            </div>
+
+                            <div class="mock-sec-title">مهام اليوم:</div>
+                            <div class="mock-task">
+                                <div>
+                                    <div style="font-weight:700;">📖 قراءة الإنجيل اليومية</div>
+                                    <div class="mock-task-meta">+15 🌟 • +10 🍫</div>
+                                </div>
+                                <span class="mock-task-done">✅ تم القبول</span>
                             </div>
                             <div class="mock-task">
-                                <span>مهمة اليوم ⭐</span>
-                                <span class="mock-task-btn">تنفيذ</span>
+                                <div>
+                                    <div style="font-weight:700;">🙏 صلاة الشكر والمزمور</div>
+                                    <div class="mock-task-meta">+20 🌟 • +15 🍫</div>
+                                </div>
+                                <span class="mock-task-btn">خلصتها 🎁</span>
                             </div>
-                            <div class="mock-icons">
-                                <span>🛷</span><span>🏆</span><span>🏡</span><span>🎒</span>
+
+                            <div class="mock-festive-grid">
+                                <div class="mock-festive-card">🛷</div>
+                                <div class="mock-festive-card">🏆</div>
+                                <div class="mock-festive-card">🏡</div>
+                                <div class="mock-festive-card">🎒</div>
                             </div>
                         </div>
                     </div>
                 </div>
             </section>
 
+            <!-- Multi-Screen Kid Perspective Tour -->
+            <section id="screens-tour" aria-labelledby="tour-heading">
+                <div class="section-head-row">
+                    <div>
+                        <h2 id="tour-heading" class="section-heading">جولة من جوا SHINE للأبطال 📱🎄</h2>
+                        <p class="section-sub">شوف شاشات الأبطال من جوا وجرّب التبديل بين المظهر الليلي ومظهر الكاندي النهاري 🍭</p>
+                    </div>
+                    <div class="preview-theme-bar" role="group" aria-label="تبديل مظهر الصور">
+                        <button type="button" class="preview-theme-btn active" data-theme-mode="dark">🌙 الليلي</button>
+                        <button type="button" class="preview-theme-btn" data-theme-mode="light">🍭 النهاري</button>
+                    </div>
+                </div>
+
+                <div class="screens-gallery">
+                    <!-- Screen 1: Santa Store (Personal & Team Store) -->
+                    <article class="screen-showcase-card">
+                        <h3 class="screen-showcase-title">1. عجلة بابا نويل والأسواق 🛷</h3>
+                        <p class="screen-showcase-desc">اشتري هدايا لنفسك من الشوكولاتة اللي جمعتها، أو شارك فريقك في شراء مكافآت جماعية!</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-gold"></span><span class="mock-bulb b-red"></span>
+                                    <span class="mock-bulb b-green"></span><span class="mock-bulb b-sky"></span>
+                                    <span class="mock-bulb b-gold"></span><span class="mock-bulb b-red"></span>
+                                </div>
+                                <div class="mock-modal-title">🛷 عجلة بابا نويل</div>
+                                <div class="mock-leader-bar" style="margin-bottom:8px;">
+                                    رصيدك الحالي: <strong>85 🍫</strong>
+                                </div>
+                                <div class="mock-tabs-row">
+                                    <span class="mock-tab active">🎁 السوق الشخصي</span>
+                                    <span class="mock-tab">🤝 سوق الفرقة</span>
+                                </div>
+                                <div class="mock-store-card">
+                                    <div>
+                                        <div style="font-weight:800; font-size:11.5px;">🍫 شوكولاتة كيندر</div>
+                                        <div class="mock-task-meta">السعر: 30 🍫</div>
+                                    </div>
+                                    <span class="mock-buy-btn">شراء</span>
+                                </div>
+                                <div class="mock-store-card">
+                                    <div>
+                                        <div style="font-weight:800; font-size:11.5px;">🏅 ميدالية SHINE الذهبية</div>
+                                        <div class="mock-task-meta">السعر: 60 🍫</div>
+                                    </div>
+                                    <span class="mock-buy-btn">شراء</span>
+                                </div>
+                                <div class="mock-store-card" style="margin-bottom:0;">
+                                    <div>
+                                        <div style="font-weight:800; font-size:11.5px;">🎁 هدية الكريسماس السرية</div>
+                                        <div class="mock-task-meta">السعر: 80 🍫</div>
+                                    </div>
+                                    <span class="mock-buy-btn">شراء</span>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Screen 2: Smart Scanner Task Submission -->
+                    <article class="screen-showcase-card">
+                        <h3 class="screen-showcase-title">2. الماسح الذكي لتسليم المهام 📸</h3>
+                        <p class="screen-showcase-desc">صوّر واجبك أو حفظك، والماسح الذكي هيوضح الصورة والخط تلقائياً قبل ما توصل لقائدك.</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-gold"></span>
+                                    <span class="mock-bulb b-red"></span><span class="mock-bulb b-green"></span>
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-gold"></span>
+                                </div>
+                                <div class="mock-modal-title">⭐ تسليم مهمة اليوم</div>
+                                <div class="mock-box-card" style="text-align:center;">
+                                    <div style="font-weight:800; font-size:12px;">🙏 صلاة الشكر وحفظ المزمور</div>
+                                    <div class="mock-task-meta">+20 🌟 نجوم • +15 🍫 شوكولاتة</div>
+                                </div>
+                                <div class="mock-scanner-preview">
+                                    <div style="font-size:26px; line-height:1.1;">📖✨</div>
+                                    <div style="font-size:11px; font-weight:900; margin-top:4px;">تم مسح الورقة وتوضيح الخط!</div>
+                                    <div style="font-size:9.5px; color:#167a64; font-weight:700;">جودة عالية ومقصوصة تلقائياً 🔍</div>
+                                </div>
+                                <div class="mock-task-btn" style="display:block; text-align:center; padding:9px; font-size:12px;">
+                                    إرسال للقائد 🚀
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Screen 3: Team House & Leaderboard -->
+                    <article class="screen-showcase-card">
+                        <h3 class="screen-showcase-title">3. بيت الفريق ومرتبة الشرف 🏡🏆</h3>
+                        <p class="screen-showcase-desc">تبرّع لحصالة فريقك، صوّتوا على مشتريات الفرقة، وتابعوا سباق الأبطال على المركز الأول!</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-green"></span><span class="mock-bulb b-gold"></span>
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-red"></span>
+                                    <span class="mock-bulb b-green"></span><span class="mock-bulb b-gold"></span>
+                                </div>
+                                <div class="mock-modal-title">🏡 بيت فريق النجوم 🌟</div>
+                                <div class="mock-box-card">
+                                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                                        <span style="font-weight:800;">🏦 حصالة الفريق:</span>
+                                        <strong style="color:#ffd166; font-family:'Montserrat',sans-serif;">340 🍫</strong>
+                                    </div>
+                                    <div style="margin-top:6px; display:flex; justify-content:space-between; align-items:center;">
+                                        <span style="font-size:10.5px;">🍕 بيتزا للفريق (4/5 موافق ✅)</span>
+                                        <span class="mock-buy-btn" style="padding:3px 8px; font-size:9.5px;">موافق 👍</span>
+                                    </div>
+                                </div>
+                                <div class="mock-sec-title" style="margin-top:8px;">🏆 ترتيب الأبطال:</div>
+                                <div class="mock-lb-row">
+                                    <span>🥇 يوسف عادل</span>
+                                    <strong class="mock-task-meta">310 🌟</strong>
+                                </div>
+                                <div class="mock-lb-row">
+                                    <span>🥈 مريم هاني</span>
+                                    <strong class="mock-task-meta">285 🌟</strong>
+                                </div>
+                                <div class="mock-lb-row" style="margin-bottom:0;">
+                                    <span>🥉 أنت (البطل!)</span>
+                                    <strong class="mock-task-meta">240 🌟</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- Screen 4: Surprise Envelopes, Backpack & Themes -->
+                    <article class="screen-showcase-card">
+                        <h3 class="screen-showcase-title">4. هدايا المفاجآت والمستودع والمظهر 🎁🎒</h3>
+                        <p class="screen-showcase-desc">افتح مظاريف التشجيع من قائدك، تابع جوائزك في المستودع، وبدّل بين الثيمات والأصوات!</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-red"></span><span class="mock-bulb b-gold"></span>
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-green"></span>
+                                    <span class="mock-bulb b-red"></span><span class="mock-bulb b-gold"></span>
+                                </div>
+                                <div class="mock-modal-title">🎁 المظروف السري & 🎒 جوائزك</div>
+                                <div class="mock-env-card">
+                                    <div style="font-weight:900; font-size:11.5px;">✉️ رسالة تشجيع من القائد مينا</div>
+                                    <div style="font-size:10.5px; margin-top:2px;">«عاش يا بطل! +25 🌟 مكافأة التزام الأسبوع 🎄»</div>
+                                </div>
+                                <div class="mock-store-card">
+                                    <div>
+                                        <div style="font-weight:800; font-size:11px;">🎒 ميدالية SHINE الذهبية</div>
+                                        <div class="mock-task-done" style="font-size:9.5px;">✅ جاهزة للاستلام</div>
+                                    </div>
+                                    <span style="font-size:18px;">🏅</span>
+                                </div>
+                                <div class="mock-sec-title" style="margin-top:8px;">🎨 اختر مظهرك المفضل:</div>
+                                <div class="mock-theme-pills">
+                                    <div class="mock-theme-box selected">🌙 المظهر الليلي</div>
+                                    <div class="mock-theme-box">🍭 مظهر الكاندي</div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+
             <section aria-labelledby="features-heading">
-                <h2 id="features-heading" class="section-heading">اكتشف عالم SHINE ✨</h2>
+                <h2 id="features-heading" class="section-heading" style="margin-bottom:18px;">اكتشف عالم SHINE ✨</h2>
                 <div class="features-grid">
                     <article class="feature-card">
                         <div class="feature-emoji">⭐</div>
                         <div>
                             <h3>المهام والنجوم</h3>
-                            <p>نفّذ مهامك اليومية والأسبوعية وارفع صورة الإثبات للقائد علشان تكسب نجوم وترفع مستواك.</p>
+                            <p>نفّذ مهامك اليومية والأسبوعية وارفع صورة الإثبات بالماسح الذكي علشان تكسب نجوم وترفع مستواك.</p>
                         </div>
                     </article>
                     <article class="feature-card">
@@ -837,6 +1649,8 @@
             const FIRESTORE_SETTINGS_LIST_URL = "https://firestore.googleapis.com/v1/projects/e3dadi-e3dadi/databases/(default)/documents/Settings?pageSize=10";
             const isPreview = new URLSearchParams(window.location.search).get('preview') === '1';
 
+            const showcaseScope = document.getElementById('showcase-scope');
+            const themeButtons = document.querySelectorAll('.preview-theme-btn');
             const previewBanner = document.getElementById('preview-banner');
             const taglineEl = document.getElementById('portal-tagline');
             const descEl = document.getElementById('portal-description');
@@ -849,6 +1663,24 @@
             const apkSizeText = document.getElementById('apk-size-text');
             const apkWaitModal = document.getElementById('apk-wait-modal');
             const closeWaitModal = document.getElementById('close-wait-modal');
+
+            // Live Dark / Light Candy Mode Switcher across all phone previews
+            function setPreviewTheme(mode) {
+                const isLight = mode === 'light';
+                if (showcaseScope) {
+                    showcaseScope.classList.toggle('preview-light', isLight);
+                }
+                themeButtons.forEach(btn => {
+                    btn.classList.toggle('active', btn.dataset.themeMode === mode);
+                });
+            }
+
+            themeButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    setPreviewTheme(btn.dataset.themeMode || 'dark');
+                });
+            });
+            setPreviewTheme('dark');
 
             if (isPreview && previewBanner) {
                 previewBanner.style.display = 'block';
@@ -1031,26 +1863,28 @@
                         : (isPreview ? list[0] : null);
                     if (!matchedRelease) return;
 
-                    if (isPreview && !resolvedApkUrl && Array.isArray(matchedRelease.assets)) {
-                        const apkAsset = matchedRelease.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"));
-                        if (apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
-                            resolvedApkUrl = apkAsset.browser_download_url;
-                            apkBtn.setAttribute('href', resolvedApkUrl);
-                            apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
-                            const ver = (siteConfig && siteConfig.draftVersion) ? siteConfig.draftVersion : (matchedRelease.tag_name || "");
-                            if (ver) {
-                                versionEl.textContent = ver;
-                                releaseTagEl.textContent = ver;
-                                apkBtnSub.textContent = "نسخة تجريبية " + ver;
-                            }
-                            if (apkAsset.size) {
-                                apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
-                            }
-                            if ((!siteConfig || !siteConfig.draftUpdatedAt) && matchedRelease.published_at) {
-                                const pd = new Date(matchedRelease.published_at);
-                                if (!isNaN(pd.getTime())) {
-                                    updatedAtEl.textContent = "تاريخ الإصدار التجريبي: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
-                                }
+                    const apkAsset = Array.isArray(matchedRelease.assets)
+                        ? matchedRelease.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"))
+                        : null;
+
+                    if (apkAsset && apkAsset.size && !apkSizeText.textContent) {
+                        apkSizeText.textContent = " • الحجم: " + (apkAsset.size / (1024 * 1024)).toFixed(1) + " MB";
+                    }
+
+                    if (isPreview && !resolvedApkUrl && apkAsset && isSafeUrl(apkAsset.browser_download_url)) {
+                        resolvedApkUrl = apkAsset.browser_download_url;
+                        apkBtn.setAttribute('href', resolvedApkUrl);
+                        apkBtn.setAttribute('download', apkAsset.name || 'SHINE.apk');
+                        const ver = (siteConfig && siteConfig.draftVersion) ? siteConfig.draftVersion : (matchedRelease.tag_name || "");
+                        if (ver) {
+                            versionEl.textContent = ver;
+                            releaseTagEl.textContent = ver;
+                            apkBtnSub.textContent = "نسخة تجريبية " + ver;
+                        }
+                        if ((!siteConfig || !siteConfig.draftUpdatedAt) && matchedRelease.published_at) {
+                            const pd = new Date(matchedRelease.published_at);
+                            if (!isNaN(pd.getTime())) {
+                                updatedAtEl.textContent = "تاريخ الإصدار التجريبي: " + pd.toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
                             }
                         }
                     }
@@ -1076,6 +1910,11 @@
             closeWaitModal.addEventListener('click', () => { apkWaitModal.style.display = 'none'; });
             apkWaitModal.addEventListener('click', (e) => {
                 if (e.target === apkWaitModal) apkWaitModal.style.display = 'none';
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && apkWaitModal.style.display === 'flex') {
+                    apkWaitModal.style.display = 'none';
+                }
             });
 
             (async function init() {
