@@ -2370,15 +2370,45 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 <div style="max-height:100px; overflow-y:auto; background:var(--surface-subtle); padding:10px; border-radius:8px; border:1px solid var(--border-subtle);">${tasksHtml}</div>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
-                <h4 style="margin-bottom:5px; color:var(--xmas-success);">إرسال ظرف (نجوم/شوكولاتة):</h4>
-                <select id="env-type" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
-                    <option value="xp">نجوم (XP)</option><option value="coins">شوكولاتة (Coins)</option>
-                </select>
-                <input type="number" id="env-amount" placeholder="العدد (مثال: 10 أو -5)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
-                <input type="text" id="env-message" placeholder="رسالة للطفل (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
-                <button onclick="sendEnvelope('${escapeJsStr(childId)}', this)" style="background:#2ed573; color:white; border:none; padding:10px; border-radius:5px; width:100%; cursor:pointer;">إرسال الظرف ✉️</button>
+                <h4 style="margin-bottom:6px; color:var(--xmas-gold-text);">🎁 إرسال ظرف أو هدية للطفل:</h4>
+                <div style="display:flex; gap:4px; margin-bottom:8px;">
+                    <button type="button" class="env-mode-btn active" onclick="switchEnvSendMode('add', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
+                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('sub', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
+                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('item', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                </div>
+
+                <div id="env-send-mode-points" style="display:block;">
+                    <select id="env-point-type" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
+                        <option value="xp">نجوم (XP)</option><option value="coins">شوكولاتة (Coins)</option>
+                    </select>
+                    <input type="number" id="env-point-amount" placeholder="العدد (مثال: 10)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                </div>
+                <div id="env-send-mode-item" style="display:none;">
+                    <select id="env-store-item-select" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
+                        <!-- Options will be populated or loaded dynamically -->
+                    </select>
+                </div>
+
+                <input type="text" id="env-message" placeholder="رسالة للطفل مع الظرف (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
+                <button onclick="sendEnhancedEnvelope('${escapeJsStr(childId)}', this)" style="background:var(--xmas-red); color:white; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
             </div>
         `;
+        // Populate store items select
+        setTimeout(async () => {
+            const sel = document.getElementById('env-store-item-select');
+            if (sel) {
+                try {
+                    const stSnap = await getDocs(collection(db, "StoreItems"));
+                    sel.innerHTML = stSnap.empty ? '<option value="">لا توجد هدايا في المتجر</option>' : '';
+                    stSnap.forEach(d => {
+                        const dat = d.data();
+                        sel.innerHTML += `<option value="${escapeHtml(dat.name)}">${escapeHtml(dat.name)} (${Number(dat.price)||0} شوكولاتة)</option>`;
+                    });
+                } catch {
+                    sel.innerHTML = '<option value="">خطأ في تحميل المتجر</option>';
+                }
+            }
+        }, 100);
         resetModalScroll(childProfileModal);
     } catch(e) { profileContent.innerHTML = emptyStateHtml("حدث خطأ في تحميل بيانات الطفل."); }
 };
@@ -2413,25 +2443,84 @@ window.saveChildData = async (childId, btn) => {
     finally { setButtonLoading(btn, false); }
 };
 
-window.sendEnvelope = async (childId, btn) => {
-    if (btn && btn.disabled) return;
-    const type = document.getElementById('env-type').value;
-    const amount = parseInt(document.getElementById('env-amount').value);
-    const message = document.getElementById('env-message').value || "بدون رسالة";
+window.switchEnvSendMode = (mode, btn) => {
+    const parent = btn.parentElement;
+    parent.querySelectorAll('.env-mode-btn').forEach(b => {
+        b.style.background = 'var(--btn-secondary-bg)';
+        b.style.color = 'var(--btn-secondary-text)';
+        b.classList.remove('active');
+    });
+    btn.style.background = mode === 'add' ? 'var(--xmas-green)' : (mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-gold)');
+    btn.style.color = mode === 'gold' ? '#000' : '#fff';
+    btn.classList.add('active');
 
-    if (isNaN(amount) || amount === 0) return alert("اكتب رقم صحيح!");
+    const pointsDiv = document.getElementById('env-send-mode-points');
+    const itemDiv = document.getElementById('env-send-mode-item');
+    if (mode === 'item') {
+        if (pointsDiv) pointsDiv.style.display = 'none';
+        if (itemDiv) itemDiv.style.display = 'block';
+    } else {
+        if (pointsDiv) pointsDiv.style.display = 'block';
+        if (itemDiv) itemDiv.style.display = 'none';
+    }
+    btn.dataset.envMode = mode;
+};
+
+window.sendEnhancedEnvelope = async (childId, btn) => {
+    if (btn && btn.disabled) return;
+    const parentBox = btn.parentElement;
+    const activeBtn = parentBox ? parentBox.querySelector('.env-mode-btn.active') : null;
+    const mode = activeBtn ? (activeBtn.dataset.envMode || 'add') : 'add';
+    const message = document.getElementById('env-message').value || "رسالة احتفالية من القائد 🎄";
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
-        await addDoc(collection(db, "Envelopes"), {
-            childId: childId, type: type, amount: amount, message: message, read: false, timestamp: new Date()
-        });
-        const updateData = {}; updateData[type] = increment(amount);
-        await updateDoc(doc(db, "Children", childId), updateData);
-        const childSnap = await getDoc(doc(db, "Children", childId));
-        const childData = childSnap.exists() ? childSnap.data() : {};
-        await logToArchive("تعديل نقاط", `تم ${amount>0?'إضافة':'خصم'} ${Math.abs(amount)} ${type} للطفل ${childData.name || ''}`, childData.team || "All");
-        alert("تم إرسال الظرف وتحديث النقط بنجاح!");
+        if (mode === 'item') {
+            const selectEl = document.getElementById('env-store-item-select');
+            const itemName = selectEl ? selectEl.value : '';
+            if (!itemName) { setButtonLoading(btn, false); return alert("اختر هدية صالحة من المتجر!"); }
+
+            await addDoc(collection(db, "Purchases"), {
+                childId: childId,
+                childName: "",
+                team: "",
+                itemName: itemName,
+                price: 0,
+                timestamp: new Date(),
+                delivered: false
+            });
+            await addDoc(collection(db, "Envelopes"), {
+                childId: childId,
+                type: 'item',
+                amount: 1,
+                itemName: itemName,
+                message: message,
+                read: false,
+                timestamp: new Date()
+            });
+            await createNotification(childId, `وصلتك هدية خاصة من القائد في ظرف الكريسماس: ${itemName}! 🎁`);
+            alert("تم إرسال هدية المتجر للطفل في الظرف بنجاح!");
+        } else {
+            const pointType = document.getElementById('env-point-type').value;
+            const rawAmount = parseInt(document.getElementById('env-point-amount').value, 10);
+            if (isNaN(rawAmount) || rawAmount <= 0) { setButtonLoading(btn, false); return alert("اكتب عدد صحيح أكبر من صفر!"); }
+
+            const finalAmount = mode === 'sub' ? -rawAmount : rawAmount;
+            await addDoc(collection(db, "Envelopes"), {
+                childId: childId,
+                type: pointType,
+                amount: finalAmount,
+                message: message,
+                read: false,
+                timestamp: new Date()
+            });
+            const updateData = {}; updateData[pointType] = increment(finalAmount);
+            await updateDoc(doc(db, "Children", childId), updateData);
+            const childSnap = await getDoc(doc(db, "Children", childId));
+            const childData = childSnap.exists() ? childSnap.data() : {};
+            await logToArchive("تعديل نقاط", `تم ${finalAmount>0?'إضافة':'خصم'} ${Math.abs(finalAmount)} ${pointType} للطفل ${childData.name || ''}`, childData.team || "All");
+            alert("تم إرسال الظرف الاحتفالي وتحديث النقط بنجاح!");
+        }
         openChildProfile(childId, currentViewingChildMode); loadLeaderArchive(); loadSuperArchive();
     } catch(e) { alert("خطأ: " + e.message); }
     finally { setButtonLoading(btn, false); }
