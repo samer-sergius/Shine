@@ -925,6 +925,238 @@
             color: #3b574e;
         }
 
+        /* Full-page modal bar & Hub cards inside Phone Previews */
+        .mock-fullpage-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            background: rgba(4, 14, 20, 0.45);
+            border-bottom: 1px solid rgba(255, 183, 3, 0.22);
+            padding: 7px 9px;
+            margin: -4px -5px 10px;
+            border-radius: 12px 12px 6px 6px;
+        }
+
+        .mock-fullpage-head .mock-modal-title {
+            margin: 0;
+            font-size: 12.5px;
+            text-align: right;
+        }
+
+        .mock-close-pill {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 183, 3, 0.28);
+            color: #e2ecf2;
+            font-size: 9.5px;
+            font-weight: 800;
+            padding: 3px 8px;
+            border-radius: 8px;
+            white-space: nowrap;
+        }
+
+        .showcase-scope.preview-light .mock-fullpage-head {
+            background: #f1f6fb;
+            border-bottom: 1.5px solid rgba(217, 4, 41, 0.22);
+        }
+
+        .showcase-scope.preview-light .mock-close-pill {
+            background: #ffffff;
+            color: #102a23;
+            border-color: rgba(217, 4, 41, 0.28);
+        }
+
+        .mock-gift-glow-card {
+            background: linear-gradient(135deg, rgba(255, 183, 3, 0.2), rgba(42, 157, 143, 0.16));
+            border: 1.5px solid rgba(255, 183, 3, 0.72);
+            border-radius: 11px;
+            padding: 8px 10px;
+            margin-bottom: 7px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            box-shadow: 0 0 16px rgba(255, 183, 3, 0.24);
+        }
+
+        .showcase-scope.preview-light .mock-gift-glow-card {
+            border: 2.2px solid transparent;
+            background-image: linear-gradient(145deg, #fff8dc, #ffffff), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            color: #102a23;
+            box-shadow: 0 6px 14px rgba(255, 183, 3, 0.22);
+        }
+
+        .mock-hub-card {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 183, 3, 0.24);
+            border-radius: 11px;
+            padding: 8px 9px;
+            margin-bottom: 7px;
+            text-align: right;
+        }
+
+        .mock-hub-card h4 {
+            margin: 0 0 1px;
+            font-size: 11px;
+            font-weight: 800;
+            color: #ffffff;
+        }
+
+        .mock-hub-card p {
+            margin: 0;
+            font-size: 9px;
+            color: #c2d1db;
+            line-height: 1.3;
+        }
+
+        .showcase-scope.preview-light .mock-hub-card {
+            border: 2px solid transparent;
+            background-image: linear-gradient(145deg, #ffffff, #f8fbff), var(--candy-stripes);
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+        }
+
+        .showcase-scope.preview-light .mock-hub-card h4 {
+            color: #102a23;
+        }
+
+        .showcase-scope.preview-light .mock-hub-card p {
+            color: #46635a;
+        }
+
+        /* Latest Update Spotlight Styles */
+        .spotlight-section {
+            margin-bottom: 46px;
+        }
+
+        .spotlight-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: linear-gradient(135deg, rgba(217, 4, 41, 0.28), rgba(255, 183, 3, 0.22));
+            border: 1px solid rgba(255, 183, 3, 0.55);
+            color: var(--xmas-gold-text);
+            font-size: 11.5px;
+            font-weight: 800;
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+        }
+
+        .screen-showcase-card.is-new-spotlight {
+            background: linear-gradient(155deg, rgba(217, 4, 41, 0.10), rgba(42, 157, 143, 0.12));
+            border: 1.5px solid rgba(255, 183, 3, 0.42);
+            box-shadow: 0 16px 34px rgba(0, 0, 0, 0.35);
+        }
+
+        .env-preview-switcher {
+            display: inline-flex;
+            gap: 4px;
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 183, 3, 0.25);
+            padding: 4px;
+            border-radius: 10px;
+            margin-bottom: 12px;
+        }
+
+        .env-preview-pill {
+            border: none;
+            background: transparent;
+            color: #c2d1db;
+            font-family: 'Cairo', sans-serif;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 9px;
+            border-radius: 7px;
+            cursor: pointer;
+            transition: background 0.18s ease, color 0.18s ease;
+        }
+
+        .env-preview-pill.active {
+            background: var(--xmas-red);
+            color: #fff;
+        }
+
+        .mock-env-popup-box {
+            background:
+                linear-gradient(165deg, #2b0c14 0%, #141b24 55%, #0c2620 100%),
+                repeating-linear-gradient(-45deg, #d90429 0px, #d90429 6px, #ffffff 6px, #ffffff 12px, #2a9d8f 12px, #2a9d8f 18px);
+            border: 2.5px solid transparent;
+            background-origin: padding-box, border-box;
+            background-clip: padding-box, border-box;
+            border-radius: 16px;
+            padding: 12px 10px;
+            text-align: center;
+            color: #fff;
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.55);
+        }
+
+        .mock-env-popup-box.is-deduction {
+            background: linear-gradient(165deg, #1b1e26 0%, #241218 100%);
+            border: 2px solid #e63946;
+        }
+
+        .mock-xmas-env {
+            position: relative;
+            background: linear-gradient(155deg, #9d0208 0%, #6a040f 60%, #4a020a 100%);
+            border: 1.5px solid #ffb703;
+            border-radius: 12px;
+            padding: 42px 8px 10px;
+            overflow: hidden;
+            margin: 6px 0;
+        }
+
+        .mock-xmas-flap {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 44px;
+            background: linear-gradient(180deg, #d90429, #a4031f);
+            clip-path: polygon(0 0, 100% 0, 50% 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .mock-wax-seal {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 30%, #ffe066, #ffb703 70%, #ca6702);
+            border: 1.5px solid #fff3b0;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-top: -8px;
+        }
+
+        .mock-xmas-ribbon {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 8px;
+            background: linear-gradient(90deg, #ca6702, #ffd166, #ca6702);
+            opacity: 0.85;
+        }
+
+        .mock-xmas-inner {
+            position: relative;
+            z-index: 2;
+            background: rgba(12, 16, 22, 0.78);
+            border: 1px dashed rgba(255, 183, 3, 0.55);
+            border-radius: 10px;
+            padding: 8px 6px;
+        }
+
         /* Multi-Screen Gallery Section */
         .section-head-row {
             display: flex;
@@ -1323,8 +1555,7 @@
                                     <div class="mock-sub">MERRY CHRISTMAS</div>
                                 </div>
                                 <div class="mock-icon-row">
-                                    <span class="mock-icon-btn">🎁<span class="mock-badge">2</span></span>
-                                    <span class="mock-icon-btn">🦌<span class="mock-badge">1</span></span>
+                                    <span class="mock-icon-btn">🦌<span class="mock-badge">2</span></span>
                                     <span class="mock-icon-btn">⚙️</span>
                                 </div>
                             </div>
@@ -1388,24 +1619,33 @@
                 </div>
             </section>
 
-            <!-- Multi-Screen Kid Perspective Tour -->
-            <section id="screens-tour" aria-labelledby="tour-heading">
+            <!-- UPDATE-SPOTLIGHT:START (يتم استبدال هذا القسم بصور المميزات الجديدة فقط في كل تحديث) -->
+            <section id="latest-update-visuals" class="spotlight-section" aria-labelledby="spotlight-heading">
                 <div class="section-head-row">
                     <div>
-                        <h2 id="tour-heading" class="section-heading">جولة من جوا SHINE للأبطال 📱🎄</h2>
-                        <p class="section-sub">شوف شاشات الأبطال من جوا وجرّب التبديل بين المظهر الليلي ومظهر الكاندي النهاري 🍭</p>
+                        <span class="spotlight-badge">✨ إضافات الشكل الجديد في هذا التحديث</span>
+                        <h2 id="spotlight-heading" class="section-heading">جديد الشكل والتصميم في SHINE 🎁✨</h2>
+                        <p class="section-sub">أحدث الشاشات اللي أضيفت حديثاً بروح الكريسماس الكاملة وتأثيرات اللمس التفاعلية</p>
                     </div>
-                    <div class="preview-theme-bar" role="group" aria-label="تبديل مظهر الصور">
+                    <div class="preview-theme-bar" role="group" aria-label="تبديل مظهر صور التحديث">
                         <button type="button" class="preview-theme-btn active" data-theme-mode="dark">🌙 الليلي</button>
                         <button type="button" class="preview-theme-btn" data-theme-mode="light">🍭 النهاري</button>
                     </div>
                 </div>
 
-                <div class="screens-gallery">
-                    <!-- Screen 1: Santa Store (Personal & Team Store) -->
-                    <article class="screen-showcase-card">
-                        <h3 class="screen-showcase-title">1. عجلة بابا نويل والأسواق 🛷</h3>
-                        <p class="screen-showcase-desc">اشتري هدايا لنفسك من الشوكولاتة اللي جمعتها، أو شارك فريقك في شراء مكافآت جماعية!</p>
+                <div class="screens-gallery" style="margin-bottom:0;">
+                    <!-- New Addition 1: Physical Christmas Envelope Popup -->
+                    <article class="screen-showcase-card is-new-spotlight">
+                        <span class="spotlight-badge">جديد ✨</span>
+                        <h3 class="screen-showcase-title">ظرف الكريسماس السري بختم سانتا ✉️🎅</h3>
+                        <p class="screen-showcase-desc">أي هدية أو رسالة بتظهر في ظرف كريسماس مختوم من سانتا وقائدك — ومش بيختفي غير لما تفتحه وتستلمه!</p>
+
+                        <div class="env-preview-switcher" role="group" aria-label="معاينة حالات الظرف">
+                            <button type="button" class="env-preview-pill active" data-env-state="sealed">✉️ مغلق</button>
+                            <button type="button" class="env-preview-pill" data-env-state="gift">🎁 هدية</button>
+                            <button type="button" class="env-preview-pill" data-env-state="deduction">⚠️ خصم</button>
+                        </div>
+
                         <div class="phone-chassis" aria-hidden="true">
                             <div class="phone-notch"></div>
                             <div class="shine-screen">
@@ -1414,7 +1654,150 @@
                                     <span class="mock-bulb b-green"></span><span class="mock-bulb b-sky"></span>
                                     <span class="mock-bulb b-gold"></span><span class="mock-bulb b-red"></span>
                                 </div>
-                                <div class="mock-modal-title">🛷 عجلة بابا نويل</div>
+
+                                <!-- State 1: Sealed -->
+                                <div class="mock-env-popup-box" data-env-panel="sealed">
+                                    <div style="display:inline-block; background:rgba(217,4,41,0.28); border:1px solid rgba(255,183,3,0.65); color:#ffd166; font-size:9.5px; font-weight:800; padding:3px 10px; border-radius:99px; margin-bottom:6px;">
+                                        🎄 هدية كريسماس خاصة من سانتا القائد 🎁
+                                    </div>
+                                    <div class="mock-xmas-env">
+                                        <div class="mock-xmas-ribbon"></div>
+                                        <div class="mock-xmas-flap"><div class="mock-wax-seal">🎅</div></div>
+                                        <div class="mock-xmas-inner">
+                                            <div style="font-size:12.5px; font-weight:900; color:#ffd166;">ظرف كريسماس سري!</div>
+                                            <div style="font-size:9.5px; color:#dce6ee; margin:2px 0 6px;">مختوم بختم بابا نويل خصيصاً ليك ✨</div>
+                                            <div style="display:inline-block; background:rgba(42,157,143,0.3); border:1px solid rgba(42,157,143,0.7); color:#d8f3dc; font-size:9.5px; font-weight:700; padding:2px 8px; border-radius:6px; margin-bottom:7px;">
+                                                المرسل: القائد مينا
+                                            </div>
+                                            <div style="background:linear-gradient(135deg,#2a9d8f,#1b6a60); color:#fff; border-radius:8px; padding:6px; font-size:10.5px; font-weight:900;">
+                                                افتح الظرف الآن ✂️🎁
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- State 2: Opened Gift -->
+                                <div class="mock-env-popup-box" data-env-panel="gift" style="display:none;">
+                                    <div style="display:inline-block; background:rgba(217,4,41,0.28); border:1px solid rgba(255,183,3,0.65); color:#ffd166; font-size:9.5px; font-weight:800; padding:3px 10px; border-radius:99px; margin-bottom:8px;">
+                                        🎁 مكافأة من القائد مينا 🌟
+                                    </div>
+                                    <div style="background:linear-gradient(135deg,rgba(255,183,3,0.24),rgba(42,157,143,0.2)); border:1.5px solid #ffb703; border-radius:11px; padding:10px 6px; font-size:15px; font-weight:900; color:#ffd166; margin-bottom:8px;">
+                                        +25 🌟 • +15 🍫
+                                    </div>
+                                    <div style="background:rgba(0,0,0,0.42); border:1px solid rgba(255,183,3,0.25); border-radius:10px; padding:8px; text-align:right; margin-bottom:8px;">
+                                        <div style="font-size:9.5px; color:#ffd166; font-weight:800;">💌 رسالة القائد:</div>
+                                        <div style="font-size:10.5px; color:#fff; margin-top:2px;">«عاش يا بطل! التزامك في مهام الأسبوع يفرح القلب 🎄»</div>
+                                    </div>
+                                    <div style="font-size:9px; color:#cbd5e1; font-style:italic; margin-bottom:8px;">موقع من ورشة بابا نويل وقائدك المميز 🎅✨</div>
+                                    <div style="background:linear-gradient(135deg,#2a9d8f,#1b6a60); color:#fff; border-radius:9px; padding:8px; font-size:11px; font-weight:900;">
+                                        استلام الهدية وتأكيد 🎁✨
+                                    </div>
+                                </div>
+
+                                <!-- State 3: Deduction Notice -->
+                                <div class="mock-env-popup-box is-deduction" data-env-panel="deduction" style="display:none;">
+                                    <div style="display:inline-block; background:rgba(230,57,70,0.24); border:1px solid #e63946; color:#ffb3c1; font-size:9.5px; font-weight:800; padding:3px 10px; border-radius:99px; margin-bottom:8px;">
+                                        ⚠️ تنبيه خصم من القائد مينا
+                                    </div>
+                                    <div style="background:linear-gradient(135deg,rgba(230,57,70,0.24),rgba(106,4,15,0.28)); border:1.5px solid #e63946; border-radius:11px; padding:10px 6px; font-size:15px; font-weight:900; color:#ff8fa3; margin-bottom:8px;">
+                                        -10 نجوم 🌟
+                                    </div>
+                                    <div style="background:rgba(0,0,0,0.42); border:1px solid rgba(230,57,70,0.35); border-radius:10px; padding:8px; text-align:right; margin-bottom:8px;">
+                                        <div style="font-size:9.5px; color:#ff8fa3; font-weight:800;">📝 سبب الخصم:</div>
+                                        <div style="font-size:10.5px; color:#fff; margin-top:2px;">«بسبب عدم الالتزام بالنظام.. شد حيلك المرة الجاية!»</div>
+                                    </div>
+                                    <div style="font-size:9px; color:#cbd5e1; font-style:italic; margin-bottom:8px;">تقدر تعوضها فوراً في مهام اليوم 💪</div>
+                                    <div style="background:linear-gradient(135deg,#4a4e69,#2b2d42); border:1px solid #e63946; color:#fff; border-radius:9px; padding:8px; font-size:11px; font-weight:900;">
+                                        فهمت وهعوضها 💪
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+
+                    <!-- New Addition 2: Hub-Organized Full-Page Settings, 4 Full BGM Tracks & Touch FX -->
+                    <article class="screen-showcase-card is-new-spotlight">
+                        <span class="spotlight-badge">جديد ✨</span>
+                        <h3 class="screen-showcase-title">الإعدادات المنظمة والموسيقى وتأثير اللمس ⚙️🎶</h3>
+                        <p class="screen-showcase-desc">صفحة إعدادات كاملة ومنظمة بالبطاقات: 4 مقطوعات كريسماس كاملة، وتحديد شكل الثلج أو النجوم تحت إصبعك!</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-gold"></span>
+                                    <span class="mock-bulb b-red"></span><span class="mock-bulb b-green"></span>
+                                    <span class="mock-bulb b-sky"></span><span class="mock-bulb b-gold"></span>
+                                </div>
+                                <div class="mock-fullpage-head">
+                                    <div class="mock-modal-title">إعدادات وتفضيلات SHINE ⚙️</div>
+                                    <span class="mock-close-pill">إغلاق ✕</span>
+                                </div>
+
+                                <div class="mock-hub-card">
+                                    <span style="font-size:20px; min-width:26px; text-align:center;">🎶</span>
+                                    <div>
+                                        <h4>الأصوات وموسيقى الخلفية</h4>
+                                        <p>4 مقطوعات كريسماس كاملة + أجراس ونغمات</p>
+                                    </div>
+                                </div>
+
+                                <div class="mock-hub-card">
+                                    <span style="font-size:20px; min-width:26px; text-align:center;">🎨</span>
+                                    <div>
+                                        <h4>المظهر العام والثلوج</h4>
+                                        <p>ليلي كريسماس / نهاري ثلجي + تساقط الثلج</p>
+                                    </div>
+                                </div>
+
+                                <div class="mock-hub-card">
+                                    <span style="font-size:20px; min-width:26px; text-align:center;">✨</span>
+                                    <div>
+                                        <h4>الانيميشن وتأثير اللمس</h4>
+                                        <p>اختيار ثلج ❄️ أو نجوم ✨ تحت إصبعك عند اللمس</p>
+                                    </div>
+                                </div>
+
+                                <div class="mock-theme-pills" style="margin-top:8px;">
+                                    <div class="mock-theme-box selected">❄️ ثلج عند اللمس</div>
+                                    <div class="mock-theme-box">✨ نجوم ذهبية</div>
+                                </div>
+                            </div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+            <!-- UPDATE-SPOTLIGHT:END -->
+
+            <!-- Multi-Screen Kid Perspective Tour (Always synced to latest existing screens) -->
+            <section id="screens-tour" aria-labelledby="tour-heading">
+                <div class="section-head-row">
+                    <div>
+                        <h2 id="tour-heading" class="section-heading">جولة من جوا SHINE للأبطال 📱🎄</h2>
+                        <p class="section-sub">كل الشاشات محدثة بأحدث شكل لصفحات SHINE الكاملة — بدّل بين المظهر الليلي ومظهر الكاندي النهاري 🍭</p>
+                    </div>
+                    <div class="preview-theme-bar" role="group" aria-label="تبديل مظهر الصور">
+                        <button type="button" class="preview-theme-btn active" data-theme-mode="dark">🌙 الليلي</button>
+                        <button type="button" class="preview-theme-btn" data-theme-mode="light">🍭 النهاري</button>
+                    </div>
+                </div>
+
+                <div class="screens-gallery">
+                    <!-- Screen 1: Full-Page Santa Store (Personal & Team Store) -->
+                    <article class="screen-showcase-card">
+                        <h3 class="screen-showcase-title">1. عجلة بابا نويل والأسواق 🛷</h3>
+                        <p class="screen-showcase-desc">تفتح على صفحة كاملة مريحة: اشتري هدايا لنفسك من الشوكولاتة، أو شارك فريقك في مكافآت جماعية!</p>
+                        <div class="phone-chassis" aria-hidden="true">
+                            <div class="phone-notch"></div>
+                            <div class="shine-screen">
+                                <div class="mock-fairy-lights">
+                                    <span class="mock-bulb b-gold"></span><span class="mock-bulb b-red"></span>
+                                    <span class="mock-bulb b-green"></span><span class="mock-bulb b-sky"></span>
+                                    <span class="mock-bulb b-gold"></span><span class="mock-bulb b-red"></span>
+                                </div>
+                                <div class="mock-fullpage-head">
+                                    <div class="mock-modal-title">عجلة بابا نويل 🛷</div>
+                                    <span class="mock-close-pill">إغلاق ✕</span>
+                                </div>
                                 <div class="mock-leader-bar" style="margin-bottom:8px;">
                                     رصيدك الحالي: <strong>85 🍫</strong>
                                 </div>
@@ -1447,10 +1830,10 @@
                         </div>
                     </article>
 
-                    <!-- Screen 2: Smart Scanner Task Submission -->
+                    <!-- Screen 2: Full-Page Smart Scanner Task Submission -->
                     <article class="screen-showcase-card">
                         <h3 class="screen-showcase-title">2. الماسح الذكي لتسليم المهام 📸</h3>
-                        <p class="screen-showcase-desc">صوّر واجبك أو حفظك، والماسح الذكي هيوضح الصورة والخط تلقائياً قبل ما توصل لقائدك.</p>
+                        <p class="screen-showcase-desc">صوّر واجبك أو حفظك في شاشة كاملة، والماسح الذكي هيوضح الصورة والخط تلقائياً قبل ما توصل لقائدك.</p>
                         <div class="phone-chassis" aria-hidden="true">
                             <div class="phone-notch"></div>
                             <div class="shine-screen">
@@ -1459,7 +1842,10 @@
                                     <span class="mock-bulb b-red"></span><span class="mock-bulb b-green"></span>
                                     <span class="mock-bulb b-sky"></span><span class="mock-bulb b-gold"></span>
                                 </div>
-                                <div class="mock-modal-title">⭐ تسليم مهمة اليوم</div>
+                                <div class="mock-fullpage-head">
+                                    <div class="mock-modal-title">⭐ مهمة: قراءة مزمور 23</div>
+                                    <span class="mock-close-pill">إغلاق ✕</span>
+                                </div>
                                 <div class="mock-box-card" style="text-align:center;">
                                     <div style="font-weight:800; font-size:12px;">📖 قراءة مزمور 23</div>
                                     <div class="mock-task-meta">+20 🌟 نجوم • +15 🍫 شوكولاتة</div>
@@ -1476,7 +1862,7 @@
                         </div>
                     </article>
 
-                    <!-- Screen 3: Team House & Leaderboard -->
+                    <!-- Screen 3: Full-Page Team House & Leaderboard -->
                     <article class="screen-showcase-card">
                         <h3 class="screen-showcase-title">3. بيت الفريق ومرتبة الشرف 🏡🏆</h3>
                         <p class="screen-showcase-desc">تبرّع لحصالة فريقك، صوّتوا على مشتريات الفرقة، وتابعوا سباق الأبطال على المركز الأول!</p>
@@ -1488,7 +1874,10 @@
                                     <span class="mock-bulb b-sky"></span><span class="mock-bulb b-red"></span>
                                     <span class="mock-bulb b-green"></span><span class="mock-bulb b-gold"></span>
                                 </div>
-                                <div class="mock-modal-title">🏡 بيت فريق النجوم 🌟</div>
+                                <div class="mock-fullpage-head">
+                                    <div class="mock-modal-title">🏡 بيت فريق النجوم 🌟</div>
+                                    <span class="mock-close-pill">إغلاق ✕</span>
+                                </div>
                                 <div class="mock-box-card">
                                     <div style="display:flex; justify-content:space-between; align-items:center;">
                                         <span style="font-weight:800;">🏦 حصالة الفريق:</span>
@@ -1516,10 +1905,10 @@
                         </div>
                     </article>
 
-                    <!-- Screen 4: Surprise Envelopes, Backpack & Themes -->
+                    <!-- Screen 4: Updated Full-Page Backpack & Gift Glow -->
                     <article class="screen-showcase-card">
-                        <h3 class="screen-showcase-title">4. هدايا المفاجآت والمستودع والمظهر 🎁🎒</h3>
-                        <p class="screen-showcase-desc">افتح مظاريف التشجيع من قائدك، تابع جوائزك في المستودع، وبدّل بين الثيمات والأصوات!</p>
+                        <h3 class="screen-showcase-title">4. المستودعات واحتفال استلام الهدايا 🎒🎁</h3>
+                        <p class="screen-showcase-desc">مستودعك الشخصي ومستودع الفرقة في صفحة كاملة — وأي هدية توصل بتنور وتحتفل بيها أول ما تستلمها!</p>
                         <div class="phone-chassis" aria-hidden="true">
                             <div class="phone-notch"></div>
                             <div class="shine-screen">
@@ -1528,22 +1917,34 @@
                                     <span class="mock-bulb b-sky"></span><span class="mock-bulb b-green"></span>
                                     <span class="mock-bulb b-red"></span><span class="mock-bulb b-gold"></span>
                                 </div>
-                                <div class="mock-modal-title">🎁 الظرف السري & 🎒 جوائزك</div>
-                                <div class="mock-env-card">
-                                    <div style="font-weight:900; font-size:11.5px;">✉️ رسالة تشجيع من القائد مينا</div>
-                                    <div style="font-size:10.5px; margin-top:2px;">«عاش يا بطل! +25 🌟 مكافأة التزام الأسبوع 🎄»</div>
+                                <div class="mock-fullpage-head">
+                                    <div class="mock-modal-title">المستودعات 🎒</div>
+                                    <span class="mock-close-pill">إغلاق ✕</span>
+                                </div>
+                                <div class="mock-tabs-row">
+                                    <span class="mock-tab" style="background:#ffb703; color:#000;">مستودعي الشخصي</span>
+                                    <span class="mock-tab">مستودع الفرقة</span>
+                                </div>
+                                <div class="mock-gift-glow-card">
+                                    <div>
+                                        <div style="font-weight:900; font-size:11px;">🎁 هدية سانتا المفاجأة</div>
+                                        <div class="mock-task-meta" style="font-size:9.5px;">✨ وصلت الآن — جاهزة للاستلام!</div>
+                                    </div>
+                                    <span style="font-size:18px;">🎉</span>
                                 </div>
                                 <div class="mock-store-card">
                                     <div>
-                                        <div style="font-weight:800; font-size:11px;">🎒 ميدالية SHINE الذهبية</div>
-                                        <div class="mock-task-done" style="font-size:9.5px;">✅ جاهزة للاستلام</div>
+                                        <div style="font-weight:800; font-size:11px;">🏅 ميدالية SHINE الذهبية</div>
+                                        <div class="mock-task-done" style="font-size:9.5px;">✅ محفوظة في مستودعك</div>
                                     </div>
                                     <span style="font-size:18px;">🏅</span>
                                 </div>
-                                <div class="mock-sec-title" style="margin-top:8px;">🎨 اختر مظهرك المفضل:</div>
-                                <div class="mock-theme-pills">
-                                    <div class="mock-theme-box selected">🌙 المظهر الليلي</div>
-                                    <div class="mock-theme-box">🍭 مظهر الكاندي</div>
+                                <div class="mock-store-card" style="margin-bottom:0;">
+                                    <div>
+                                        <div style="font-weight:800; font-size:11px;">🍫 باقة شوكولاتة العيد</div>
+                                        <div class="mock-task-done" style="font-size:9.5px;">✅ تم الاستلام بنجاح</div>
+                                    </div>
+                                    <span style="font-size:18px;">🎄</span>
                                 </div>
                             </div>
                         </div>
@@ -1681,6 +2082,19 @@
                 });
             });
             setPreviewTheme('dark');
+
+            // Interactive envelope spotlight switcher (Sealed / Opened Gift / Deduction Notice)
+            const envPills = document.querySelectorAll('.env-preview-pill');
+            const envPanels = document.querySelectorAll('[data-env-panel]');
+            envPills.forEach(pill => {
+                pill.addEventListener('click', () => {
+                    const state = pill.dataset.envState || 'sealed';
+                    envPills.forEach(p => p.classList.toggle('active', p === pill));
+                    envPanels.forEach(panel => {
+                        panel.style.display = panel.dataset.envPanel === state ? 'block' : 'none';
+                    });
+                });
+            });
 
             if (isPreview && previewBanner) {
                 previewBanner.style.display = 'block';
