@@ -89,6 +89,43 @@ function clearAllPressedStates(clearPop = false) {
     }
 }
 
+function triggerHaptic(ms = 8) {
+    try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+            navigator.vibrate(ms);
+        }
+    } catch {}
+}
+
+function animateNumericText(el, targetValue) {
+    if (!el) return;
+    const to = Math.round(Number(targetValue) || 0);
+    const currentRaw = parseInt(String(el.innerText || '').replace(/[^\d-]/g, ''), 10);
+    const from = isNaN(currentRaw) ? to : currentRaw;
+    if (el._numAnimRaf) {
+        cancelAnimationFrame(el._numAnimRaf);
+        el._numAnimRaf = null;
+    }
+    if (from === to || (shinePrefs && shinePrefs.animationMode === 'off')) {
+        el.innerText = to;
+        return;
+    }
+    const duration = shinePrefs && shinePrefs.animationMode === 'medium' ? 280 : 440;
+    const start = performance.now();
+    const step = (now) => {
+        const t = Math.min(1, (now - start) / duration);
+        const eased = 1 - Math.pow(1 - t, 3);
+        el.innerText = Math.round(from + (to - from) * eased);
+        if (t < 1) {
+            el._numAnimRaf = requestAnimationFrame(step);
+        } else {
+            el._numAnimRaf = null;
+            el.innerText = to;
+        }
+    };
+    el._numAnimRaf = requestAnimationFrame(step);
+}
+
 function showShineModal(modalEl) {
     if (!modalEl) return;
     clearAllPressedStates(true);
@@ -1809,8 +1846,10 @@ window.triggerEnvelopeUnwrap = function() {
         }
         if (revealedBox) revealedBox.style.display = 'block';
         if (isDeduction) {
+            triggerHaptic([12, 30, 12]);
             ShineAudio.playDeductionSound(true);
         } else {
+            triggerHaptic(14);
             ShineAudio.playRewardSound(true);
             triggerConfetti();
         }
@@ -2104,6 +2143,14 @@ if (pinInput) {
         }
     });
 }
+const pinPeekBtn = document.getElementById('pin-peek-btn');
+if (pinPeekBtn && pinInput) {
+    pinPeekBtn.addEventListener('click', () => {
+        const isMasked = pinInput.type === 'password';
+        pinInput.type = isMasked ? 'text' : 'password';
+        pinPeekBtn.innerText = isMasked ? '🙈' : '👁️';
+    });
+}
 
 window.logoutUser = async () => {
     const confirmed = await shineConfirm("متأكد إنك عايز تسجل خروجك؟");
@@ -2179,8 +2226,8 @@ async function setupRealtimeListeners() {
                 const xp = data.xp || 0;
                 currentChildCoins = data.coins || 0;
                 const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.pin, data.name || currentChildName);
-                xpValue.innerText = xp;
-                coinsValue.innerText = currentChildCoins;
+                animateNumericText(xpValue, xp);
+                animateNumericText(coinsValue, currentChildCoins);
                 levelValue.innerText = level;
                 progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
                 const xpNeededEl = document.getElementById('xp-needed');
@@ -2504,7 +2551,8 @@ window.buyItem = async (itemId, itemName, price, btn) => {
         await createNotification(currentChildId, `مبروك! اشتريت ${itemName}. تقدر تلاقيه في المستودع. 🎁`);
         await createLeaderNotification(`الطفل ${currentChildName} اشترى ${itemName} من السوق الشخصي.`, currentChildTeam);
         ShineAudio.playTaskSuccess();
-        alert("تم الشراء!"); currentChildCoins = Math.max(0, freshCoins - itemPrice); coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; closeShineModal(storeModal); checkUnreadNotifications();
+        triggerHaptic(12);
+        alert("تم الشراء!"); currentChildCoins = Math.max(0, freshCoins - itemPrice); animateNumericText(coinsValue, currentChildCoins); storeCoinsValue.innerText = currentChildCoins; closeShineModal(storeModal); checkUnreadNotifications();
     } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(btn, false); }
 };
@@ -2535,16 +2583,17 @@ donateBtn.addEventListener('click', async () => {
         const freshCoins = Number(freshChildSnap.data().coins) || 0;
         if (freshCoins < amount) {
             currentChildCoins = freshCoins;
-            coinsValue.innerText = currentChildCoins;
+            animateNumericText(coinsValue, currentChildCoins);
             ShineAudio.playErrorTone();
             return alert("معكش شوكولاتة كفاية!");
         }
         await updateDoc(doc(db, "Children", currentChildId), { coins: increment(-amount) });
         await updateDoc(doc(db, "Teams", targetTeamId), { teamCoins: increment(amount) });
         currentChildCoins = Math.max(0, freshCoins - amount); currentTeamCoins += amount;
-        coinsValue.innerText = currentChildCoins; teamCoinsValue.innerText = currentTeamCoins; donateInput.value = "";
+        animateNumericText(coinsValue, currentChildCoins); teamCoinsValue.innerText = currentTeamCoins; donateInput.value = "";
         await createLeaderNotification(`الطفل ${currentChildName} تبرع بـ ${amount} شوكولاتة للفريق.`, currentChildTeam);
         ShineAudio.playTaskSuccess();
+        triggerHaptic(12);
         alert("عاش! شكراً لتبرعك للفريق. ❤️");
     } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(donateBtn, false); }
@@ -5641,6 +5690,36 @@ document.addEventListener('scroll', () => clearAllPressedStates(false), { captur
 window.addEventListener('blur', () => clearAllPressedStates(true));
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearAllPressedStates(true);
+});
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (customAlertModal && customAlertModal.style.display === 'flex') {
+        const cancelBtn = document.getElementById('custom-alert-cancel-btn');
+        if (cancelBtn && cancelBtn.style.display !== 'none') cancelBtn.click();
+        else closeShineModal(customAlertModal);
+        return;
+    }
+    const envPopup = document.getElementById('envelope-popup-modal');
+    if (envPopup && envPopup.style.display === 'flex') return;
+    const closableModalIds = [
+        'picker-modal',
+        'child-profile-modal',
+        'preferences-modal',
+        'task-modal',
+        'store-modal',
+        'my-inventory-modal',
+        'team-zone-modal',
+        'leaderboard-modal',
+        'notif-modal',
+        'leader-notif-modal'
+    ];
+    for (const id of closableModalIds) {
+        const el = document.getElementById(id);
+        if (el && el.style.display === 'flex') {
+            closeShineModal(el);
+            break;
+        }
+    }
 });
 // تفعيل روابط ومشاركات صفحة التحميل وبوابة التطبيق
 initPortalLinks();

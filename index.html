@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=16">
+    <link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -56,8 +56,10 @@
             <img src="./icon-512.png" alt="SHINE" style="width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 8px; display: block; box-shadow: 0 8px 20px rgba(0,0,0,0.35); border: 1px solid rgba(255,183,3,0.35);">
             <h1 class="main-logo">SHINE</h1>
             <h2>ادخل رقمك السري</h2>
-            <input type="password" id="pin-input" placeholder="****" maxlength="10">
-            <br>
+            <div class="pin-input-wrap">
+                <input type="password" id="pin-input" placeholder="****" maxlength="10">
+                <button type="button" id="pin-peek-btn" class="pin-peek-btn" title="إظهار أو إخفاء الرقم السري" aria-label="إظهار أو إخفاء الرقم السري">👁️</button>
+            </div>
             <button id="login-btn">دخول (Login)</button>
             <p id="error-msg"></p>
             
@@ -1009,6 +1011,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=15"></script>
+    <script type="module" src="app.js?v=16"></script>
 </body>
 </html>

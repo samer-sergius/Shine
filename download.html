@@ -61,10 +61,10 @@
             font-family: 'Cairo', sans-serif;
             color: var(--text-main);
             background:
-                radial-gradient(circle at 18% 12%, rgba(255, 183, 3, 0.10), transparent 36%),
-                radial-gradient(circle at 82% 18%, rgba(42, 157, 143, 0.14), transparent 40%),
-                radial-gradient(circle at 50% 88%, rgba(217, 4, 41, 0.09), transparent 45%),
-                linear-gradient(155deg, var(--bg-1) 0%, var(--bg-2) 50%, var(--bg-3) 100%);
+                radial-gradient(circle at 16% 10%, rgba(255, 183, 3, 0.14), transparent 38%),
+                radial-gradient(circle at 86% 16%, rgba(42, 157, 143, 0.22), transparent 42%),
+                radial-gradient(circle at 48% 92%, rgba(217, 4, 41, 0.13), transparent 48%),
+                linear-gradient(145deg, #061017 0%, #0d2430 38%, #12363e 70%, #1b1728 100%);
             background-attachment: fixed;
             line-height: 1.8;
             overflow-x: hidden;
@@ -386,7 +386,7 @@
                 radial-gradient(1.2px 1.2px at 78% 12%, rgba(255, 209, 102, 0.7), transparent),
                 radial-gradient(1.4px 1.4px at 32% 64%, rgba(255, 255, 255, 0.55), transparent),
                 radial-gradient(1.5px 1.5px at 86% 72%, rgba(255, 209, 102, 0.6), transparent),
-                linear-gradient(165deg, rgba(16, 36, 46, 0.96), rgba(9, 20, 27, 0.98));
+                linear-gradient(155deg, rgba(18, 42, 54, 0.96) 0%, rgba(11, 25, 34, 0.97) 55%, rgba(22, 18, 32, 0.98) 100%);
             border-radius: 26px;
             padding: 20px 13px 16px;
             border: 1.5px solid rgba(255, 183, 3, 0.28);
@@ -450,7 +450,10 @@
         .mock-title {
             font-weight: 900;
             font-size: 14.5px;
-            color: #ffffff;
+            background: linear-gradient(135deg, #ffffff 15%, #ffd166 95%);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
             line-height: 1.25;
         }
 
@@ -805,7 +808,7 @@
         }
 
         .showcase-scope.preview-light .shine-screen {
-            background: linear-gradient(180deg, #ffffff 0%, #f5faff 100%);
+            background: linear-gradient(165deg, #ffffff 0%, #f5faff 55%, #fff7fa 100%);
             border: 1.5px solid rgba(56, 189, 248, 0.35);
             color: #102a23;
             padding-top: 16px;
@@ -931,7 +934,7 @@
             justify-content: space-between;
             align-items: center;
             gap: 8px;
-            background: rgba(4, 14, 20, 0.45);
+            background: linear-gradient(90deg, rgba(217, 4, 41, 0.14) 0%, rgba(255, 183, 3, 0.10) 50%, rgba(42, 157, 143, 0.16) 100%);
             border-bottom: 1px solid rgba(255, 183, 3, 0.22);
             padding: 7px 9px;
             margin: -4px -5px 10px;
@@ -956,7 +959,7 @@
         }
 
         .showcase-scope.preview-light .mock-fullpage-head {
-            background: #f1f6fb;
+            background: linear-gradient(90deg, #fff5f7 0%, #ffffff 50%, #eefaf6 100%);
             border-bottom: 1.5px solid rgba(217, 4, 41, 0.22);
         }
 
