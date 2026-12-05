@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=14">
+    <link rel="stylesheet" href="style.css?v=16">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -154,21 +154,134 @@
                     <button id="leader-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
                 </div>
             </div>
-            
-            <div class="leader-tabs leader-tabs-4">
-                <button class="tab-btn active" data-target="tab-pending"><span class="tab-icon">⏳</span><span>الموافقات</span></button>
-                <button class="tab-btn" data-target="tab-children"><span class="tab-icon">👧</span><span>الأطفال</span></button>
-                <button class="tab-btn" data-target="tab-purchases"><span class="tab-icon">🛍️</span><span>المشتريات</span></button>
-                <button class="tab-btn" data-target="tab-archive"><span class="tab-icon">🗂️</span><span>الأرشيف</span></button>
+
+            <!-- شبكة بطاقات القائد (Hub) -->
+            <div id="leader-hub" class="admin-hub-grid">
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-pending')">
+                    <span class="hub-card-icon">⏳</span>
+                    <div class="hub-card-info">
+                        <h4>موافقات المهام المعلقة</h4>
+                        <p>مراجعة إثباتات مهام أبطال الفرقة واعتمادها</p>
+                    </div>
+                    <span id="leader-pending-hub-badge" class="hub-badge" style="display:none;">0</span>
+                </div>
+
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-children')">
+                    <span class="hub-card-icon">👧</span>
+                    <div class="hub-card-info">
+                        <h4>أطفال الفرقة والبيانات</h4>
+                        <p>قائمة الأبطال، التعديل، والكود السري</p>
+                    </div>
+                </div>
+
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-envelopes')">
+                    <span class="hub-card-icon">✉️</span>
+                    <div class="hub-card-info">
+                        <h4>إرسال الظروف والهدايا 🎁</h4>
+                        <p>إرسال ظرف مفاجأة لطفل معين أو للفرقة كاملة</p>
+                    </div>
+                </div>
+
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-purchases')">
+                    <span class="hub-card-icon">🛍️</span>
+                    <div class="hub-card-info">
+                        <h4>طلبات المشتريات والتسليم</h4>
+                        <p>متابعة هدايا المتجر ومستودع الفرقة للتسليم</p>
+                    </div>
+                </div>
+
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-archive')">
+                    <span class="hub-card-icon">🗂️</span>
+                    <div class="hub-card-info">
+                        <h4>الأرشيف وتقارير CSV</h4>
+                        <p>سجل العمليات وتصدير تقرير إكسل للفرقة</p>
+                    </div>
+                </div>
             </div>
 
-            <div id="tab-pending" class="tab-content"><div id="pending-list"></div></div>
-            <div id="tab-children" class="tab-content" style="display: none;"><div id="children-list"></div></div>
+            <!-- أقسام القائد كصفحات منفصلة واضحة -->
+            <div id="tab-pending" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>موافقات المهام المعلقة ⏳</h3>
+                </div>
+                <div id="pending-list"></div>
+            </div>
+
+            <div id="tab-children" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>أطفال الفرقة 👧</h3>
+                </div>
+                <div id="children-list"></div>
+            </div>
+
+            <div id="tab-envelopes" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>إرسال الظروف والهدايا ✉️🎁</h3>
+                </div>
+                <div class="admin-section">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">ابعت ظرف مفاجأة لطالب معين أو لفرقتك بالكامل (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! 🎄</p>
+                    
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
+                    <select id="leader-env-target" onchange="toggleLeaderEnvTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                        <option value="child">طفل محدد من الفرقة 👤</option>
+                        <option value="team">الفرقة كاملة (ظرف جماعي) 🏰</option>
+                    </select>
+
+                    <div id="leader-env-child-wrapper" style="margin-bottom:10px;">
+                        <select id="leader-env-child-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الطفل...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الهدية داخل الظرف:</label>
+                    <div style="display:flex; gap:6px; margin-bottom:10px;">
+                        <button type="button" class="leader-env-type-btn active" onclick="switchLeaderEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
+                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
+                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                    </div>
+
+                    <div id="leader-env-points-box" style="display:block;">
+                        <select id="leader-env-currency" style="width:100%; padding:10px; margin-bottom:8px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="xp">نجوم 🌟 (XP)</option>
+                            <option value="coins">شوكولاتة 🍫 (Coins)</option>
+                        </select>
+                        <input type="number" id="leader-env-amount" placeholder="العدد (مثال: 15)" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); box-sizing:border-box;">
+                    </div>
+
+                    <div id="leader-env-item-box" style="display:none; margin-bottom:10px;">
+                        <select id="leader-env-store-item" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">جاري تحميل هدايا المتجر...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد المكتوبة داخل الظرف 💌:</label>
+                    <textarea id="leader-env-message" rows="3" placeholder="اكتب هنا رسالة التشجيع أو التهنئة التي ستظهر للطفل عند فتح الظرف..."></textarea>
+
+                    <button type="button" id="leader-env-send-btn" onclick="sendEnvelopeFromLeaderSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
+
+                    <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-subtle);">
+                    <h4 style="margin:0 0 10px 0;">سجل الظروف المرسلة مؤخراً:</h4>
+                    <div id="leader-envelopes-history"></div>
+                </div>
+            </div>
+
             <div id="tab-purchases" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>سجل المشتريات والتسليم 🛍️</h3>
+                </div>
                 <h4>سجل المشتريات (للتسليم):</h4>
                 <div id="leader-purchases-list"></div>
             </div>
+
             <div id="tab-archive" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>الأرشيف والتقارير 🗂️</h3>
+                </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h4 style="margin:0;">سجل الأرشيف (آخر أسبوع):</h4>
                     <button id="leader-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
@@ -186,24 +299,124 @@
                     <button id="super-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
                 </div>
             </div>
-            
-            <div class="leader-tabs super-tabs">
-                <button class="tab-btn active" data-target="super-tab-pending"><span class="tab-icon">⏳</span><span>الموافقات</span></button>
-                <button class="tab-btn" data-target="super-tab-children"><span class="tab-icon">👧</span><span>الأطفال</span></button>
-                <button class="tab-btn" data-target="super-tab-purchases"><span class="tab-icon">🛍️</span><span>المشتريات</span></button>
-                <button class="tab-btn" data-target="super-tab-tasks"><span class="tab-icon">📝</span><span>المهام</span></button>
-                <button class="tab-btn" data-target="super-tab-teams"><span class="tab-icon">🏰</span><span>الفرق</span></button>
-                <button class="tab-btn" data-target="super-tab-leaders"><span class="tab-icon">🛡️</span><span>القادة</span></button>
-                <button class="tab-btn" data-target="super-tab-store"><span class="tab-icon">🛷</span><span>السوق</span></button>
-                <button class="tab-btn" data-target="super-tab-archive"><span class="tab-icon">🗂️</span><span>الأرشيف</span></button>
-                <button class="tab-btn" data-target="super-tab-images"><span class="tab-icon">🖼️</span><span>الصور</span></button>
-                <button class="tab-btn" data-target="super-tab-usage"><span class="tab-icon">📊</span><span>الرصيد</span></button>
-                <button class="tab-btn" data-target="super-tab-settings"><span class="tab-icon">⚙️</span><span>الإعدادات</span></button>
+
+            <!-- شبكة بطاقات القائد الأعلى (Super Hub) -->
+            <div id="super-hub" class="admin-hub-grid">
+                <div class="hub-category-title">⚡ المتابعة اليومية والتسليم</div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-pending')">
+                    <span class="hub-card-icon">⏳</span>
+                    <div class="hub-card-info">
+                        <h4>موافقات المهام المعلقة</h4>
+                        <p>مراجعة واعتماد مهام جميع الأبطال والفرق</p>
+                    </div>
+                    <span id="super-pending-hub-badge" class="hub-badge" style="display:none;">0</span>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-purchases')">
+                    <span class="hub-card-icon">🛍️</span>
+                    <div class="hub-card-info">
+                        <h4>سجل المشتريات والتسليم</h4>
+                        <p>تسليم طلبات السوق الشخصي وسوق الفرق للأبطال</p>
+                    </div>
+                </div>
+
+                <div class="hub-category-title">👥 الأبطال والفرق والقادة</div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-children')">
+                    <span class="hub-card-icon">👧</span>
+                    <div class="hub-card-info">
+                        <h4>إدارة الأبطال</h4>
+                        <p>إضافة طفل، بحث، تعديل البيانات والأكواد السرية</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-envelopes')">
+                    <span class="hub-card-icon">✉️</span>
+                    <div class="hub-card-info">
+                        <h4>إرسال الظروف والهدايا 🎁</h4>
+                        <p>إرسال ظرف خاص لطفل أو لفرقة كاملة مع فتح جماعي</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-teams')">
+                    <span class="hub-card-icon">🏰</span>
+                    <div class="hub-card-info">
+                        <h4>إدارة الفرق والمجموعات</h4>
+                        <p>إنشاء وتعديل الفرق والقادة المسؤولين عنها</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-leaders')">
+                    <span class="hub-card-icon">🛡️</span>
+                    <div class="hub-card-info">
+                        <h4>إدارة القادة والمشرفين</h4>
+                        <p>إضافة وتعديل أكواد القادة وتعيين الفرق</p>
+                    </div>
+                </div>
+
+                <div class="hub-category-title">📝 المهام والمتجر والمستويات</div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-tasks')">
+                    <span class="hub-card-icon">📝</span>
+                    <div class="hub-card-info">
+                        <h4>إدارة المهام والواجبات</h4>
+                        <p>إضافة وتعديل واستهداف المهام اليومية والأسبوعية</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-store')">
+                    <span class="hub-card-icon">🛷</span>
+                    <div class="hub-card-info">
+                        <h4>متجر الهدايا (السوق)</h4>
+                        <p>إدارة منتجات وأسعار السوق الشخصي وسوق الفرق</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-levels')">
+                    <span class="hub-card-icon">📈</span>
+                    <div class="hub-card-info">
+                        <h4>المستويات والرتب (XP per Level)</h4>
+                        <p>تحديد عدد النجوم المطلوبة لكل مستوى للفرق أو الأطفال</p>
+                    </div>
+                </div>
+
+                <div class="hub-category-title">⚙️ الأرشيف والبيانات والنظام</div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-archive')">
+                    <span class="hub-card-icon">🗂️</span>
+                    <div class="hub-card-info">
+                        <h4>الأرشيف وسجل العمليات</h4>
+                        <p>تصدير تقارير CSV ومتابعة كل أنشطة التطبيق</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-images')">
+                    <span class="hub-card-icon">🖼️</span>
+                    <div class="hub-card-info">
+                        <h4>صور الكلاود والمساحة</h4>
+                        <p>مراجعة وحذف الصور القديمة من Cloudinary</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-usage')">
+                    <span class="hub-card-icon">📊</span>
+                    <div class="hub-card-info">
+                        <h4>رصيد واستهلاك السيرفر</h4>
+                        <p>متابعة رصيد واستخدام Firebase و Cloudinary</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-settings')">
+                    <span class="hub-card-icon">⚙️</span>
+                    <div class="hub-card-info">
+                        <h4>إعدادات النظام وإصدار الـ APK</h4>
+                        <p>تغيير كود القائد الأعلى ونشر تحديثات التطبيق للشباب</p>
+                    </div>
+                </div>
             </div>
 
-            <div id="super-tab-pending" class="tab-content"><div id="super-pending-list"></div></div>
+            <!-- أقسام القائد الأعلى المنفصلة الواضحة -->
+            <div id="super-tab-pending" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>موافقات المهام المعلقة ⏳</h3>
+                </div>
+                <div id="super-pending-list"></div>
+            </div>
             
             <div id="super-tab-children" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إدارة الأبطال 👧</h3>
+                </div>
                 <div class="admin-section">
                     <h3>إضافة طفل جديد ➕</h3>
                     <input type="text" id="new-child-name" placeholder="اسم الطفل">
@@ -217,12 +430,78 @@
                 <div id="super-children-list"></div>
             </div>
 
+            <div id="super-tab-envelopes" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إرسال الظروف والهدايا ✉️🎁</h3>
+                </div>
+                <div class="admin-section">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل ظرف مفاجأة لطفل أو لفرقة كاملة (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! 🎄</p>
+                    
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
+                    <select id="super-env-target" onchange="toggleSuperEnvTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                        <option value="child">طفل محدد 👤</option>
+                        <option value="team">فرقة كاملة (ظرف جماعي) 🏰</option>
+                    </select>
+
+                    <div id="super-env-child-wrapper" style="margin-bottom:10px;">
+                        <select id="super-env-child-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الطفل...</option>
+                        </select>
+                    </div>
+
+                    <div id="super-env-team-wrapper" style="display:none; margin-bottom:10px;">
+                        <select id="super-env-team-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الفرقة...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الهدية داخل الظرف:</label>
+                    <div style="display:flex; gap:6px; margin-bottom:10px;">
+                        <button type="button" class="super-env-type-btn active" onclick="switchSuperEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
+                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
+                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                    </div>
+
+                    <div id="super-env-points-box" style="display:block;">
+                        <select id="super-env-currency" style="width:100%; padding:10px; margin-bottom:8px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="xp">نجوم 🌟 (XP)</option>
+                            <option value="coins">شوكولاتة 🍫 (Coins)</option>
+                        </select>
+                        <input type="number" id="super-env-amount" placeholder="العدد (مثال: 20)" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); box-sizing:border-box;">
+                    </div>
+
+                    <div id="super-env-item-box" style="display:none; margin-bottom:10px;">
+                        <select id="super-env-store-item" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">جاري تحميل هدايا المتجر...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد الأعلى داخل الظرف 💌:</label>
+                    <textarea id="super-env-message" rows="3" placeholder="اكتب هنا رسالة التشجيع أو المناسبة التي ستظهر للطفل عند فتح الظرف..."></textarea>
+
+                    <button type="button" id="super-env-send-btn" onclick="sendEnvelopeFromSuperSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
+
+                    <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-subtle);">
+                    <h4 style="margin:0 0 10px 0;">سجل الظروف المرسلة مؤخراً:</h4>
+                    <div id="super-envelopes-history"></div>
+                </div>
+            </div>
+
             <div id="super-tab-purchases" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>سجل المشتريات والتسليم 🛍️</h3>
+                </div>
                 <h4>سجل المشتريات:</h4>
                 <div id="super-purchases-list"></div>
             </div>
 
             <div id="super-tab-tasks" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إدارة المهام والواجبات 📝</h3>
+                </div>
                 <div class="admin-section">
                     <h3>إضافة / تعديل مهمة ➕</h3>
                     <input type="text" id="new-task-name" placeholder="اسم المهمة">
@@ -262,27 +541,40 @@
                     <button id="add-task-btn" style="margin-top:10px;">إضافة المهمة</button>
                     <button id="cancel-task-edit" onclick="resetTaskForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
 
-                    <div style="background:var(--surface-subtle); padding:12px; border-radius:12px; margin-top:15px; text-align:right; border:1px solid var(--border-subtle);">
-                        <h4 style="margin:0 0 8px 0; font-size:14px; color:var(--xmas-gold-text);">⚙️ تخصيص نقاط المستوى التالي (XP per Level):</h4>
-                        <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:8px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
-                            <option value="all">كل الأبطال (افتراضي عام)</option>
-                            <option value="team">فرقة معينة</option>
-                            <option value="child">طفل أو عدة أطفال (بالاسم)</option>
-                        </select>
-                        <div id="level-target-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
-                            <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
-                            <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:8px 12px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
-                        </div>
-                        <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:8px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box;">
-                        <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:8px; border:none; border-radius:8px; font-weight:bold; cursor:pointer; color:#fff;">حفظ إعداد المستوى ✅</button>
-                        <div id="level-configs-list" style="margin-top:10px;"></div>
-                    </div>
-
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>المهام المتاحة:</h4><div id="available-tasks-list"></div>
                 </div>
             </div>
 
+            <div id="super-tab-levels" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>المستويات والرتب 📈</h3>
+                </div>
+                <div class="admin-section">
+                    <h3 style="margin-top:0;">تخصيص نقاط المستوى التالي (XP per Level) ⚙️</h3>
+                    <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:12px;">حدد عدد النجوم المطلوبة للصعود لمستوى جديد سواء عامة، لفرقة، أو لطفل محدد.</p>
+                    <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
+                        <option value="all">كل الأبطال (افتراضي عام)</option>
+                        <option value="team">فرقة معينة</option>
+                        <option value="child">طفل أو عدة أطفال (بالاسم)</option>
+                    </select>
+                    <div id="level-target-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
+                        <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
+                        <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                    </div>
+                    <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:10px; margin-bottom:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box;">
+                    <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:12px; border:none; border-radius:10px; font-weight:bold; cursor:pointer; color:#fff;">حفظ إعداد المستوى ✅</button>
+                    <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
+                    <h4>الإعدادات الحالية للمستويات:</h4>
+                    <div id="level-configs-list" style="margin-top:10px;"></div>
+                </div>
+            </div>
+
             <div id="super-tab-teams" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إدارة الفرق والمجموعات 🏰</h3>
+                </div>
                 <div class="admin-section">
                     <h3>إضافة / تعديل فرقة ➕</h3>
                     <input type="text" id="new-team-name" placeholder="اسم الفرقة">
@@ -294,6 +586,10 @@
             </div>
 
             <div id="super-tab-leaders" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إدارة القادة والمشرفين 🛡️</h3>
+                </div>
                 <div class="admin-section">
                     <h3>إضافة / تعديل قائد ➕</h3>
                     <input type="text" id="new-leader-name" placeholder="اسم القائد">
@@ -306,6 +602,10 @@
             </div>
 
             <div id="super-tab-store" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إدارة متجر الهدايا (السوق) 🛷</h3>
+                </div>
                 <div class="admin-section">
                     <h3>إضافة / تعديل منتج للسوق الشخصي ➕</h3>
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
@@ -325,16 +625,30 @@
             </div>
 
             <div id="super-tab-archive" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>الأرشيف وسجل العمليات 🗂️</h3>
+                </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h4 style="margin:0;">الأرشيف:</h4>
                     <button id="super-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
                 </div>
                 <div id="super-archive-list"></div>
             </div>
+
             <div id="super-tab-images" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>صور الكلاود والمساحة 🖼️</h3>
+                </div>
                 <h4>صور الكلاود:</h4><div id="super-delete-images-list"></div>
             </div>
+
             <div id="super-tab-usage" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>رصيد واستهلاك السيرفر 📊</h3>
+                </div>
                 <div class="admin-section">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                         <h3 style="margin:0;">رصيد ومساحة Firebase و Cloudinary 📊</h3>
@@ -343,7 +657,12 @@
                     <div id="super-usage-container"><p>جاري حساب الاستهلاك...</p></div>
                 </div>
             </div>
+
             <div id="super-tab-settings" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إعدادات النظام والـ APK ⚙️</h3>
+                </div>
                 <div class="admin-section">
                     <h3>تغيير كود القائد الأعلى 🔐</h3>
                     <input type="password" id="new-super-pin" placeholder="الكود السري الجديد">
@@ -405,171 +724,291 @@
         </div>
     </div>
     
-    <div id="app-version-tag" style="text-align: center; font-size: 12px; color: var(--text-soft); margin-bottom: 20px;">الإصدار V.2.10</div>
-
-    <!-- المودالز -->
-    <div id="task-modal">
-        <div class="modal-content" style="max-height:85vh; overflow-y:auto;">
-            <h2>مهمة: <span id="modal-task-name"></span></h2>
-            <p style="margin: 4px 0 10px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸</p>
-            <div style="background: rgba(42, 157, 143, 0.14); border: 1px dashed var(--xmas-green); border-radius: 12px; padding: 12px; margin-bottom: 12px;">
-                <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
-                <div id="scanner-status" style="display: none; margin-top: 10px; text-align: center;">
-                    <div style="font-size: 12.5px; color: var(--xmas-gold-text); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
-                    <img id="scanner-preview-img" style="max-width: 100%; max-height: 180px; border-radius: 8px; border: 1px solid var(--border-input); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
-                    <div id="scanner-size-info" style="font-size: 11.5px; color: var(--xmas-success);"></div>
+    <!-- مودال الظرف المفاجأة المنبثق للطفل (مربع وسط الشاشة غير قابل للتخطي) -->
+    <div id="envelope-popup-modal" style="display:none;">
+        <div class="modal-content envelope-modal-content" id="env-modal-card">
+            <div id="env-sender-badge" class="env-sender-pill">🎄 هدية كريسماس خاصة من سانتا القائد 🎁</div>
+            
+            <div id="env-popup-sealed" class="xmas-physical-envelope" onclick="triggerEnvelopeUnwrap()">
+                <div class="xmas-env-flap" id="xmas-env-flap">
+                    <div class="xmas-env-seal" id="xmas-env-seal">🎅</div>
+                </div>
+                <div class="xmas-env-ribbon-v"></div>
+                <div class="xmas-env-holly-corner">🎄❄️</div>
+                <div class="xmas-env-body">
+                    <h3 id="env-sealed-title" style="margin: 6px 0 4px; color: var(--xmas-gold-text); font-size: 20px;">ظرف كريسماس سري!</h3>
+                    <p id="env-sealed-sub" style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px;">مختوم بختم بابا نويل خصيصاً ليك.. المس الظرف لفتحه! ✨</p>
+                    <div class="env-from-tag" id="env-sender-label-preview">المرسل: القائد</div>
+                    <button type="button" id="env-open-trigger-btn" class="env-unwrap-btn">افتح الظرف الآن ✂️🎁</button>
                 </div>
             </div>
-            <button id="submit-task-btn" data-own-sound="1">إرسال للقائد 🚀</button>
-            <button id="close-modal" style="margin-top: 6px;">إلغاء</button>
+
+            <div id="env-popup-revealed" class="env-revealed-box" style="display: none;">
+                <div class="env-reward-banner" id="env-reward-banner">+20 نجوم 🌟</div>
+                <div class="env-message-scroll">
+                    <div style="font-size: 12px; color: var(--xmas-gold-text); font-weight: 800; margin-bottom: 4px;" id="env-message-title-label">💌 رسالة القائد:</div>
+                    <p id="env-message-text" style="font-size: 14.5px; margin: 0; line-height: 1.5; color: var(--text-main); font-weight: 600;"></p>
+                </div>
+                <div id="env-team-status-box" style="display: none; background: rgba(42,157,143,0.18); border: 1px dashed var(--xmas-green); border-radius: 10px; padding: 8px; margin: 10px 0; font-size: 12.5px;">
+                    <span id="env-team-status-text"></span>
+                </div>
+                <div style="font-size: 11.5px; color: var(--text-soft); margin: 8px 0; font-style: italic;" id="env-santa-footer">موقع من ورشة بابا نويل وقائدك المميز 🎅✨</div>
+                <button type="button" id="env-claim-btn" class="env-claim-btn" onclick="claimEnvelopeReward()">استلام الهدية وتأكيد 🎁✨</button>
+            </div>
         </div>
     </div>
-    <div id="notif-modal"><div class="modal-content"><h2>الإشعارات 🦌</h2><div id="notif-list"></div><button id="close-notif-btn">إغلاق</button></div></div>
-    <div id="env-modal"><div class="modal-content"><h2>هدايا القائد 🎁</h2><div id="env-list"></div><button id="close-env-btn">إغلاق</button></div></div>
-    <div id="store-modal"><div class="modal-content" style="max-height:85vh;"><h2>عجلة بابا نويل 🛷</h2><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 10px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper" style="overflow-y:auto; flex:1;"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div><button id="close-store-btn">إغلاق</button></div></div>
-    <div id="team-zone-modal"><div class="modal-content" style="max-height:88vh;"><h2>بيت الفريق 🏡</h2><div style="background:var(--surface-subtle); padding:12px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid var(--border-subtle);"><h3 id="team-zone-name" style="color:var(--xmas-gold-text); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:var(--text-muted);">القائد المسؤول: <strong id="team-leader-display" style="color:var(--xmas-sky);">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:var(--text-muted);">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><div id="team-votes-section" style="display:none; margin-bottom:12px; text-align:right;"><h4 style="margin:0 0 6px 0; font-size:14px; color:var(--xmas-gold-text);">طلبات شراء محتاجة تصويت الفريق 🗳️:</h4><div id="team-votes-list" style="max-height:140px; overflow-y:auto;"></div></div><h4 style="text-align:right; margin:0 0 5px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="max-height:130px; overflow-y:auto; margin-bottom:12px; background:var(--surface-subtle); padding:8px; border-radius:10px; border:1px solid var(--border-subtle);"></div><div style="background:rgba(42,157,143,0.14); padding:10px; border-radius:10px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main);"><button id="donate-btn" data-own-sound="1">تأكيد التبرع</button></div></div><button id="close-team-zone-btn" style="margin-top:10px;">إغلاق</button></div></div>
-    <div id="my-inventory-modal"><div class="modal-content" style="max-height:85vh;"><h2>المستودعات 🎒</h2><div style="display:flex; gap:5px; margin-bottom:10px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:8px; border:none; border-radius:8px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper" style="overflow-y:auto; flex:1;"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div><button id="close-my-inventory-btn">إغلاق</button></div></div>
+
+    <!-- المودالز (تفتح على صفحة كاملة مريحة) -->
+    <div id="task-modal">
+        <div class="modal-content">
+            <div class="fullpage-modal-header">
+                <h2>مهمة: <span id="modal-task-name"></span></h2>
+                <button type="button" id="close-modal" class="fullpage-close-pill">إغلاق ✕</button>
+            </div>
+            <div class="fullpage-modal-body">
+                <p style="margin: 4px 0 12px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸</p>
+                <div style="background: rgba(42, 157, 143, 0.14); border: 1px dashed var(--xmas-green); border-radius: 14px; padding: 16px; margin-bottom: 16px;">
+                    <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
+                    <div id="scanner-status" style="display: none; margin-top: 12px; text-align: center;">
+                        <div style="font-size: 12.5px; color: var(--xmas-gold-text); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
+                        <img id="scanner-preview-img" style="max-width: 100%; max-height: 240px; border-radius: 8px; border: 1px solid var(--border-input); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
+                        <div id="scanner-size-info" style="font-size: 11.5px; color: var(--xmas-success);"></div>
+                    </div>
+                </div>
+                <button id="submit-task-btn" data-own-sound="1">إرسال للقائد 🚀</button>
+            </div>
+        </div>
+    </div>
+    <div id="notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>الإشعارات 🦌</h2><button type="button" id="close-notif-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="notif-list" class="fullpage-modal-body"></div></div></div>
+    <div id="env-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>هدايا القائد 🎁</h2><button type="button" id="close-env-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="env-list" class="fullpage-modal-body"></div></div></div>
+    <div id="store-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>عجلة بابا نويل 🛷</h2><button type="button" id="close-store-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 12px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div></div></div></div>
+    <div id="team-zone-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>بيت الفريق 🏡</h2><button type="button" id="close-team-zone-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div style="background:var(--surface-subtle); padding:14px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid var(--border-subtle);"><h3 id="team-zone-name" style="color:var(--xmas-gold-text); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:var(--text-muted);">القائد المسؤول: <strong id="team-leader-display" style="color:var(--xmas-sky);">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:var(--text-muted);">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><div id="team-votes-section" style="display:none; margin-bottom:12px; text-align:right;"><h4 style="margin:0 0 6px 0; font-size:14px; color:var(--xmas-gold-text);">طلبات شراء محتاجة تصويت الفريق 🗳️:</h4><div id="team-votes-list"></div></div><h4 style="text-align:right; margin:0 0 6px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="margin-bottom:14px; background:var(--surface-subtle); padding:10px; border-radius:10px; border:1px solid var(--border-subtle);"></div><div style="background:rgba(42,157,143,0.14); padding:12px; border-radius:12px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main);"><button id="donate-btn" data-own-sound="1">تأكيد التبرع</button></div></div></div></div></div>
+    <div id="my-inventory-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>المستودعات 🎒</h2><button type="button" id="close-my-inventory-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div style="display:flex; gap:5px; margin-bottom:12px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div></div></div></div>
     <div id="team-inventory-modal" style="display:none;"></div>
-    <div id="leaderboard-modal"><div class="modal-content"><h2>مرتبة الشرف 🏆</h2><p style="margin:0 0 10px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold-text);">-</strong></p><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:var(--xmas-sky);">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:15px; max-height:160px; overflow-y:auto;"></div><h3 style="text-align:right; margin-bottom:5px; font-size:15px; color:var(--xmas-sky);">ترتيب الفرق:</h3><div id="teams-lb-list" style="max-height:130px; overflow-y:auto;"></div><button id="close-leaderboard-btn">إغلاق</button></div></div>
-    <div id="leader-notif-modal"><div class="modal-content"><h2>إشعارات القائد 🦌</h2><div id="leader-notif-list"></div><button id="close-leader-notif-btn">إغلاق</button></div></div>
+    <div id="leaderboard-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>مرتبة الشرف 🏆</h2><button type="button" id="close-leaderboard-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><p style="margin:0 0 12px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold-text);">-</strong></p><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:18px;"></div><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">ترتيب الفرق:</h3><div id="teams-lb-list"></div></div></div></div>
+    <div id="leader-notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>إشعارات القائد 🦌</h2><button type="button" id="close-leader-notif-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="leader-notif-list" class="fullpage-modal-body"></div></div></div>
 
-    <!-- مودال تفضيلات الصوت والمظهر (تاب جواها تاب) -->
+    <!-- مودال الإعدادات والتفضيلات (منظم بنظام بطاقات مثل لوحة القادة على صفحة كاملة) -->
     <div id="preferences-modal">
-        <div class="modal-content" style="max-height: 85vh;">
-            <h2 style="margin-top:0; margin-bottom:10px; font-size:20px;">تفضيلات SHINE 🎄</h2>
-            <div class="prefs-tabs">
-                <button type="button" class="prefs-tab-btn active" data-prefs-tab="sound">الأصوات 🔔</button>
-                <button type="button" class="prefs-tab-btn" data-prefs-tab="theme">المظهر 🌓</button>
+        <div class="modal-content">
+            <div class="fullpage-modal-header">
+                <h2>إعدادات وتفضيلات SHINE ⚙️</h2>
+                <button type="button" id="close-prefs-btn" class="fullpage-close-pill">إغلاق ✕</button>
             </div>
 
-            <!-- تاب الأصوات (وتحكم كامل بتابات فرعية داخلها) -->
-            <div id="prefs-panel-sound" class="prefs-panel">
-                <div class="pref-card">
-                    <div class="pref-row">
-                        <div>
-                            <span class="pref-label">التشغيل العام للصوت 🔊</span>
-                            <span class="pref-sub">تحكم فوري في كل أصوات SHINE</span>
+            <div class="fullpage-modal-body">
+                <!-- شاشة البطاقات الرئيسية للإعدادات (Prefs Hub) -->
+                <div id="prefs-hub" class="admin-hub-grid">
+                    <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-sound')">
+                        <span class="hub-card-icon">🎶</span>
+                        <div class="hub-card-info">
+                            <h4>الأصوات وموسيقى الخلفية</h4>
+                            <p>اختيار المقطوعات الكاملة، مستوى الصوت، والأجراس</p>
                         </div>
-                        <button type="button" id="pref-master-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                    </div>
+
+                    <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-theme')">
+                        <span class="hub-card-icon">🎨</span>
+                        <div class="hub-card-info">
+                            <h4>المظهر العام والثلوج</h4>
+                            <p>التبديل بين الوضع الليلي والنهاري وتساقط الثلج</p>
+                        </div>
+                    </div>
+
+                    <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-fx')">
+                        <span class="hub-card-icon">✨</span>
+                        <div class="hub-card-info">
+                            <h4>الانيميشن وتأثير اللمس</h4>
+                            <p>تحديد سرعة الحركة وشكل الثلج أو النجوم تحت إصبعك</p>
+                        </div>
+                    </div>
+
+                    <button type="button" id="prefs-logout-btn" class="prefs-logout-btn" style="display:none; margin-top: 8px;">تسجيل الخروج 🚪</button>
+                </div>
+
+                <!-- 1. صفحة الأصوات والموسيقى الكاملة -->
+                <div id="prefs-sub-sound" class="prefs-subview tab-content" style="display:none;">
+                    <div class="admin-subview-nav">
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
+                        <h3>الأصوات والموسيقى 🎶</h3>
+                    </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">التشغيل العام للصوت 🔊</span>
+                                <span class="pref-sub">تحكم فوري في كل أصوات SHINE</span>
+                            </div>
+                            <button type="button" id="pref-master-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                    </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">موسيقى الخلفية الكاملة 🎼</span>
+                                <span class="pref-sub">توزيع كامل مع بيانو، أجراس، وأوتار دافئة</span>
+                            </div>
+                            <button type="button" id="pref-bgm-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                        <div class="pref-slider-wrap">
+                            <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
+                            <input type="range" id="pref-bgm-vol" class="pref-slider" min="0" max="100" value="55">
+                            <span id="pref-bgm-vol-val" class="pref-slider-val">55%</span>
+                        </div>
+                        <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:10px;">
+                            <div style="font-size:12.5px; font-weight:bold; color:var(--xmas-gold-text); margin-bottom:6px; text-align:right;">اختر المقطوعة الموسيقية الكاملة:</div>
+                            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+                                <button type="button" id="bgm-track-deck" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🎄 Deck the Halls & Wish You</button>
+                                <button type="button" id="bgm-track-jingle" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🔔 Jingle Bells كاملة</button>
+                                <button type="button" id="bgm-track-silent" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">❄️ Silent Night الدافئة</button>
+                                <button type="button" id="bgm-track-tree" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🌟 O Christmas Tree</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">رنة جرس الكريسماس عند اللمس 🔔</span>
+                                <span class="pref-sub">صوت جرس ناعم للأزرار العامة</span>
+                            </div>
+                            <button type="button" id="pref-bell-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                        <button type="button" id="test-bell-btn" data-own-sound="1" class="prefs-test-secondary-btn">جرب رنة الجرس 🔔</button>
+                    </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">أصوات المهام والهدايا 🎁</span>
+                                <span class="pref-sub">نغمة مميزة لفتح المهام واستلام الظروف</span>
+                            </div>
+                            <button type="button" id="pref-fx-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                        <div class="pref-slider-wrap">
+                            <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
+                            <input type="range" id="pref-fx-vol" class="pref-slider" min="0" max="100" value="75">
+                            <span id="pref-fx-vol-val" class="pref-slider-val">75%</span>
+                        </div>
+                        <button type="button" id="test-fx-btn" data-own-sound="1" class="prefs-test-primary-btn">جرب صوت المهمة والهدية 🎉</button>
                     </div>
                 </div>
 
-                <div class="prefs-subtabs">
-                    <button type="button" class="prefs-subtab-btn active" data-sound-sub="bgm">🎵 الموسيقى</button>
-                    <button type="button" class="prefs-subtab-btn" data-sound-sub="bells">🔔 الأجراس</button>
-                    <button type="button" class="prefs-subtab-btn" data-sound-sub="fx">🎁 المهام والهدايا</button>
+                <!-- 2. صفحة المظهر والثلوج -->
+                <div id="prefs-sub-theme" class="prefs-subview tab-content" style="display:none;">
+                    <div class="admin-subview-nav">
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
+                        <h3>المظهر والثلوج 🎨</h3>
+                    </div>
+
+                    <div class="theme-choice-grid">
+                        <button type="button" id="theme-dark-btn" class="theme-choice-btn active">
+                            <span style="font-size:28px;">🌙</span>
+                            <span>ليلي كريسماس</span>
+                            <small style="font-size:11px; color:var(--text-soft); font-weight:500;">الوضع الدافئ</small>
+                        </button>
+                        <button type="button" id="theme-light-btn" class="theme-choice-btn">
+                            <span style="font-size:28px;">❄️</span>
+                            <span>نهاري ثلجي</span>
+                            <small style="font-size:11px; color:var(--text-soft); font-weight:500;">كريسماس فاتح</small>
+                        </button>
+                    </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">تساقط الثلوج على الشاشة 🌨️</span>
+                                <span class="pref-sub">تأثير نديف الثلج المتحركة من أعلى الشاشة</span>
+                            </div>
+                            <button type="button" id="pref-snow-toggle" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                    </div>
                 </div>
 
-                <div id="sound-subpanel-bgm" class="pref-card">
-                    <div class="pref-row">
-                        <div>
-                            <span class="pref-label">موسيقى الكريسماس الهادئة 🎶</span>
-                            <span class="pref-sub">ألحان كريسماس دافئة وواضحة في الخلفية</span>
-                        </div>
-                        <button type="button" id="pref-bgm-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                <!-- 3. صفحة الحركة وتأثير اللمس -->
+                <div id="prefs-sub-fx" class="prefs-subview tab-content" style="display:none;">
+                    <div class="admin-subview-nav">
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
+                        <h3>الحركة وتأثير اللمس ✨</h3>
                     </div>
-                    <div class="pref-slider-wrap">
-                        <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
-                        <input type="range" id="pref-bgm-vol" class="pref-slider" min="0" max="100" value="55">
-                        <span id="pref-bgm-vol-val" class="pref-slider-val">55%</span>
-                    </div>
-                </div>
 
-                <div id="sound-subpanel-bells" class="pref-card" style="display:none;">
-                    <div class="pref-row">
-                        <div>
-                            <span class="pref-label">رنة جرس الكريسماس عند اللمس 🔔</span>
-                            <span class="pref-sub">صوت جرس ناعم للأزرار التي لا تملك صوتاً خاصاً</span>
+                    <div class="pref-card">
+                        <div class="pref-row" style="margin-bottom:8px;">
+                            <div>
+                                <span class="pref-label">انيميشن فتح وقفل التابات والصفحات 🎭</span>
+                                <span class="pref-sub">اختر سرعة الانيميشن المناسبة لأداء هاتفك</span>
+                            </div>
                         </div>
-                        <button type="button" id="pref-bell-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        <div style="display:flex; gap:6px;">
+                            <button type="button" id="anim-mode-full" class="pref-toggle-btn" style="flex:1; font-size:11px;">كامل ونطاط ✨</button>
+                            <button type="button" id="anim-mode-med" class="pref-toggle-btn" style="flex:1; font-size:11px;">خفيف ومتوسط ⚖️</button>
+                            <button type="button" id="anim-mode-off" class="pref-toggle-btn" style="flex:1; font-size:11px;">بدون انيميشن 🚫</button>
+                        </div>
                     </div>
-                    <button type="button" id="test-bell-btn" data-own-sound="1" class="prefs-test-secondary-btn">جرب رنة الجرس 🔔</button>
-                </div>
 
-                <div id="sound-subpanel-fx" class="pref-card" style="display:none;">
-                    <div class="pref-row">
-                        <div>
-                            <span class="pref-label">أصوات المهام والهدايا 🎁</span>
-                            <span class="pref-sub">نغمة مميزة لفتح المهام وتسليمها وفتح الهدايا</span>
+                    <div class="pref-card">
+                        <div class="pref-row" style="margin-bottom:8px;">
+                            <div>
+                                <span class="pref-label">تأثير لمس الشاشة باليد والاستمرار 👆✨</span>
+                                <span class="pref-sub">اختر ما يتطاير من تحت إصبعك عند الضغط أو اللمس المطول</span>
+                            </div>
                         </div>
-                        <button type="button" id="pref-fx-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
+                            <button type="button" id="touch-fx-snow" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">❄️ ثلج ناصع (زي الشاشة)</button>
+                            <button type="button" id="touch-fx-stars" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">✨ نجوم ذهبية</button>
+                            <button type="button" id="touch-fx-both" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">🎆 خليط ثلج ونجوم</button>
+                            <button type="button" id="touch-fx-off" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">🚫 بدون تأثير لمس</button>
+                        </div>
                     </div>
-                    <div class="pref-slider-wrap">
-                        <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
-                        <input type="range" id="pref-fx-vol" class="pref-slider" min="0" max="100" value="75">
-                        <span id="pref-fx-vol-val" class="pref-slider-val">75%</span>
-                    </div>
-                    <button type="button" id="test-fx-btn" data-own-sound="1" class="prefs-test-primary-btn">جرب صوت المهمة والهدية 🎉</button>
                 </div>
             </div>
-
-            <!-- تاب المظهر (داكن وفاتح بثيم الكريسماس) -->
-            <div id="prefs-panel-theme" class="prefs-panel" style="display:none;">
-                <div class="theme-choice-grid">
-                    <button type="button" id="theme-dark-btn" class="theme-choice-btn active">
-                        <span style="font-size:28px;">🌙</span>
-                        <span>ليلي كريسماس</span>
-                        <small style="font-size:11px; color:var(--text-soft); font-weight:500;">الوضع الدافئ</small>
-                    </button>
-                    <button type="button" id="theme-light-btn" class="theme-choice-btn">
-                        <span style="font-size:28px;">❄️</span>
-                        <span>نهاري ثلجي</span>
-                        <small style="font-size:11px; color:var(--text-soft); font-weight:500;">كريسماس فاتح</small>
-                    </button>
-                </div>
-                <div class="pref-card">
-                    <div class="pref-row">
-                        <div>
-                            <span class="pref-label">تساقط الثلوج على الشاشة 🌨️</span>
-                            <span class="pref-sub">تأثير نديف الثلج المتحركة</span>
-                        </div>
-                        <button type="button" id="pref-snow-toggle" class="pref-toggle-btn on">شغال ✅</button>
-                    </div>
-                </div>
-            </div>
-
-            <button type="button" id="prefs-logout-btn" class="prefs-logout-btn" style="display:none;">تسجيل الخروج 🚪</button>
-            <button id="close-prefs-btn" style="margin-top: 8px;">إغلاق</button>
         </div>
     </div>
     
     <!-- مودال ملف الطفل -->
     <div id="child-profile-modal">
-        <div class="modal-content" style="max-height: 85vh;">
-            <h2>ملف الطفل 👤</h2>
-            <div id="profile-content" style="overflow-y: auto; flex: 1; padding-right: 5px;"></div>
-            <div style="display:flex; gap:5px;">
-                <button id="close-child-profile-btn" style="flex:2; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle);">رجوع للقائمة</button>
-                <button id="delete-child-btn" style="flex:1; background:#e63946; color:#fff; display:none;">مسح الطفل ❌</button>
+        <div class="modal-content">
+            <div class="fullpage-modal-header">
+                <h2>ملف الطفل 👤</h2>
+                <button type="button" id="close-child-profile-btn" class="fullpage-close-pill">رجوع ✕</button>
+            </div>
+            <div class="fullpage-modal-body" style="display:flex; flex-direction:column;">
+                <div id="profile-content" style="flex: 1;"></div>
+                <button id="delete-child-btn" style="background:#e63946; color:#fff; display:none; margin-top:14px;">مسح الطفل نهائياً ❌</button>
             </div>
         </div>
     </div>
 
     <!-- مودال اختيار الأطفال / الفرق -->
     <div id="picker-modal">
-        <div class="modal-content" style="max-height: 85vh;">
-            <h2 id="picker-modal-title" style="margin-top:0; font-size:18px;">اختر من القائمة 📋</h2>
-            <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم...">
-            <div id="picker-quick-actions" style="display:none; gap:6px; margin-bottom:10px;">
-                <button type="button" id="picker-select-all-btn" class="picker-quick-btn">تحديد الكل ✅</button>
-                <button type="button" id="picker-clear-all-btn" class="picker-quick-btn">مسح الكل ❌</button>
+        <div class="modal-content">
+            <div class="fullpage-modal-header">
+                <h2 id="picker-modal-title" style="font-size:18px;">اختر من القائمة 📋</h2>
+                <button type="button" id="picker-cancel-btn" class="fullpage-close-pill">إلغاء ✕</button>
             </div>
-            <div id="picker-items-list" style="overflow-y:auto; flex:1; text-align:right; max-height:45vh; padding-right:4px;"></div>
-            <div style="display:flex; gap:8px; margin-top:12px;">
-                <button type="button" id="picker-confirm-btn">تمام ✅</button>
-                <button type="button" id="picker-cancel-btn">إلغاء</button>
+            <div class="fullpage-modal-body" style="display:flex; flex-direction:column;">
+                <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم...">
+                <div id="picker-quick-actions" style="display:none; gap:6px; margin-bottom:10px;">
+                    <button type="button" id="picker-select-all-btn" class="picker-quick-btn">تحديد الكل ✅</button>
+                    <button type="button" id="picker-clear-all-btn" class="picker-quick-btn">مسح الكل ❌</button>
+                </div>
+                <div id="picker-items-list" style="flex:1; text-align:right; overflow-y:auto;"></div>
+                <div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-subtle);">
+                    <button type="button" id="picker-confirm-btn" style="width:100%;">تمام وتأكيد الاختيار ✅</button>
+                </div>
             </div>
         </div>
     </div>
 
     <!-- مودال الرسايل المخصصة (بدل رسايل المتصفح) -->
     <div id="custom-alert-modal">
-        <div class="modal-content" style="max-width: 300px;">
-            <p id="custom-alert-msg" style="font-size:16px; font-weight:bold; margin-bottom:15px;"></p>
+        <div class="modal-content" style="max-width: 310px;">
+            <p id="custom-alert-msg" style="font-size:16px; font-weight:bold; margin-bottom:15px; line-height:1.5;"></p>
             <button id="custom-alert-ok-btn">حسناً</button>
         </div>
     </div>
 
-    <script type="module" src="app.js?v=12"></script>
+    <script type="module" src="app.js?v=15"></script>
 </body>
 </html>

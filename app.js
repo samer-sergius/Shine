@@ -59,13 +59,181 @@ const DEFAULT_PREFS = {
     fxEnabled: true,
     fxVolume: 75,
     theme: 'dark',
-    snowEnabled: true
+    snowEnabled: true,
+    animationMode: 'full', // 'full', 'medium', 'off'
+    touchParticleType: 'snow', // 'snow', 'stars', 'both', 'off'
+    bgmTrack: 'deck_the_halls' // 'deck_the_halls', 'silent_night', 'jingle_bells', 'o_christmas_tree'
 };
+
+let activePressEl = null;
+let activePressTimer = null;
+let pressStartX = 0;
+let pressStartY = 0;
+
+function clearAllPressedStates(clearPop = false) {
+    if (activePressTimer) {
+        clearTimeout(activePressTimer);
+        activePressTimer = null;
+    }
+    activePressEl = null;
+    document.querySelectorAll('.shine-pressed').forEach(el => el.classList.remove('shine-pressed'));
+    if (clearPop) {
+        document.querySelectorAll('.pop-feedback').forEach(el => el.classList.remove('pop-feedback'));
+    }
+    const focused = document.activeElement;
+    if (focused && typeof focused.blur === 'function' && focused !== document.body) {
+        const tag = focused.tagName ? focused.tagName.toUpperCase() : '';
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+            focused.blur();
+        }
+    }
+}
+
+function showShineModal(modalEl) {
+    if (!modalEl) return;
+    clearAllPressedStates(true);
+    if (modalEl._closeTimer) {
+        clearTimeout(modalEl._closeTimer);
+        modalEl._closeTimer = null;
+    }
+    modalEl.classList.remove('modal-overlay-closing');
+    const content = modalEl.querySelector('.modal-content');
+    if (content) {
+        content.classList.remove('modal-closing');
+        void content.offsetWidth;
+    }
+    modalEl.style.display = 'flex';
+    resetModalScroll(modalEl);
+}
+
+function closeShineModal(modalEl, callback) {
+    clearAllPressedStates(true);
+    if (!modalEl || modalEl.style.display === 'none') {
+        if (typeof callback === 'function') callback();
+        return;
+    }
+    if (modalEl._closeTimer) {
+        clearTimeout(modalEl._closeTimer);
+        modalEl._closeTimer = null;
+    }
+    const mode = shinePrefs.animationMode || 'full';
+    if (mode === 'off') {
+        modalEl.style.display = 'none';
+        modalEl.classList.remove('modal-overlay-closing');
+        const content = modalEl.querySelector('.modal-content');
+        if (content) content.classList.remove('modal-closing');
+        clearAllPressedStates(true);
+        if (typeof callback === 'function') callback();
+        return;
+    }
+
+    const duration = mode === 'medium' ? 190 : 260;
+    const content = modalEl.querySelector('.modal-content');
+    modalEl.classList.add('modal-overlay-closing');
+    if (content) {
+        content.classList.remove('modal-closing');
+        void content.offsetWidth;
+        content.classList.add('modal-closing');
+    }
+
+    modalEl._closeTimer = setTimeout(() => {
+        modalEl._closeTimer = null;
+        modalEl.style.display = 'none';
+        modalEl.classList.remove('modal-overlay-closing');
+        if (content) content.classList.remove('modal-closing');
+        clearAllPressedStates(true);
+        if (typeof callback === 'function') callback();
+    }, duration);
+}
+
+let touchParticleInterval = null;
+let touchParticleCount = 0;
+let lastTouchX = 0;
+let lastTouchY = 0;
+
+function stopTouchParticleInterval() {
+    clearInterval(touchParticleInterval);
+    touchParticleInterval = null;
+    touchParticleCount = 0;
+}
+
+document.addEventListener('pointerdown', (e) => {
+    const type = shinePrefs.touchParticleType || 'snow';
+    if (type === 'off') return;
+    if (e.target && e.target.closest && e.target.closest('input, textarea, select')) return;
+    lastTouchX = e.clientX;
+    lastTouchY = e.clientY;
+    spawnTouchParticles(lastTouchX, lastTouchY, 6);
+    touchParticleCount = 0;
+    clearInterval(touchParticleInterval);
+    touchParticleInterval = setInterval(() => {
+        touchParticleCount++;
+        spawnTouchParticles(lastTouchX, lastTouchY, Math.min(20, 6 + touchParticleCount * 3));
+    }, 120);
+});
+
+document.addEventListener('pointermove', (e) => {
+    if (touchParticleInterval) {
+        lastTouchX = e.clientX;
+        lastTouchY = e.clientY;
+    }
+});
+
+document.addEventListener('pointerup', stopTouchParticleInterval);
+document.addEventListener('pointercancel', stopTouchParticleInterval);
+window.addEventListener('blur', stopTouchParticleInterval);
+
+function spawnTouchParticles(x, y, amount) {
+    const type = shinePrefs.touchParticleType || 'snow';
+    if (type === 'off') return;
+    const activeCount = document.querySelectorAll('.touch-snowflake, .touch-star').length;
+    if (activeCount >= 70) return;
+
+    const snowSymbols = ['❄️', '❅', '❆', '✻', '✼'];
+    const starSymbols = ['⭐', '✨', '🌟', '✦', '💫'];
+
+    const spawnLimit = Math.min(amount, 70 - activeCount);
+    for (let i = 0; i < spawnLimit; i++) {
+        const el = document.createElement('div');
+        let isSnow = false;
+        if (type === 'snow') {
+            isSnow = true;
+        } else if (type === 'stars') {
+            isSnow = false;
+        } else { // 'both'
+            isSnow = Math.random() > 0.5;
+        }
+
+        el.className = isSnow ? 'touch-snowflake' : 'touch-star';
+        const symbols = isSnow ? snowSymbols : starSymbols;
+        el.innerText = symbols[Math.floor(Math.random() * symbols.length)];
+        el.style.left = `${x + (Math.random() * 40 - 20)}px`;
+        el.style.top = `${y + (Math.random() * 40 - 20)}px`;
+
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 35 + Math.random() * 95;
+        const rot = `${Math.floor(Math.random() * 360)}deg`;
+        el.style.setProperty('--dx', `${Math.cos(angle) * dist}px`);
+        el.style.setProperty('--dy', `${Math.sin(angle) * dist}px`);
+        el.style.setProperty('--rot', rot);
+
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 850);
+    }
+}
 
 function loadShinePrefs() {
     try {
         const rawV2 = localStorage.getItem(PREFS_STORAGE_KEY);
-        if (rawV2) return { ...DEFAULT_PREFS, ...JSON.parse(rawV2) };
+        if (rawV2) {
+            const parsed = JSON.parse(rawV2);
+            if (parsed.touchSnowEnabled === false && !parsed.touchParticleType) {
+                parsed.touchParticleType = 'off';
+            } else if (parsed.touchSnowEnabled === true && !parsed.touchParticleType) {
+                parsed.touchParticleType = 'snow';
+            }
+            return { ...DEFAULT_PREFS, ...parsed };
+        }
         const rawV1 = localStorage.getItem('shine_prefs_v1');
         if (rawV1) {
             const p1 = JSON.parse(rawV1);
@@ -94,6 +262,8 @@ function applyThemeAndSnowPrefs() {
     }
     if (document.body) {
         document.body.classList.toggle('snow-off', !shinePrefs.snowEnabled);
+        document.body.classList.toggle('anim-medium', shinePrefs.animationMode === 'medium');
+        document.body.classList.toggle('anim-off', shinePrefs.animationMode === 'off');
     }
 }
 applyThemeAndSnowPrefs();
@@ -110,61 +280,20 @@ const ShineAudio = (() => {
     let nextNoteTime = 0;
     let lastBellAt = 0;
 
-    // لحن كريسماس مبهج ودافئ بصوت مزدوج (ميلودي + باص هارموني): Deck the Halls + We Wish You a Merry Christmas
-    const CHRISTMAS_MELODY = [
-        // Deck the Halls (in C major — warm cheerful register)
-        { f: 587.33, b: 196.00, d: 0.45 }, // D5 (G3 bass)
-        { f: 523.25, b: 0,      d: 0.22 }, // C5
-        { f: 493.88, b: 246.94, d: 0.34 }, // B4
-        { f: 440.00, b: 0,      d: 0.34 }, // A4
-        { f: 392.00, b: 196.00, d: 0.34 }, // G4
-        { f: 440.00, b: 0,      d: 0.34 }, // A4
-        { f: 493.88, b: 246.94, d: 0.34 }, // B4
-        { f: 392.00, b: 196.00, d: 0.34 }, // G4
-        { f: 440.00, b: 174.61, d: 0.22 }, // A4
-        { f: 493.88, b: 0,      d: 0.22 }, // B4
-        { f: 523.25, b: 261.63, d: 0.22 }, // C5
-        { f: 440.00, b: 0,      d: 0.22 }, // A4
-        { f: 493.88, b: 246.94, d: 0.48 }, // B4
-        { f: 440.00, b: 0,      d: 0.22 }, // A4
-        { f: 392.00, b: 196.00, d: 0.36 }, // G4
-        { f: 369.99, b: 146.83, d: 0.36 }, // F#4
-        { f: 392.00, b: 196.00, d: 0.72 }, // G4
-        { f: 0,      b: 0,      d: 0.22 },
+    let noiseBuffer = null;
 
-        // We Wish You a Merry Christmas (Joyful chorus)
-        { f: 392.00, b: 196.00, d: 0.34 }, // G4
-        { f: 523.25, b: 261.63, d: 0.34 }, // C5
-        { f: 523.25, b: 0,      d: 0.18 }, // C5
-        { f: 587.33, b: 0,      d: 0.18 }, // D5
-        { f: 523.25, b: 261.63, d: 0.18 }, // C5
-        { f: 493.88, b: 0,      d: 0.18 }, // B4
-        { f: 440.00, b: 220.00, d: 0.36 }, // A4
-        { f: 440.00, b: 0,      d: 0.34 }, // A4
-        { f: 440.00, b: 174.61, d: 0.34 }, // A4
-        { f: 587.33, b: 293.66, d: 0.34 }, // D5
-        { f: 587.33, b: 0,      d: 0.18 }, // D5
-        { f: 659.25, b: 0,      d: 0.18 }, // E5
-        { f: 587.33, b: 293.66, d: 0.18 }, // D5
-        { f: 523.25, b: 0,      d: 0.18 }, // C5
-        { f: 493.88, b: 246.94, d: 0.36 }, // B4
-        { f: 392.00, b: 196.00, d: 0.36 }, // G4
-        { f: 392.00, b: 196.00, d: 0.34 }, // G4
-        { f: 659.25, b: 261.63, d: 0.34 }, // E5
-        { f: 659.25, b: 0,      d: 0.18 }, // E5
-        { f: 698.46, b: 0,      d: 0.18 }, // F5
-        { f: 659.25, b: 261.63, d: 0.18 }, // E5
-        { f: 587.33, b: 0,      d: 0.18 }, // D5
-        { f: 523.25, b: 261.63, d: 0.36 }, // C5
-        { f: 440.00, b: 220.00, d: 0.36 }, // A4
-        { f: 392.00, b: 196.00, d: 0.18 }, // G4
-        { f: 392.00, b: 0,      d: 0.18 }, // G4
-        { f: 440.00, b: 174.61, d: 0.34 }, // A4
-        { f: 587.33, b: 293.66, d: 0.34 }, // D5
-        { f: 493.88, b: 196.00, d: 0.34 }, // B4
-        { f: 523.25, b: 261.63, d: 0.85 }, // C5
-        { f: 0,      b: 0,      d: 0.40 }
-    ];
+    function getNoiseBuffer() {
+        if (!ctx) return null;
+        if (!noiseBuffer) {
+            const len = Math.floor(ctx.sampleRate * 0.14);
+            noiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+        }
+        return noiseBuffer;
+    }
 
     function ensureContext() {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -183,7 +312,7 @@ const ShineAudio = (() => {
             fxGain = ctx.createGain();
             bgmFilter = ctx.createBiquadFilter();
             bgmFilter.type = 'lowpass';
-            bgmFilter.frequency.value = 2600;
+            bgmFilter.frequency.value = 3400;
 
             bgmGain.connect(bgmFilter);
             bgmFilter.connect(masterGain);
@@ -203,10 +332,10 @@ const ShineAudio = (() => {
         const now = ctx.currentTime;
         const m = shinePrefs.masterEnabled ? 1 : 0;
         const bgmTarget = (shinePrefs.masterEnabled && shinePrefs.bgmEnabled)
-            ? (Math.max(0, Math.min(100, shinePrefs.bgmVolume)) / 100) * 0.50
+            ? (Math.max(0, Math.min(100, shinePrefs.bgmVolume)) / 100) * 0.52
             : 0;
         const fxTarget = shinePrefs.masterEnabled
-            ? (Math.max(0, Math.min(100, shinePrefs.fxVolume)) / 100) * 0.62
+            ? (Math.max(0, Math.min(100, shinePrefs.fxVolume)) / 100) * 0.65
             : 0;
         masterGain.gain.setTargetAtTime(m, now, 0.04);
         bgmGain.gain.setTargetAtTime(bgmTarget, now, 0.06);
@@ -221,30 +350,515 @@ const ShineAudio = (() => {
         osc.frequency.setValueAtTime(freq, startTime);
 
         gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.linearRampToValueAtTime(vol, startTime + Math.min(0.022, duration * 0.18));
-        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.max(0.08, duration));
+        gain.gain.linearRampToValueAtTime(vol, startTime + Math.min(0.025, duration * 0.16));
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.max(0.09, duration));
 
         osc.connect(gain);
         gain.connect(dest);
         osc.start(startTime);
-        osc.stop(startTime + duration + 0.06);
+        osc.stop(startTime + duration + 0.08);
     }
+
+    // صوت أوتار دافئة (Strings / Cello Pad) لمصاحبة البيانو في الخلفية
+    function playStringPad(freq, startTime, duration, vol = 0.14) {
+        if (!ctx || !bgmGain || !freq || freq <= 0) return;
+        const osc1 = ctx.createOscillator();
+        const osc2 = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc2.type = 'triangle';
+        osc1.frequency.setValueAtTime(freq, startTime);
+        osc2.frequency.setValueAtTime(freq * 1.003, startTime); // warm ensemble detune
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(920, startTime);
+
+        const attack = Math.min(0.09, duration * 0.25);
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(vol, startTime + attack);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + Math.max(0.18, duration * 1.15));
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(bgmGain);
+
+        osc1.start(startTime);
+        osc2.start(startTime);
+        osc1.stop(startTime + duration * 1.2 + 0.08);
+        osc2.stop(startTime + duration * 1.2 + 0.08);
+    }
+
+    // رنة أجراس سانتا (Sleigh Bells Shimmer) مع الإيقاع
+    function playSleighBell(startTime, vol = 0.075) {
+        const buf = getNoiseBuffer();
+        if (!ctx || !bgmGain || !buf) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(6400, startTime);
+        bp.Q.setValueAtTime(3.2, startTime);
+
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, startTime);
+        gain.gain.linearRampToValueAtTime(vol, startTime + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.12);
+
+        src.connect(bp);
+        bp.connect(gain);
+        gain.connect(bgmGain);
+        src.start(startTime);
+        src.stop(startTime + 0.14);
+    }
+
+    function playRewardSound(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled)) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.01;
+        const notes = [523.25, 659.25, 783.99, 1046.50, 1318.51, 1567.98];
+        notes.forEach((f, idx) => {
+            const at = t + idx * 0.07;
+            playTone(f, at, idx === notes.length - 1 ? 0.72 : 0.25, 0.38, 'sine', fxGain);
+            playTone(f * 1.5, at + 0.01, 0.20, 0.14, 'triangle', fxGain);
+        });
+    }
+
+    function playDeductionSound(force = false) {
+        if (!force && (!shinePrefs.masterEnabled || !shinePrefs.fxEnabled)) return;
+        const c = ensureContext();
+        if (!c) return;
+        const t = c.currentTime + 0.01;
+        // نغمة هادئة ومنخفضة مميزة للتنبيه بالخصم
+        playTone(392.00, t, 0.24, 0.26, 'triangle', fxGain);        // G4
+        playTone(349.23, t + 0.20, 0.24, 0.26, 'triangle', fxGain); // F4
+        playTone(293.66, t + 0.40, 0.48, 0.28, 'triangle', fxGain); // D4
+        playTone(220.00, t + 0.42, 0.50, 0.16, 'sine', fxGain);     // A3 low bed
+    }
+
+    // مقطوعات كريسماس كاملة بتوزيع غني (بيانو + أجراس سيليستا + أوتار دافئة + إيقاع أجراس سانتا)
+    // f: ميلودي، b: باص/أوتار، c: هارموني أوسط، h: جرس عالي لامع، j: رنة إيقاع سانتا، d: مدة النغمة بالثانية
+    const BGM_TRACKS = {
+        deck_the_halls: [
+            // --- Deck the Halls (Complete A-A-B-A Arrangement in G Major) ---
+            // Phrase A1
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.44, h: 1, j: 1 }, // D5
+            { f: 523.25, b: 0,      c: 0,      d: 0.20 },              // C5
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },        // B4
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },              // A4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },        // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },              // A4
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },        // B4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32 },              // G4
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.18, j: 1 },        // A4
+            { f: 493.88, b: 0,      c: 0,      d: 0.18 },              // B4
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.18 },              // C5
+            { f: 440.00, b: 0,      c: 0,      d: 0.18 },              // A4
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.44, h: 1, j: 1 }, // B4
+            { f: 440.00, b: 0,      c: 0,      d: 0.20 },              // A4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },        // G4
+            { f: 369.99, b: 146.83, c: 220.00, d: 0.32 },              // F#4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.64, h: 1, j: 1 }, // G4
+            // Phrase A2
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.44, h: 1, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.20 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.18, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.18 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.18 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.18 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.44, h: 1, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.20 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },
+            { f: 369.99, b: 146.83, c: 220.00, d: 0.32 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.64, h: 1, j: 1 },
+            // Phrase B (See the blazing Yule before us)
+            { f: 440.00, b: 146.83, c: 220.00, d: 0.44, j: 1 },        // A4
+            { f: 493.88, b: 0,      c: 0,      d: 0.20 },              // B4
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.32, j: 1 },        // C5
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },              // A4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.44, h: 1, j: 1 }, // B4
+            { f: 523.25, b: 0,      c: 0,      d: 0.20 },              // C5
+            { f: 587.33, b: 293.66, c: 392.00, d: 0.32, j: 1 },        // D5
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },              // A4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.18, j: 1 },        // B4
+            { f: 554.37, b: 0,      c: 0,      d: 0.18 },              // C#5
+            { f: 587.33, b: 293.66, c: 440.00, d: 0.32 },              // D5
+            { f: 659.25, b: 0,      c: 0,      d: 0.18, h: 1 },        // E5
+            { f: 739.99, b: 0,      c: 0,      d: 0.18 },              // F#5
+            { f: 783.99, b: 246.94, c: 392.00, d: 0.32, h: 1, j: 1 }, // G5
+            { f: 739.99, b: 0,      c: 0,      d: 0.32 },              // F#5
+            { f: 659.25, b: 220.00, c: 329.63, d: 0.32, j: 1 },        // E5
+            { f: 587.33, b: 146.83, c: 220.00, d: 0.64, h: 1 },        // D5
+            // Phrase A3 (Finale Deck the Halls)
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.44, h: 1, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.20 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.32, j: 1 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32 },
+            { f: 659.25, b: 261.63, c: 392.00, d: 0.18, h: 1, j: 1 }, // E5 fa-la-la
+            { f: 659.25, b: 0,      c: 0,      d: 0.18 },
+            { f: 659.25, b: 0,      c: 0,      d: 0.18 },
+            { f: 659.25, b: 0,      c: 0,      d: 0.18 },
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.44, h: 1, j: 1 }, // D5
+            { f: 523.25, b: 0,      c: 0,      d: 0.20 },              // C5
+            { f: 493.88, b: 146.83, c: 293.66, d: 0.32, j: 1 },        // B4
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },              // A4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.72, h: 1, j: 1 }, // G4
+            { f: 0,      b: 0,      c: 0,      d: 0.30 },
+            // --- We Wish You a Merry Christmas (Complete Chorus + Verse) ---
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.32, h: 1, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.17 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.17 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.17 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.17 },
+            { f: 440.00, b: 220.00, c: 261.63, d: 0.34, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.32, j: 1 },
+            { f: 587.33, b: 293.66, c: 349.23, d: 0.32, h: 1, j: 1 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.17 },
+            { f: 659.25, b: 0,      c: 0,      d: 0.17 },
+            { f: 587.33, b: 293.66, c: 349.23, d: 0.17 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.17 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.34, j: 1 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.34 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.32, j: 1 },
+            { f: 659.25, b: 261.63, c: 329.63, d: 0.32, h: 1, j: 1 },
+            { f: 659.25, b: 0,      c: 0,      d: 0.17 },
+            { f: 698.46, b: 0,      c: 0,      d: 0.17 },
+            { f: 659.25, b: 261.63, c: 329.63, d: 0.17 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.17 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.34, j: 1 },
+            { f: 440.00, b: 220.00, c: 261.63, d: 0.34 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.17, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.17 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.32 },
+            { f: 587.33, b: 293.66, c: 349.23, d: 0.32, j: 1 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.32 },
+            { f: 523.25, b: 261.63, c: 392.00, d: 0.72, h: 1, j: 1 },
+            // Good tidings we bring...
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.30 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.32, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.32 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.32 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.64, h: 1, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.32 },
+            { f: 523.25, b: 174.61, c: 261.63, d: 0.32, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.32 },
+            { f: 440.00, b: 220.00, c: 329.63, d: 0.32 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.64, j: 1 },
+            { f: 587.33, b: 293.66, c: 349.23, d: 0.32, h: 1 },
+            { f: 659.25, b: 261.63, c: 329.63, d: 0.32, j: 1 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.32 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.32 },
+            { f: 783.99, b: 196.00, c: 392.00, d: 0.32, h: 1, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.32 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.17 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.17 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.32, j: 1 },
+            { f: 587.33, b: 293.66, c: 349.23, d: 0.32 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.32 },
+            { f: 523.25, b: 261.63, c: 392.00, d: 0.90, h: 1, j: 1 },
+            { f: 0,      b: 0,      c: 0,      d: 0.45 }
+        ],
+
+        jingle_bells: [
+            // --- Jingle Bells (Complete Verse + Chorus in G Major) ---
+            // Verse 1: Dashing through the snow...
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.28, j: 1 },        // D4
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },              // B4
+            { f: 440.00, b: 246.94, c: 392.00, d: 0.28, j: 1 },        // A4
+            { f: 392.00, b: 0,      c: 0,      d: 0.28 },              // G4
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.84, h: 1, j: 1 }, // D4
+            { f: 293.66, b: 0,      c: 0,      d: 0.14 },              // D4
+            { f: 293.66, b: 0,      c: 0,      d: 0.14 },              // D4
+            // In a one horse open sleigh...
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.28, j: 1 },        // D4
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },              // B4
+            { f: 440.00, b: 246.94, c: 392.00, d: 0.28, j: 1 },        // A4
+            { f: 392.00, b: 0,      c: 0,      d: 0.28 },              // G4
+            { f: 329.63, b: 261.63, c: 392.00, d: 0.96, h: 1, j: 1 }, // E4
+            // O'er the fields we go...
+            { f: 329.63, b: 261.63, c: 329.63, d: 0.28, j: 1 },        // E4
+            { f: 523.25, b: 0,      c: 0,      d: 0.28, h: 1 },        // C5
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.28, j: 1 },        // B4
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },              // A4
+            { f: 369.99, b: 146.83, c: 293.66, d: 0.96, j: 1 },        // F#4
+            // Laughing all the way...
+            { f: 587.33, b: 293.66, c: 369.99, d: 0.28, h: 1, j: 1 }, // D5
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },              // D5
+            { f: 523.25, b: 146.83, c: 293.66, d: 0.28, j: 1 },        // C5
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },              // A4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.96, h: 1, j: 1 }, // B4
+            // Verse 2: Bells on bobtail ring...
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.28, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },
+            { f: 440.00, b: 246.94, c: 392.00, d: 0.28, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.28 },
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.96, h: 1, j: 1 },
+            // Making spirits bright...
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.28, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },
+            { f: 440.00, b: 246.94, c: 392.00, d: 0.28, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.28 },
+            { f: 329.63, b: 261.63, c: 329.63, d: 0.84, h: 1, j: 1 },
+            { f: 329.63, b: 0,      c: 0,      d: 0.28 },
+            // What fun it is to ride and sing...
+            { f: 329.63, b: 261.63, c: 329.63, d: 0.28, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.28, h: 1 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.28, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },
+            { f: 587.33, b: 293.66, c: 369.99, d: 0.28, h: 1, j: 1 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },
+            // A sleighing song tonight! Oh!
+            { f: 659.25, b: 261.63, c: 329.63, d: 0.28, h: 1, j: 1 }, // E5
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },              // D5
+            { f: 523.25, b: 146.83, c: 293.66, d: 0.28, j: 1 },        // C5
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },              // A4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.58, h: 1, j: 1 }, // G4
+            { f: 587.33, b: 0,      c: 0,      d: 0.40, h: 1 },        // D5 (Oh!)
+            // Chorus 1: Jingle bells, jingle bells, jingle all the way!
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 }, // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.28, j: 1 },        // B4
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.56, h: 1, j: 1 }, // B4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 }, // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.28, j: 1 },        // B4
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.56, h: 1, j: 1 }, // B4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, j: 1 },        // B4
+            { f: 587.33, b: 0,      c: 0,      d: 0.28, h: 1 },        // D5
+            { f: 392.00, b: 246.94, c: 293.66, d: 0.40, j: 1 },        // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.16 },              // A4
+            { f: 493.88, b: 196.00, c: 293.66, d: 1.05, h: 1, j: 1 }, // B4
+            // Oh what fun it is to ride...
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.28, h: 1, j: 1 }, // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.28, j: 1 },        // C5
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.42, j: 1 },        // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.16 },              // C5
+            { f: 523.25, b: 196.00, c: 293.66, d: 0.28, j: 1 },        // C5
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },              // B4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, j: 1 },        // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.14 },              // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.14 },              // B4
+            // In a one horse open sleigh, Hey!
+            { f: 493.88, b: 220.00, c: 329.63, d: 0.28, j: 1 },        // B4
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },              // A4
+            { f: 440.00, b: 220.00, c: 329.63, d: 0.28, j: 1 },        // A4
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },              // B4
+            { f: 440.00, b: 146.83, c: 293.66, d: 0.56, h: 1, j: 1 }, // A4
+            { f: 587.33, b: 293.66, c: 369.99, d: 0.56, h: 1, j: 1 }, // D5 (Hey!)
+            // Chorus 2 ending
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.28, j: 1 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.56, h: 1, j: 1 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.28, j: 1 },
+            { f: 493.88, b: 246.94, c: 392.00, d: 0.56, h: 1, j: 1 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, j: 1 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.28, h: 1 },
+            { f: 392.00, b: 246.94, c: 293.66, d: 0.40, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.16 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 1.05, h: 1, j: 1 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.28, h: 1, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.28, j: 1 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.42, j: 1 },
+            { f: 523.25, b: 0,      c: 0,      d: 0.16 },
+            { f: 523.25, b: 196.00, c: 293.66, d: 0.28, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.28 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.14 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.14 },
+            { f: 587.33, b: 293.66, c: 369.99, d: 0.28, h: 1, j: 1 },
+            { f: 587.33, b: 0,      c: 0,      d: 0.28 },
+            { f: 523.25, b: 146.83, c: 293.66, d: 0.28, j: 1 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.28 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 1.15, h: 1, j: 1 },
+            { f: 0,      b: 0,      c: 0,      d: 0.40 }
+        ],
+
+        silent_night: [
+            // --- Silent Night (Complete 6-Phrase Warm Lullaby in C Major) ---
+            // Silent night, holy night
+            { f: 392.00, b: 130.81, c: 261.63, d: 0.68, h: 1 }, // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.24 },       // A4
+            { f: 392.00, b: 196.00, c: 261.63, d: 0.46 },       // G4
+            { f: 329.63, b: 130.81, c: 261.63, d: 1.15, h: 1 }, // E4
+            { f: 392.00, b: 130.81, c: 261.63, d: 0.68 },       // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.24 },       // A4
+            { f: 392.00, b: 196.00, c: 261.63, d: 0.46 },       // G4
+            { f: 329.63, b: 130.81, c: 261.63, d: 1.15, h: 1 }, // E4
+            // All is calm, all is bright
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.88, h: 1 }, // D5
+            { f: 587.33, b: 0,      c: 0,      d: 0.44 },       // D5
+            { f: 493.88, b: 196.00, c: 293.66, d: 1.15, h: 1 }, // B4
+            { f: 523.25, b: 130.81, c: 329.63, d: 0.88, h: 1 }, // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.44 },       // C5
+            { f: 392.00, b: 130.81, c: 261.63, d: 1.15 },       // G4
+            // Round yon virgin mother and child
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.88, h: 1 }, // A4
+            { f: 440.00, b: 0,      c: 0,      d: 0.44 },       // A4
+            { f: 523.25, b: 174.61, c: 349.23, d: 0.68, h: 1 }, // C5
+            { f: 493.88, b: 0,      c: 0,      d: 0.24 },       // B4
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.46 },       // A4
+            { f: 392.00, b: 130.81, c: 261.63, d: 0.68 },       // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.24 },       // A4
+            { f: 392.00, b: 196.00, c: 261.63, d: 0.46 },       // G4
+            { f: 329.63, b: 130.81, c: 261.63, d: 1.15, h: 1 }, // E4
+            // Holy infant so tender and mild
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.88, h: 1 }, // A4
+            { f: 440.00, b: 0,      c: 0,      d: 0.44 },       // A4
+            { f: 523.25, b: 174.61, c: 349.23, d: 0.68, h: 1 }, // C5
+            { f: 493.88, b: 0,      c: 0,      d: 0.24 },       // B4
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.46 },       // A4
+            { f: 392.00, b: 130.81, c: 261.63, d: 0.68 },       // G4
+            { f: 440.00, b: 0,      c: 0,      d: 0.24 },       // A4
+            { f: 392.00, b: 196.00, c: 261.63, d: 0.46 },       // G4
+            { f: 329.63, b: 130.81, c: 261.63, d: 1.15, h: 1 }, // E4
+            // Sleep in heavenly peace
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.88, h: 1 }, // D5
+            { f: 587.33, b: 0,      c: 0,      d: 0.44 },       // D5
+            { f: 698.46, b: 196.00, c: 293.66, d: 0.68, h: 1 }, // F5
+            { f: 587.33, b: 0,      c: 0,      d: 0.24 },       // D5
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.46 },       // B4
+            { f: 523.25, b: 130.81, c: 329.63, d: 1.15, h: 1 }, // C5
+            { f: 659.25, b: 130.81, c: 392.00, d: 1.15, h: 1 }, // E5
+            // Sleep in heavenly peace (Final)
+            { f: 523.25, b: 130.81, c: 329.63, d: 0.64 },       // C5
+            { f: 392.00, b: 0,      c: 0,      d: 0.24 },       // G4
+            { f: 329.63, b: 196.00, c: 261.63, d: 0.46 },       // E4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.68 },       // G4
+            { f: 349.23, b: 0,      c: 0,      d: 0.24 },       // F4
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.46 },       // D4
+            { f: 261.63, b: 130.81, c: 329.63, d: 1.45, h: 1 }, // C4
+            { f: 0,      b: 0,      c: 0,      d: 0.50 }
+        ],
+
+        o_christmas_tree: [
+            // --- O Christmas Tree (Complete A-A-B-A Arrangement in G Major) ---
+            // Phrase A1: O Christmas Tree, O Christmas Tree, how lovely are thy branches
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.36 },              // D4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 }, // G4
+            { f: 392.00, b: 0,      c: 0,      d: 0.20 },              // G4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.46, j: 1 },        // G4
+            { f: 440.00, b: 146.83, c: 293.66, d: 0.36 },              // A4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 }, // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.20 },              // B4
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.54, j: 1 },        // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.22 },              // B4
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.24 },              // A4
+            { f: 493.88, b: 0,      c: 0,      d: 0.24 },              // B4
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.46, h: 1, j: 1 }, // C5
+            { f: 369.99, b: 146.83, c: 293.66, d: 0.44 },              // F#4
+            { f: 440.00, b: 0,      c: 0,      d: 0.44 },              // A4
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.72, h: 1, j: 1 }, // G4
+            // Phrase A2
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.36 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.20 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.46, j: 1 },
+            { f: 440.00, b: 146.83, c: 293.66, d: 0.36 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.20 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.54, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.22 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.24 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.24 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.46, h: 1, j: 1 },
+            { f: 369.99, b: 146.83, c: 293.66, d: 0.44 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.44 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.72, h: 1, j: 1 },
+            // Phrase B: Not only green when summer's here, but in the coldest winter drear
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.24, j: 1 },        // D5
+            { f: 587.33, b: 0,      c: 0,      d: 0.24 },              // D5
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.36, h: 1 },        // B4
+            { f: 659.25, b: 261.63, c: 329.63, d: 0.52, h: 1, j: 1 }, // E5
+            { f: 587.33, b: 196.00, c: 293.66, d: 0.24 },              // D5
+            { f: 587.33, b: 0,      c: 0,      d: 0.24 },              // D5
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.40, j: 1 },        // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.48 },              // C5
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.24, j: 1 },        // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.24 },              // C5
+            { f: 440.00, b: 146.83, c: 293.66, d: 0.36 },              // A4
+            { f: 587.33, b: 146.83, c: 293.66, d: 0.52, h: 1, j: 1 }, // D5
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.24 },              // C5
+            { f: 523.25, b: 0,      c: 0,      d: 0.24 },              // C5
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.40, j: 1 },        // B4
+            { f: 493.88, b: 0,      c: 0,      d: 0.48 },              // B4
+            // Phrase A3 (Closing)
+            { f: 293.66, b: 196.00, c: 293.66, d: 0.36 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 392.00, b: 0,      c: 0,      d: 0.20 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.46, j: 1 },
+            { f: 440.00, b: 146.83, c: 293.66, d: 0.36 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.28, h: 1, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.20 },
+            { f: 493.88, b: 196.00, c: 293.66, d: 0.54, j: 1 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.22 },
+            { f: 440.00, b: 174.61, c: 261.63, d: 0.24 },
+            { f: 493.88, b: 0,      c: 0,      d: 0.24 },
+            { f: 523.25, b: 261.63, c: 329.63, d: 0.46, h: 1, j: 1 },
+            { f: 369.99, b: 146.83, c: 293.66, d: 0.44 },
+            { f: 440.00, b: 0,      c: 0,      d: 0.44 },
+            { f: 392.00, b: 196.00, c: 293.66, d: 0.95, h: 1, j: 1 },
+            { f: 0,      b: 0,      c: 0,      d: 0.45 }
+        ]
+    };
 
     function scheduleBgmStep() {
         if (!ctx || !shinePrefs.masterEnabled || !shinePrefs.bgmEnabled || document.hidden) return;
         if (ctx.state !== 'running') return;
-        while (nextNoteTime < ctx.currentTime + 0.35) {
-            const note = CHRISTMAS_MELODY[noteStep % CHRISTMAS_MELODY.length];
+        const trackKey = shinePrefs.bgmTrack || 'deck_the_halls';
+        const melody = BGM_TRACKS[trackKey] || BGM_TRACKS.deck_the_halls;
+
+        if (nextNoteTime < ctx.currentTime - 0.1) {
+            nextNoteTime = ctx.currentTime + 0.05;
+        }
+        while (nextNoteTime < ctx.currentTime + 0.36) {
+            const note = melody[noteStep % melody.length];
             if (note.f > 0) {
-                playTone(note.f, nextNoteTime, note.d * 0.96, 0.48, 'triangle', bgmGain);
-                playTone(note.f * 2, nextNoteTime + 0.008, note.d * 0.72, 0.14, 'sine', bgmGain);
+                // Piano / Bell lead voice
+                playTone(note.f, nextNoteTime, note.d * 0.96, 0.36, 'triangle', bgmGain);
+                playTone(note.f, nextNoteTime + 0.004, note.d * 0.85, 0.16, 'sine', bgmGain);
+                // Celesta / Music-box high shimmer on accents
+                if (note.h) {
+                    playTone(note.f * 2, nextNoteTime + 0.006, Math.max(0.32, note.d * 0.82), 0.14, 'sine', bgmGain);
+                }
+            }
+            if (note.c && note.c > 0) {
+                // Warm inner harmony voice (strings pad)
+                playStringPad(note.c, nextNoteTime, Math.max(0.45, note.d * 1.35), 0.10);
             }
             if (note.b && note.b > 0) {
-                playTone(note.b, nextNoteTime, Math.max(0.55, note.d * 1.6), 0.36, 'sine', bgmGain);
+                // Deep cello / string bass pad
+                playTone(note.b, nextNoteTime, Math.max(0.55, note.d * 1.55), 0.28, 'sine', bgmGain);
+                playStringPad(note.b * 2, nextNoteTime, Math.max(0.50, note.d * 1.4), 0.08);
+            }
+            if (note.j) {
+                // Crisp sleigh-bell shaker on beat
+                playSleighBell(nextNoteTime, 0.06);
             }
             nextNoteTime += note.d;
             noteStep++;
         }
+    }
+
+    function resetTrackPosition() {
+        noteStep = 0;
+        if (ctx) nextNoteTime = ctx.currentTime + 0.08;
     }
 
     function startBgm() {
@@ -263,7 +877,8 @@ const ShineAudio = (() => {
         }
     }
 
-    function updateSettings() {
+    function updateSettings(resetTrack = false) {
+        if (resetTrack) resetTrackPosition();
         syncGains();
         if (shinePrefs.masterEnabled && shinePrefs.bgmEnabled && !document.hidden) {
             startBgm();
@@ -297,7 +912,7 @@ const ShineAudio = (() => {
         const c = ensureContext();
         if (!c) return;
         const t = c.currentTime + 0.005;
-        // نغمة سريعة مميزة عند فتح المهمة (بدون صوت الجرس العام)
+        // نغمة سريعة مميزة عند فتح المهمة
         playTone(659.25, t, 0.16, 0.28, 'triangle', fxGain);       // E5
         playTone(783.99, t + 0.055, 0.18, 0.30, 'triangle', fxGain); // G5
         playTone(1046.50, t + 0.11, 0.32, 0.34, 'sine', fxGain);   // C6
@@ -338,7 +953,11 @@ const ShineAudio = (() => {
         playTone(261.63, t + 0.11, 0.24, 0.22, 'triangle', fxGain);
     }
 
-    return { unlock, startBgm, stopBgm, updateSettings, playBell, playTaskOpen, playTaskSuccess, playGiftChime, playErrorTone };
+    return {
+        unlock, startBgm, stopBgm, updateSettings,
+        playBell, playTaskOpen, playTaskSuccess, playGiftChime,
+        playErrorTone, playRewardSound, playDeductionSound
+    };
 })();
 
 document.addEventListener('visibilitychange', () => {
@@ -355,11 +974,11 @@ window.alert = function(message) {
     const okBtn = document.getElementById('custom-alert-ok-btn');
     if (okBtn) {
         okBtn.innerText = 'حسناً';
-        okBtn.onclick = () => { customAlertModal.style.display = 'none'; };
+        okBtn.onclick = () => closeShineModal(customAlertModal);
     }
     const cancelBtn = document.getElementById('custom-alert-cancel-btn');
     if (cancelBtn) cancelBtn.style.display = 'none';
-    customAlertModal.style.display = 'flex';
+    showShineModal(customAlertModal);
 };
 
 function shineConfirm(message) {
@@ -384,22 +1003,23 @@ function shineConfirm(message) {
         cancelBtn.style.display = 'block';
 
         const cleanup = (result) => {
-            customAlertModal.style.display = 'none';
-            cancelBtn.style.display = 'none';
-            okBtn.innerText = 'حسناً';
-            okBtn.onclick = () => { customAlertModal.style.display = 'none'; };
-            cancelBtn.onclick = null;
-            resolve(result);
+            closeShineModal(customAlertModal, () => {
+                cancelBtn.style.display = 'none';
+                okBtn.innerText = 'حسناً';
+                okBtn.onclick = () => closeShineModal(customAlertModal);
+                cancelBtn.onclick = null;
+                resolve(result);
+            });
         };
 
         okBtn.onclick = () => cleanup(true);
         cancelBtn.onclick = () => cleanup(false);
-        customAlertModal.style.display = 'flex';
+        showShineModal(customAlertModal);
     });
 }
 
 if (customAlertBtn && customAlertModal) {
-    customAlertBtn.onclick = () => { customAlertModal.style.display = 'none'; };
+    customAlertBtn.onclick = () => closeShineModal(customAlertModal);
 }
 
 // --- عناصر الواجهة العامة ---
@@ -517,6 +1137,7 @@ let selectedTaskXp = 0;
 let selectedTaskCoins = 0;
 
 let currentLeaderTeam = "All"; 
+let currentLeaderName = "";
 let superAdminPin = "1111"; 
 
 let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = null, editLeaderId = null;
@@ -659,7 +1280,7 @@ function resetModalScroll(modalEl) {
     if (!modalEl) return;
     const content = modalEl.querySelector('.modal-content');
     if (content) content.scrollTop = 0;
-    modalEl.querySelectorAll('[id$="-list"], [id$="-items"], #profile-content').forEach(el => {
+    modalEl.querySelectorAll('.fullpage-modal-body, [id$="-list"], [id$="-items"], #profile-content').forEach(el => {
         el.scrollTop = 0;
     });
 }
@@ -792,13 +1413,65 @@ async function smartScanDocument(file, maxDim = 1600, targetMaxBytes = 350 * 102
 const compressImage = smartScanDocument;
 
 function triggerConfetti() {
+    if (shinePrefs.animationMode === 'off') return;
     if (typeof confetti === 'function') {
         confetti({
             particleCount: 100,
             spread: 70,
             origin: { y: 0.6 }
         });
+        return;
     }
+    try {
+        const canvas = document.createElement('canvas');
+        canvas.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:999998;';
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        document.body.appendChild(canvas);
+        const cctx = canvas.getContext('2d');
+        const colors = ['#ffb703', '#d90429', '#2a9d8f', '#38bdf8', '#ffffff', '#ffd166'];
+        const particles = Array.from({ length: 75 }, () => {
+            const angle = (Math.random() * Math.PI * 1.4) - Math.PI * 1.2;
+            const speed = 5 + Math.random() * 11;
+            return {
+                x: canvas.width * 0.5,
+                y: canvas.height * 0.58,
+                vx: Math.cos(angle) * speed + (Math.random() - 0.5) * 4,
+                vy: Math.sin(angle) * speed - Math.random() * 3,
+                w: 6 + Math.random() * 6,
+                h: 4 + Math.random() * 5,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rot: Math.random() * Math.PI * 2,
+                vRot: (Math.random() - 0.5) * 0.28,
+                alpha: 1
+            };
+        });
+        const tick = () => {
+            cctx.clearRect(0, 0, canvas.width, canvas.height);
+            let alive = false;
+            for (const p of particles) {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.32;
+                p.vx *= 0.99;
+                p.rot += p.vRot;
+                p.alpha -= 0.013;
+                if (p.alpha > 0 && p.y < canvas.height + 30) {
+                    alive = true;
+                    cctx.save();
+                    cctx.globalAlpha = Math.max(0, p.alpha);
+                    cctx.translate(p.x, p.y);
+                    cctx.rotate(p.rot);
+                    cctx.fillStyle = p.color;
+                    cctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                    cctx.restore();
+                }
+            }
+            if (alive) requestAnimationFrame(tick);
+            else canvas.remove();
+        };
+        requestAnimationFrame(tick);
+    } catch {}
 }
 
 async function exportReportCsv() {
@@ -954,15 +1627,319 @@ async function runCleanup() {
     }
 }
 
-async function checkEnvelopes() {
+// --- نظام الظرف الاحتفالي للطفل (Christmas Envelope Popup & Aura) ---
+let currentPendingEnvelope = null;
+let isCheckingPendingEnvelopes = false;
+
+async function checkPendingEnvelopesForChild() {
+    if (!currentChildId || isCheckingPendingEnvelopes) return;
+    const modal = document.getElementById('envelope-popup-modal');
+    if (modal && modal.style.display === 'flex') return;
+
+    isCheckingPendingEnvelopes = true;
     try {
-        const q = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
-        const snap = await getDocs(q);
-        if (snap.size > 0) { envBadge.innerText = snap.size; envBadge.style.display = 'block'; } else { envBadge.style.display = 'none'; }
-    } catch (e) {}
+        // 1. فحص الظروف الشخصية غير المقروءة
+        const qPersonal = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
+        const snapPersonal = await getDocs(qPersonal);
+        let found = null;
+        snapPersonal.forEach(d => {
+            if (!found && !d.data().read) {
+                found = { id: d.id, ...d.data() };
+            }
+        });
+
+        // 2. فحص ظروف الفرقة الجماعية التي لم يفتحها هذا الطفل
+        if (!found) {
+            const qTeam = (currentChildTeam && currentChildTeam !== "بدون فريق")
+                ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]))
+                : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"));
+            const snapTeam = await getDocs(qTeam);
+            snapTeam.forEach(d => {
+                const data = d.data();
+                const opened = Array.isArray(data.openedBy) ? data.openedBy : [];
+                if (!found && !opened.includes(currentChildId)) {
+                    found = { id: d.id, ...data };
+                }
+            });
+        }
+
+        if (found) {
+            showEnvelopePopup(found);
+        }
+    } catch (e) {
+        console.warn("Envelope check:", e);
+    } finally {
+        isCheckingPendingEnvelopes = false;
+    }
 }
 
-// Envelopes tab removed
+async function checkEnvelopes() {
+    await checkPendingEnvelopesForChild();
+}
+
+let isUnwrappingEnvelope = false;
+let isClaimingEnvelope = false;
+
+function showEnvelopePopup(env) {
+    currentPendingEnvelope = env;
+    isUnwrappingEnvelope = false;
+    isClaimingEnvelope = false;
+    const modal = document.getElementById('envelope-popup-modal');
+    const card = document.getElementById('env-modal-card');
+    const sealedBox = document.getElementById('env-popup-sealed');
+    const revealedBox = document.getElementById('env-popup-revealed');
+    const senderBadge = document.getElementById('env-sender-badge');
+    const senderPreview = document.getElementById('env-sender-label-preview');
+    const messageTitle = document.getElementById('env-message-title-label');
+    const santaFooter = document.getElementById('env-santa-footer');
+    const sealEl = document.getElementById('xmas-env-seal');
+    const sealedTitle = document.getElementById('env-sealed-title');
+    const sealedSub = document.getElementById('env-sealed-sub');
+    const openBtn = document.getElementById('env-open-trigger-btn');
+    const claimBtn = document.getElementById('env-claim-btn');
+
+    if (!modal || !sealedBox || !revealedBox) return;
+    if (claimBtn) setButtonLoading(claimBtn, false);
+
+    const isSuper = env.senderRole === 'super';
+    const senderTitle = isSuper ? 'القائد الأعلى 👑' : (env.senderName ? `القائد (${env.senderName}) 🛡️` : 'القائد 🛡️');
+    const isDeduction = Number(env.amount) < 0;
+
+    if (card) {
+        card.classList.toggle('deduction-theme', isDeduction);
+    }
+
+    if (senderBadge) {
+        senderBadge.innerText = isDeduction
+            ? `⚠️ تنبيه خصم من ${senderTitle}`
+            : `🎄 هدية كريسماس خاصة من ${senderTitle} 🎁`;
+        senderBadge.style.background = isDeduction ? 'rgba(230, 57, 70, 0.25)' : 'rgba(217, 4, 41, 0.25)';
+        senderBadge.style.borderColor = isDeduction ? '#e63946' : 'rgba(255, 183, 3, 0.65)';
+        senderBadge.style.color = isDeduction ? '#ffb3c1' : '#ffd166';
+    }
+
+    if (sealEl) {
+        sealEl.innerText = isDeduction ? '⚠️' : '🎅';
+    }
+    if (sealedTitle) {
+        sealedTitle.innerText = isDeduction ? 'ظرف تنبيه من القائد!' : 'ظرف كريسماس سري!';
+        sealedTitle.style.color = isDeduction ? '#ff8fa3' : '#ffd166';
+    }
+    if (sealedSub) {
+        sealedSub.innerText = isDeduction
+            ? 'يوجد خصم مسجل.. افتح الظرف لمعرفة التفاصيل والسبب 📋'
+            : 'مختوم بختم بابا نويل خصيصاً ليك.. المس الظرف لفتحه! ✨';
+    }
+    if (openBtn) {
+        openBtn.innerText = isDeduction ? 'فتح الظرف وقراءة السبب 📄' : 'افتح الظرف الآن ✂️🎁';
+    }
+    if (claimBtn) {
+        claimBtn.innerText = isDeduction ? 'فهمت، تأكيد واستمرار ✓' : 'استلام الهدية وتأكيد 🎁✨';
+    }
+
+    if (senderPreview) {
+        senderPreview.innerText = `المرسل: ${senderTitle}`;
+    }
+
+    if (messageTitle) {
+        messageTitle.innerText = isDeduction ? `⚠️ سبب الخصم من ${senderTitle}:` : `💌 رسالة ${senderTitle}:`;
+    }
+
+    if (santaFooter) {
+        santaFooter.innerText = isDeduction
+            ? `شد حيلك في المهام الجاية وتعوض النقاط بسرعة 💪`
+            : `موقع من ورشة سانتا كلوز (بابا نويل) و${senderTitle} 🎅✨`;
+    }
+
+    sealedBox.classList.remove('env-unwrapping');
+    sealedBox.style.display = 'block';
+    revealedBox.style.display = 'none';
+    showShineModal(modal);
+
+    if (isDeduction) {
+        ShineAudio.playDeductionSound(true);
+    } else {
+        ShineAudio.playGiftChime(true);
+    }
+}
+
+window.triggerEnvelopeUnwrap = function() {
+    if (!currentPendingEnvelope || isUnwrappingEnvelope) return;
+    isUnwrappingEnvelope = true;
+    const env = currentPendingEnvelope;
+    const sealedBox = document.getElementById('env-popup-sealed');
+    const revealedBox = document.getElementById('env-popup-revealed');
+    const banner = document.getElementById('env-reward-banner');
+    const msgEl = document.getElementById('env-message-text');
+    const teamStatusBox = document.getElementById('env-team-status-box');
+    const teamStatusText = document.getElementById('env-team-status-text');
+
+    if (banner) {
+        if (env.type === 'item') {
+            banner.innerText = `🎁 هدية: ${env.itemName || 'مفاجأة'}`;
+        } else {
+            const amt = Number(env.amount) || 0;
+            const sign = amt > 0 ? '+' : '';
+            const unit = env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫';
+            banner.innerText = `${amt < 0 ? '⬇️ ' : ''}${sign}${amt} ${unit}`;
+        }
+    }
+
+    const isDeduction = Number(env.amount) < 0;
+    if (msgEl) {
+        msgEl.innerText = env.message || (isDeduction
+            ? 'تم تسجيل خصم على رصيدك. التزم في المهام الجاية يا بطل!'
+            : 'كل سنة وأنت طيب يا بطل! استمر في التميز والإبداع 🎄✨');
+    }
+
+    if (teamStatusBox && teamStatusText) {
+        if (env.target === 'team') {
+            teamStatusBox.style.display = 'block';
+            const count = (env.openedBy?.length || 0);
+            teamStatusText.innerText = `🏰 ظرف الفرقة: فتح الظرف حتى الآن ${count} من أبطال فرقتك!`;
+        } else {
+            teamStatusBox.style.display = 'none';
+        }
+    }
+
+    const revealContent = () => {
+        if (sealedBox) {
+            sealedBox.style.display = 'none';
+            sealedBox.classList.remove('env-unwrapping');
+        }
+        if (revealedBox) revealedBox.style.display = 'block';
+        if (isDeduction) {
+            ShineAudio.playDeductionSound(true);
+        } else {
+            ShineAudio.playRewardSound(true);
+            triggerConfetti();
+        }
+        isUnwrappingEnvelope = false;
+    };
+
+    const animMode = shinePrefs.animationMode || 'full';
+    if (sealedBox && animMode !== 'off') {
+        sealedBox.classList.add('env-unwrapping');
+        ShineAudio.playBell(true);
+        setTimeout(revealContent, 310);
+    } else {
+        revealContent();
+    }
+};
+
+window.claimEnvelopeReward = async function() {
+    const btn = document.getElementById('env-claim-btn');
+    if (!currentPendingEnvelope || !currentChildId || isClaimingEnvelope) return;
+    isClaimingEnvelope = true;
+    const env = currentPendingEnvelope;
+    const isDeduction = Number(env.amount) < 0;
+    setButtonLoading(btn, true, isDeduction ? "جاري التأكيد..." : "جاري الاستلام...");
+
+    try {
+        // 1. تطبيق المكافأة أو الخصم على حساب الطفل
+        if (env.type === 'xp') {
+            const amt = Number(env.amount) || 0;
+            await updateDoc(doc(db, "Children", currentChildId), { xp: increment(amt) });
+            if (currentChildTeam && currentChildTeam !== "بدون فريق") {
+                const q = query(collection(db, "Teams"), where("name", "==", currentChildTeam));
+                const teamSnap = await getDocs(q);
+                if (!teamSnap.empty) await updateDoc(doc(db, "Teams", teamSnap.docs[0].id), { totalXP: increment(amt) });
+            }
+        } else if (env.type === 'coins') {
+            const amt = Number(env.amount) || 0;
+            await updateDoc(doc(db, "Children", currentChildId), { coins: increment(amt) });
+        } else if (env.type === 'item') {
+            await addDoc(collection(db, "Purchases"), {
+                childId: currentChildId,
+                childName: currentChildName || '',
+                team: currentChildTeam || '',
+                itemName: env.itemName || 'هدية خاصة',
+                price: 0,
+                timestamp: new Date(),
+                delivered: false
+            });
+        }
+
+        // 2. تحديث حالة الظرف في قاعدة البيانات
+        if (env.target === 'team') {
+            await updateDoc(doc(db, "Envelopes", env.id), {
+                openedBy: arrayUnion(currentChildId)
+            });
+        } else {
+            await updateDoc(doc(db, "Envelopes", env.id), {
+                read: true,
+                claimed: true,
+                claimedAt: new Date()
+            });
+        }
+
+        // 3. تسجيل الإشعار في مجموعة الإشعارات ليبقى في سجل الطفل
+        const senderLabel = env.senderRole === 'super'
+            ? 'القائد الأعلى'
+            : (env.senderName ? `القائد (${env.senderName})` : 'القائد');
+        const notifMsg = env.type === 'item'
+            ? `🎁 استلمت ظرف كريسماس بهدية (${env.itemName}) من ${senderLabel}!`
+            : (isDeduction
+                ? `⚠️ تم خصم (${Math.abs(env.amount)} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}) من ${senderLabel}${env.message ? `: ${env.message}` : ''}`
+                : `🎁 استلمت ظرف كريسماس بـ (+${env.amount} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}) من ${senderLabel}!`);
+        await addDoc(collection(db, "Notifications"), {
+            childId: currentChildId,
+            message: notifMsg,
+            read: false,
+            timestamp: new Date()
+        }).catch(() => {});
+
+        // 4. نغمة وتأثير مناسب للهدية أو الخصم
+        if (isDeduction) {
+            ShineAudio.playDeductionSound(true);
+        } else {
+            ShineAudio.playTaskSuccess(true);
+            triggerConfetti();
+            triggerTabRewardAura(env.type);
+        }
+
+        // 5. إغلاق المودال بانيميشن سلس
+        const modal = document.getElementById('envelope-popup-modal');
+        closeShineModal(modal, () => {
+            currentPendingEnvelope = null;
+            isClaimingEnvelope = false;
+            setButtonLoading(btn, false);
+            // 6. فحص إذا كان هناك ظروف أخرى تنتظر الفتح
+            setTimeout(() => {
+                checkPendingEnvelopesForChild();
+            }, 600);
+        });
+    } catch (e) {
+        isClaimingEnvelope = false;
+        setButtonLoading(btn, false);
+        alert("خطأ أثناء استلام الظرف: " + e.message);
+    }
+};
+
+function triggerTabRewardAura(rewardType) {
+    let targetEl = null;
+    let glowClass = '';
+
+    if (rewardType === 'xp') {
+        targetEl = document.querySelector('.stat-card.xp-card');
+        glowClass = 'gift-glow-gold';
+    } else if (rewardType === 'coins') {
+        targetEl = document.querySelector('.stat-card.coin-card');
+        glowClass = 'gift-glow-coins';
+    } else if (rewardType === 'item') {
+        targetEl = document.getElementById('my-inventory-btn');
+        glowClass = 'gift-glow-backpack';
+    }
+
+    if (targetEl && glowClass) {
+        targetEl.classList.remove('gift-glow-gold', 'gift-glow-coins', 'gift-glow-backpack');
+        void targetEl.offsetWidth;
+        targetEl.classList.add(glowClass);
+        setTimeout(() => {
+            targetEl.classList.remove(glowClass);
+        }, 3800);
+    }
+}
 
 
 
@@ -987,12 +1964,15 @@ window.attemptAdminLogin = async (type) => {
         } else if (type === 'leader') {
             if (pin === "104026") {
                 currentLeaderTeam = "All";
+                currentLeaderName = "المشرف العام";
                 loginLeader();
                 return;
             }
             const snap = await getDocs(query(collection(db, "Leaders"), where("pin", "==", pin)));
             if (!snap.empty) {
-                currentLeaderTeam = snap.docs[0].data().team || "All";
+                const lData = snap.docs[0].data();
+                currentLeaderTeam = lData.team || "All";
+                currentLeaderName = lData.name || "القائد";
                 loginLeader();
                 return;
             }
@@ -1030,8 +2010,10 @@ async function autoLogin() {
                 hideSplashScreen();
                 return;
             }
+            clearSession();
         } else if (session.role === 'leader') {
-            currentLeaderTeam = session.data.team;
+            currentLeaderTeam = session.data.team || "All";
+            currentLeaderName = session.data.name || "";
             loginLeader();
             clearTimeout(safetyTimer);
             hideSplashScreen();
@@ -1164,14 +2146,15 @@ async function setupRealtimeListeners() {
 
     childListenerUnsubs.push(
         onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-            if (envBadge) {
-                if (snap.size > 0) {
-                    envBadge.innerText = snap.size;
-                    envBadge.style.display = 'block';
-                } else {
-                    envBadge.style.display = 'none';
-                }
+            if (snap.size > 0) {
+                checkPendingEnvelopesForChild();
             }
+        }, () => {})
+    );
+
+    childListenerUnsubs.push(
+        onSnapshot(query(collection(db, "Envelopes"), where("target", "==", "team")), () => {
+            checkPendingEnvelopesForChild();
         }, () => {})
     );
 
@@ -1219,8 +2202,7 @@ async function checkUnreadNotifications() {
 
 notifBtn.addEventListener('click', async () => {
     ShineAudio.playGiftChime();
-    notifModal.style.display = 'flex';
-    resetModalScroll(notifModal);
+    showShineModal(notifModal);
     notifList.innerHTML = SPINNER_HTML;
     try {
         const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
@@ -1240,7 +2222,8 @@ notifBtn.addEventListener('click', async () => {
         notifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
     }
 });
-closeNotifBtn.addEventListener('click', () => notifModal.style.display = 'none');
+closeNotifBtn.addEventListener('click', () => closeShineModal(notifModal));
+if (closeEnvBtn && envModal) closeEnvBtn.addEventListener('click', () => closeShineModal(envModal));
 
 async function loadChildTasks() {
     tasksContainer.innerHTML = SPINNER_HTML;
@@ -1313,7 +2296,7 @@ async function loadChildTasks() {
                 if (isCompleted && submissionStatus !== 'rejected') return;
                 ShineAudio.playTaskOpen();
                 selectedTaskId = doc.id; selectedTaskName = data.name; selectedTaskXp = taskXpVal; selectedTaskCoins = taskCoinsVal;
-                modalTaskName.innerText = selectedTaskName; taskModal.style.display = 'flex'; resetModalScroll(taskModal);
+                modalTaskName.innerText = selectedTaskName; showShineModal(taskModal);
             });
             tasksContainer.appendChild(card);
         }
@@ -1332,18 +2315,19 @@ const scannerPreviewImg = document.getElementById('scanner-preview-img');
 const scannerSizeInfo = document.getElementById('scanner-size-info');
 
 function closeTaskModalCleanly() {
-    if (taskModal) taskModal.style.display = 'none';
-    if (photoInput) photoInput.value = '';
-    preprocessedScanFile = null;
-    if (lastPreviewObjectUrl) {
-        try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
-        lastPreviewObjectUrl = null;
-    }
-    if (scannerStatus) scannerStatus.style.display = 'none';
-    if (scannerPreviewImg) {
-        scannerPreviewImg.removeAttribute('src');
-        scannerPreviewImg.style.display = 'none';
-    }
+    closeShineModal(taskModal, () => {
+        if (photoInput) photoInput.value = '';
+        preprocessedScanFile = null;
+        if (lastPreviewObjectUrl) {
+            try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
+            lastPreviewObjectUrl = null;
+        }
+        if (scannerStatus) scannerStatus.style.display = 'none';
+        if (scannerPreviewImg) {
+            scannerPreviewImg.removeAttribute('src');
+            scannerPreviewImg.style.display = 'none';
+        }
+    });
 }
 
 if (photoInput) {
@@ -1431,8 +2415,7 @@ submitTaskBtn.addEventListener('click', async () => {
 });
 
 storeBtn.addEventListener('click', async () => {
-    storeModal.style.display = 'flex';
-    resetModalScroll(storeModal);
+    showShineModal(storeModal);
     storeItemsContainer.innerHTML = SPINNER_HTML;
     const teamStoreItemsEl = document.getElementById('team-store-items');
     if (teamStoreItemsEl) teamStoreItemsEl.innerHTML = SPINNER_HTML;
@@ -1465,7 +2448,7 @@ storeBtn.addEventListener('click', async () => {
         resetModalScroll(storeModal);
     } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
 });
-closeStoreBtn.addEventListener('click', () => storeModal.style.display = 'none');
+closeStoreBtn.addEventListener('click', () => closeShineModal(storeModal));
 
 window.switchStoreTab = (tab, btn) => {
     const parent = btn.parentElement;
@@ -1521,7 +2504,7 @@ window.buyItem = async (itemId, itemName, price, btn) => {
         await createNotification(currentChildId, `مبروك! اشتريت ${itemName}. تقدر تلاقيه في المستودع. 🎁`);
         await createLeaderNotification(`الطفل ${currentChildName} اشترى ${itemName} من السوق الشخصي.`, currentChildTeam);
         ShineAudio.playTaskSuccess();
-        alert("تم الشراء!"); currentChildCoins = Math.max(0, freshCoins - itemPrice); coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; storeModal.style.display = 'none'; checkUnreadNotifications();
+        alert("تم الشراء!"); currentChildCoins = Math.max(0, freshCoins - itemPrice); coinsValue.innerText = currentChildCoins; storeCoinsValue.innerText = currentChildCoins; closeShineModal(storeModal); checkUnreadNotifications();
     } catch (error) { ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(btn, false); }
 };
@@ -1581,7 +2564,7 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
         const pData = pSnap.data();
         if (pData.status !== "voting") {
             alert("تم حسم هذا الطلب بالفعل!");
-            teamZoneBtn.click();
+            loadTeamZoneData();
             return;
         }
 
@@ -1624,7 +2607,7 @@ window.voteTeamPurchase = async (purchaseId, vote, btn) => {
             await createLeaderNotification(`الطفل ${currentChildName} رفض شراء ${pData.itemName} لفريق ${pData.teamName}.`, pData.teamName);
             alert("تم رفض الشراء.");
         }
-        teamZoneBtn.click();
+        loadTeamZoneData();
     } catch (e) { ShineAudio.playErrorTone(); alert("خطأ: " + e.message); }
     finally {
         setButtonLoading(btn, false);
@@ -1674,7 +2657,7 @@ window.buyTeamItem = async (itemId, itemName, price, btn) => {
             }
         }
         await createLeaderNotification(`الطفل ${currentChildName} طلب شراء جماعي: ${itemName} لفريق ${currentChildTeam}.`, currentChildTeam);
-        if (storeModal) storeModal.style.display = 'none';
+        closeShineModal(storeModal);
         ShineAudio.playTaskSuccess();
         alert("تم إرسال الطلب!");
         teamZoneBtn.click();
@@ -1683,8 +2666,7 @@ window.buyTeamItem = async (itemId, itemName, price, btn) => {
 };
 
 myInventoryBtn.addEventListener('click', async () => {
-    myInventoryModal.style.display = 'flex';
-    resetModalScroll(myInventoryModal);
+    showShineModal(myInventoryModal);
     myInventoryList.innerHTML = SPINNER_HTML;
     const teamInvEl = document.getElementById('team-inventory-list');
     if (teamInvEl) teamInvEl.innerHTML = SPINNER_HTML;
@@ -1732,7 +2714,7 @@ myInventoryBtn.addEventListener('click', async () => {
         if (teamInvEl) teamInvEl.innerHTML = emptyStateHtml("تعذر تحميل مستودع الفرقة حالياً 🔄");
     }
 });
-closeMyInventoryBtn.addEventListener('click', () => myInventoryModal.style.display = 'none');
+closeMyInventoryBtn.addEventListener('click', () => closeShineModal(myInventoryModal));
 
 window.switchInvTab = (tab, btn) => {
     const parent = btn.parentElement;
@@ -1764,12 +2746,11 @@ if (teamInventoryBtn) {
     });
 }
 if (closeTeamInventoryBtn) {
-    closeTeamInventoryBtn.addEventListener('click', () => teamInventoryModal.style.display = 'none');
+    closeTeamInventoryBtn.addEventListener('click', () => closeShineModal(teamInventoryModal));
 }
 
 leaderboardBtn.addEventListener('click', async () => {
-    leaderboardModal.style.display = 'flex';
-    resetModalScroll(leaderboardModal);
+    showShineModal(leaderboardModal);
     myTeamName.innerText = currentChildTeam;
     childrenLbList.innerHTML = SPINNER_HTML;
     teamsLbList.innerHTML = SPINNER_HTML;
@@ -1794,12 +2775,9 @@ leaderboardBtn.addEventListener('click', async () => {
         childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄");
     }
 });
-closeLeaderboardBtn.addEventListener('click', () => leaderboardModal.style.display = 'none');
+closeLeaderboardBtn.addEventListener('click', () => closeShineModal(leaderboardModal));
 
-teamZoneBtn.addEventListener('click', async () => {
-    if (currentChildTeam === "بدون فريق") { alert("إنت لسه مش في فريق! اطلب من القائد يضيفك."); return; }
-    teamZoneModal.style.display = 'flex';
-    resetModalScroll(teamZoneModal);
+async function loadTeamZoneData() {
     teamZoneName.innerText = currentChildTeam;
     const teamLeaderDisplay = document.getElementById('team-leader-display');
     const teamMembersList = document.getElementById('team-members-list');
@@ -1884,14 +2862,246 @@ teamZoneBtn.addEventListener('click', async () => {
         if (teamCoinsValue) teamCoinsValue.innerText = "0";
         if (teamMembersList) teamMembersList.innerHTML = emptyStateHtml("تعذر تحميل بيانات الفريق حالياً 🔄");
     }
-});
-closeTeamZoneBtn.addEventListener('click', () => teamZoneModal.style.display = 'none');
+}
 
+teamZoneBtn.addEventListener('click', () => {
+    if (currentChildTeam === "بدون فريق") { alert("إنت لسه مش في فريق! اطلب من القائد يضيفك."); return; }
+    showShineModal(teamZoneModal);
+    loadTeamZoneData();
+});
+closeTeamZoneBtn.addEventListener('click', () => closeShineModal(teamZoneModal));
+
+
+// --- دوال التنقل في لوحة القائد (Leader Hub) وإرسال الظروف ---
+window.showLeaderHub = function() {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('leader-hub');
+    if (hub) hub.style.display = 'flex';
+    document.querySelectorAll('#leader-section .tab-content').forEach(el => {
+        el.style.display = 'none';
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.openLeaderSubView = function(tabId) {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('leader-hub');
+    if (hub) hub.style.display = 'none';
+    document.querySelectorAll('#leader-section .tab-content').forEach(el => {
+        el.style.display = 'none';
+    });
+    const target = document.getElementById(tabId);
+    if (target) {
+        target.style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (tabId === 'tab-envelopes') {
+            loadLeaderEnvelopeFormData();
+            loadLeaderEnvelopesHistory();
+        } else if (tabId === 'tab-pending') {
+            loadPendingTasks();
+        } else if (tabId === 'tab-children') {
+            loadChildrenList();
+        } else if (tabId === 'tab-purchases') {
+            loadLeaderPurchases();
+        } else if (tabId === 'tab-archive') {
+            loadLeaderArchive();
+        }
+    }
+};
+
+let currentLeaderEnvMode = 'add';
+window.toggleLeaderEnvTarget = function() {
+    const target = document.getElementById('leader-env-target')?.value;
+    const childWrap = document.getElementById('leader-env-child-wrapper');
+    if (childWrap) childWrap.style.display = target === 'child' ? 'block' : 'none';
+};
+
+window.switchLeaderEnvType = function(mode, btn) {
+    currentLeaderEnvMode = mode;
+    const parent = btn?.parentElement;
+    if (parent) {
+        parent.querySelectorAll('.leader-env-type-btn').forEach(b => {
+            b.style.background = 'var(--btn-secondary-bg)';
+            b.style.color = 'var(--btn-secondary-text)';
+            b.classList.remove('active');
+        });
+        if (btn) {
+            btn.style.background = mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-green)';
+            btn.style.color = '#fff';
+            btn.classList.add('active');
+        }
+    }
+    const pointsBox = document.getElementById('leader-env-points-box');
+    const itemBox = document.getElementById('leader-env-item-box');
+    if (pointsBox) pointsBox.style.display = mode === 'item' ? 'none' : 'block';
+    if (itemBox) itemBox.style.display = mode === 'item' ? 'block' : 'none';
+};
+
+async function loadLeaderEnvelopeFormData() {
+    const childSelect = document.getElementById('leader-env-child-select');
+    const itemSelect = document.getElementById('leader-env-store-item');
+    if (childSelect) {
+        childSelect.innerHTML = '<option value="">اختر الطفل...</option>';
+        try {
+            const snap = await getDocs(collection(db, "Children"));
+            snap.forEach(d => {
+                const c = d.data();
+                if (currentLeaderTeam === "All" || c.team === currentLeaderTeam) {
+                    const opt = document.createElement('option');
+                    opt.value = d.id;
+                    opt.dataset.childName = c.name || '';
+                    opt.dataset.childTeam = c.team || '';
+                    opt.innerText = `${c.name || 'بدون اسم'} (${c.team || 'بدون فريق'})`;
+                    childSelect.appendChild(opt);
+                }
+            });
+        } catch (e) {}
+    }
+    if (itemSelect) {
+        itemSelect.innerHTML = '<option value="">اختر هدية من المتجر...</option>';
+        try {
+            const snap = await getDocs(collection(db, "StoreItems"));
+            snap.forEach(d => {
+                const s = d.data();
+                if (s.name) {
+                    const opt = document.createElement('option');
+                    opt.value = s.name;
+                    opt.innerText = `${s.name} (${s.price || 0} 🍫)`;
+                    itemSelect.appendChild(opt);
+                }
+            });
+        } catch (e) {}
+    }
+}
+
+async function loadLeaderEnvelopesHistory() {
+    const container = document.getElementById('leader-envelopes-history');
+    if (!container) return;
+    container.innerHTML = SPINNER_HTML;
+    try {
+        const snap = await getDocs(collection(db, "Envelopes"));
+        let envs = [];
+        snap.forEach(d => {
+            const data = d.data();
+            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") {
+                envs.push({ id: d.id, ...data });
+            }
+        });
+        envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        if (envs.length === 0) {
+            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً ✉️");
+            return;
+        }
+        container.innerHTML = envs.slice(0, 15).map(env => {
+            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} 🏰` : `طفل: ${escapeHtml(env.childName || '')} 👤`;
+            const rewardLabel = env.type === 'item' ? `🎁 ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}`;
+            const senderLabel = env.senderRole === 'super'
+                ? 'القائد الأعلى 👑'
+                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) 🛡️` : 'القائد 🛡️');
+            const statusLabel = env.target === 'team' 
+                ? `فتحها: ${(env.openedBy || []).length} أبطال` 
+                : (env.read ? '✅ تم الفتح والاستلام' : '⏳ مستني فتح الطفل');
+            return `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
+                        <span>${targetLabel}</span>
+                        <span style="color:${Number(env.amount) < 0 ? '#ff758f' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--xmas-sky); margin-top:3px;">المرسل: <strong>${senderLabel}</strong></div>
+                    <p style="margin:4px 0; font-size:12.5px; color:var(--text-main); font-style:italic;">"${escapeHtml(env.message || 'بدون رسالة')}"</p>
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:11px; color:var(--text-soft); margin-top:4px;">
+                        <span>${statusLabel}</span>
+                        <span>${getDateStr(env.timestamp)}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف 🔄");
+    }
+}
+
+window.sendEnvelopeFromLeaderSection = async function(btn) {
+    if (btn && btn.disabled) return;
+    const targetType = document.getElementById('leader-env-target')?.value || 'child';
+    const childSelect = document.getElementById('leader-env-child-select');
+    const selectedChildOpt = childSelect?.selectedOptions?.[0];
+    const childId = childSelect?.value;
+    const childName = selectedChildOpt?.dataset.childName || '';
+    const childTeam = selectedChildOpt?.dataset.childTeam || currentLeaderTeam || '';
+    const message = document.getElementById('leader-env-message')?.value.trim();
+
+    if (targetType === 'child' && !childId) {
+        return alert("من فضلك اختر الطفل المراد إرسال الظرف له!");
+    }
+
+    let envData = {
+        target: targetType,
+        senderRole: 'leader',
+        senderName: currentLeaderName || 'القائد',
+        message: message || "مفاجأة خاصة وهدية من القائد! 🎄🎁",
+        read: false,
+        claimed: false,
+        timestamp: new Date()
+    };
+
+    if (targetType === 'child') {
+        envData.childId = childId;
+        envData.childName = childName;
+        envData.teamName = childTeam;
+    } else {
+        envData.teamName = currentLeaderTeam;
+        envData.openedBy = [];
+    }
+
+    if (currentLeaderEnvMode === 'item') {
+        const item = document.getElementById('leader-env-store-item')?.value;
+        if (!item) return alert("من فضلك اختر الهدية من المتجر!");
+        envData.type = 'item';
+        envData.amount = 1;
+        envData.itemName = item;
+    } else {
+        const currency = document.getElementById('leader-env-currency')?.value || 'xp';
+        const rawAmount = parseInt(document.getElementById('leader-env-amount')?.value, 10);
+        if (isNaN(rawAmount) || rawAmount <= 0) {
+            return alert("من فضلك أدخل عدداً صحيحاً أكبر من صفر للظرف!");
+        }
+        envData.type = currency;
+        envData.amount = currentLeaderEnvMode === 'sub' ? -rawAmount : rawAmount;
+    }
+
+    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? 'للفرقة بالكامل' : `للبطل ${childName}`}؟ 🎁`))) return;
+
+    setButtonLoading(btn, true, "جاري الإرسال...");
+    try {
+        await addDoc(collection(db, "Envelopes"), envData);
+        await logToArchive("إرسال ظرف", `تم إرسال ظرف (${envData.type === 'item' ? envData.itemName : envData.amount + ' ' + envData.type}) بواسطة ${envData.senderName} إلى ${targetType === 'team' ? `فرقة ${envData.teamName}` : envData.childName}`, envData.teamName || "All");
+        
+        ShineAudio.playTaskSuccess(true);
+        triggerConfetti();
+        alert("تم إرسال الظرف الاحتفالي بنجاح! 🎄🎁 سيظهر للطفل عند فتح التطبيق فوراً.");
+        
+        if (document.getElementById('leader-env-amount')) document.getElementById('leader-env-amount').value = '';
+        if (document.getElementById('leader-env-message')) document.getElementById('leader-env-message').value = '';
+        loadLeaderEnvelopesHistory();
+    } catch (e) {
+        alert("خطأ أثناء إرسال الظرف: " + e.message);
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
 
 // --- 6. لوحة القائد ---
 function loginLeader() {
-    saveSession('leader', { team: currentLeaderTeam });
-    showSection('leader'); runCleanup(); loadPendingTasks(); loadChildrenList(); loadLeaderPurchases(); checkLeaderNotifications(); loadLeaderArchive();
+    saveSession('leader', { team: currentLeaderTeam, name: currentLeaderName });
+    showSection('leader');
+    showLeaderHub();
+    runCleanup();
+    loadPendingTasks();
+    loadChildrenList();
+    loadLeaderPurchases();
+    checkLeaderNotifications();
+    loadLeaderArchive();
 }
 
 async function checkLeaderNotifications() {
@@ -1906,8 +3116,7 @@ async function checkLeaderNotifications() {
 
 leaderNotifBtn.addEventListener('click', async () => {
     ShineAudio.playGiftChime();
-    leaderNotifModal.style.display = 'flex';
-    resetModalScroll(leaderNotifModal);
+    showShineModal(leaderNotifModal);
     leaderNotifList.innerHTML = SPINNER_HTML;
     try {
         const q = query(collection(db, "LeaderNotifications"));
@@ -1931,7 +3140,7 @@ leaderNotifBtn.addEventListener('click', async () => {
         leaderNotifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
     }
 });
-closeLeaderNotifBtn.addEventListener('click', () => leaderNotifModal.style.display = 'none');
+closeLeaderNotifBtn.addEventListener('click', () => closeShineModal(leaderNotifModal));
 
 async function loadLeaderArchive() {
     leaderArchiveList.innerHTML = SPINNER_HTML;
@@ -2038,6 +3247,11 @@ async function loadPendingTasks() {
             }
         });
         if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+        const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
+        if (leaderHubBadge) {
+            leaderHubBadge.innerText = count;
+            leaderHubBadge.style.display = count > 0 ? 'inline-block' : 'none';
+        }
     } catch (e) {
         pendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
     }
@@ -2113,8 +3327,7 @@ async function loadChildrenList() {
     childrenList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "Children"));
-        childrenList.innerHTML = "";
-        let count = 0;
+        childrenList.innerHTML = ""; let count = 0;
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             if (currentLeaderTeam === "All" || data.team === currentLeaderTeam) {
@@ -2137,11 +3350,281 @@ async function loadChildrenList() {
     }
 }
 
+// --- دوال التنقل في لوحة القائد الأعلى (Super Hub) وإرسال الظروف ---
+window.showSuperHub = function() {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('super-hub');
+    if (hub) hub.style.display = 'flex';
+    document.querySelectorAll('#super-admin-section .tab-content').forEach(el => {
+        el.style.display = 'none';
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+};
+
+window.openSuperSubView = function(tabId) {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('super-hub');
+    if (hub) hub.style.display = 'none';
+    document.querySelectorAll('#super-admin-section .tab-content').forEach(el => {
+        el.style.display = 'none';
+    });
+    const target = document.getElementById(tabId);
+    if (target) {
+        target.style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (tabId === 'super-tab-envelopes') {
+            loadSuperEnvelopeFormData();
+            loadSuperEnvelopesHistory();
+        } else if (tabId === 'super-tab-usage') {
+            loadSuperUsage();
+        } else if (tabId === 'super-tab-levels') {
+            loadLevelConfigsList();
+        } else if (tabId === 'super-tab-pending') {
+            loadSuperPendingTasks();
+        } else if (tabId === 'super-tab-children') {
+            loadSuperChildrenList();
+        } else if (tabId === 'super-tab-purchases') {
+            loadSuperPurchases();
+        } else if (tabId === 'super-tab-teams') {
+            loadAdminTeams();
+        } else if (tabId === 'super-tab-leaders') {
+            loadAdminLeaders();
+        } else if (tabId === 'super-tab-tasks') {
+            loadAvailableTasks();
+        } else if (tabId === 'super-tab-store') {
+            loadAdminStore();
+            loadAdminTeamStore();
+        } else if (tabId === 'super-tab-archive') {
+            loadSuperArchive();
+        } else if (tabId === 'super-tab-images') {
+            loadImagesToDelete();
+        } else if (tabId === 'super-tab-settings') {
+            loadSiteConfigForAdmin();
+        }
+    }
+};
+
+let currentSuperEnvMode = 'add';
+window.toggleSuperEnvTarget = function() {
+    const target = document.getElementById('super-env-target')?.value;
+    const childWrap = document.getElementById('super-env-child-wrapper');
+    const teamWrap = document.getElementById('super-env-team-wrapper');
+    if (childWrap) childWrap.style.display = target === 'child' ? 'block' : 'none';
+    if (teamWrap) teamWrap.style.display = target === 'team' ? 'block' : 'none';
+};
+
+window.switchSuperEnvType = function(mode, btn) {
+    currentSuperEnvMode = mode;
+    const parent = btn?.parentElement;
+    if (parent) {
+        parent.querySelectorAll('.super-env-type-btn').forEach(b => {
+            b.style.background = 'var(--btn-secondary-bg)';
+            b.style.color = 'var(--btn-secondary-text)';
+            b.classList.remove('active');
+        });
+        if (btn) {
+            btn.style.background = mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-green)';
+            btn.style.color = '#fff';
+            btn.classList.add('active');
+        }
+    }
+    const pointsBox = document.getElementById('super-env-points-box');
+    const itemBox = document.getElementById('super-env-item-box');
+    if (pointsBox) pointsBox.style.display = mode === 'item' ? 'none' : 'block';
+    if (itemBox) itemBox.style.display = mode === 'item' ? 'block' : 'none';
+};
+
+async function loadSuperEnvelopeFormData() {
+    const childSelect = document.getElementById('super-env-child-select');
+    const teamSelect = document.getElementById('super-env-team-select');
+    const itemSelect = document.getElementById('super-env-store-item');
+
+    if (childSelect) {
+        childSelect.innerHTML = '<option value="">اختر الطفل...</option>';
+        try {
+            const snap = await getDocs(collection(db, "Children"));
+            snap.forEach(d => {
+                const c = d.data();
+                const opt = document.createElement('option');
+                opt.value = d.id;
+                opt.dataset.childName = c.name || '';
+                opt.dataset.childTeam = c.team || '';
+                opt.innerText = `${c.name || 'بدون اسم'} (${c.team || 'بدون فريق'})`;
+                childSelect.appendChild(opt);
+            });
+        } catch (e) {}
+    }
+
+    if (teamSelect) {
+        teamSelect.innerHTML = '<option value="">اختر الفرقة...</option>';
+        try {
+            const snap = await getDocs(collection(db, "Teams"));
+            snap.forEach(d => {
+                const t = d.data();
+                if (t.name) {
+                    const opt = document.createElement('option');
+                    opt.value = t.name;
+                    opt.innerText = `🏰 فرقة: ${t.name}`;
+                    teamSelect.appendChild(opt);
+                }
+            });
+        } catch (e) {}
+    }
+
+    if (itemSelect) {
+        itemSelect.innerHTML = '<option value="">اختر هدية من المتجر...</option>';
+        try {
+            const snap = await getDocs(collection(db, "StoreItems"));
+            snap.forEach(d => {
+                const s = d.data();
+                if (s.name) {
+                    const opt = document.createElement('option');
+                    opt.value = s.name;
+                    opt.innerText = `${s.name} (${s.price || 0} 🍫)`;
+                    itemSelect.appendChild(opt);
+                }
+            });
+        } catch (e) {}
+    }
+}
+
+async function loadSuperEnvelopesHistory() {
+    const container = document.getElementById('super-envelopes-history');
+    if (!container) return;
+    container.innerHTML = SPINNER_HTML;
+    try {
+        const snap = await getDocs(collection(db, "Envelopes"));
+        let envs = [];
+        snap.forEach(d => {
+            envs.push({ id: d.id, ...d.data() });
+        });
+        envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        if (envs.length === 0) {
+            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً ✉️");
+            return;
+        }
+        container.innerHTML = envs.slice(0, 20).map(env => {
+            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} 🏰` : `طفل: ${escapeHtml(env.childName || '')} 👤`;
+            const rewardLabel = env.type === 'item' ? `🎁 ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}`;
+            const senderLabel = env.senderRole === 'super'
+                ? 'القائد الأعلى 👑'
+                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) 🛡️` : 'القائد 🛡️');
+            const statusLabel = env.target === 'team' 
+                ? `فتحها: ${(env.openedBy || []).length} أبطال` 
+                : (env.read ? '✅ تم الفتح والاستلام' : '⏳ مستني فتح الطفل');
+            return `
+                <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
+                        <span>${targetLabel}</span>
+                        <span style="color:${Number(env.amount) < 0 ? '#ff758f' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
+                    </div>
+                    <div style="font-size:11.5px; color:var(--xmas-sky); margin-top:3px;">المرسل: <strong>${senderLabel}</strong></div>
+                    <p style="margin:4px 0; font-size:12.5px; color:var(--text-main); font-style:italic;">"${escapeHtml(env.message || 'بدون رسالة')}"</p>
+                    <div style="display:flex; justify-content:space-between; width:100%; font-size:11px; color:var(--text-soft); margin-top:4px;">
+                        <span>${statusLabel}</span>
+                        <span>${getDateStr(env.timestamp)}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
+    } catch (e) {
+        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف 🔄");
+    }
+}
+
+window.sendEnvelopeFromSuperSection = async function(btn) {
+    if (btn && btn.disabled) return;
+    const targetType = document.getElementById('super-env-target')?.value || 'child';
+    const childSelect = document.getElementById('super-env-child-select');
+    const selectedChildOpt = childSelect?.selectedOptions?.[0];
+    const childId = childSelect?.value;
+    const childName = selectedChildOpt?.dataset.childName || '';
+    const childTeam = selectedChildOpt?.dataset.childTeam || '';
+    const teamSelect = document.getElementById('super-env-team-select');
+    const teamName = teamSelect?.value;
+    const message = document.getElementById('super-env-message')?.value.trim();
+
+    if (targetType === 'child' && !childId) {
+        return alert("من فضلك اختر الطفل المراد إرسال الظرف له!");
+    }
+    if (targetType === 'team' && !teamName) {
+        return alert("من فضلك اختر الفرقة المستهدفة!");
+    }
+
+    let envData = {
+        target: targetType,
+        senderRole: 'super',
+        senderName: 'القائد الأعلى',
+        message: message || "مفاجأة خاصة وهدية من القائد الأعلى! 🎄🎁",
+        read: false,
+        claimed: false,
+        timestamp: new Date()
+    };
+
+    if (targetType === 'child') {
+        envData.childId = childId;
+        envData.childName = childName;
+        envData.teamName = childTeam;
+    } else {
+        envData.teamName = teamName;
+        envData.openedBy = [];
+    }
+
+    if (currentSuperEnvMode === 'item') {
+        const item = document.getElementById('super-env-store-item')?.value;
+        if (!item) return alert("من فضلك اختر الهدية من المتجر!");
+        envData.type = 'item';
+        envData.amount = 1;
+        envData.itemName = item;
+    } else {
+        const currency = document.getElementById('super-env-currency')?.value || 'xp';
+        const rawAmount = parseInt(document.getElementById('super-env-amount')?.value, 10);
+        if (isNaN(rawAmount) || rawAmount <= 0) {
+            return alert("من فضلك أدخل عدداً صحيحاً أكبر من صفر للظرف!");
+        }
+        envData.type = currency;
+        envData.amount = currentSuperEnvMode === 'sub' ? -rawAmount : rawAmount;
+    }
+
+    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? `لفرقة ${teamName} بالكامل` : `للبطل ${childName}`}؟ 🎁`))) return;
+
+    setButtonLoading(btn, true, "جاري الإرسال...");
+    try {
+        await addDoc(collection(db, "Envelopes"), envData);
+        await logToArchive("إرسال ظرف", `تم إرسال ظرف (${envData.type === 'item' ? envData.itemName : envData.amount + ' ' + envData.type}) من القائد الأعلى إلى ${targetType === 'team' ? `فرقة ${envData.teamName}` : envData.childName}`, envData.teamName || "All");
+        
+        ShineAudio.playTaskSuccess(true);
+        triggerConfetti();
+        alert("تم إرسال الظرف الاحتفالي بنجاح! 🎄🎁 سيظهر للطفل عند فتح التطبيق فوراً.");
+        
+        if (document.getElementById('super-env-amount')) document.getElementById('super-env-amount').value = '';
+        if (document.getElementById('super-env-message')) document.getElementById('super-env-message').value = '';
+        loadSuperEnvelopesHistory();
+    } catch (e) {
+        alert("خطأ أثناء إرسال الظرف: " + e.message);
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
 
 // --- 7. لوحة القائد الأعلى (كاملة) ---
 function loginSuperAdmin() {
     saveSession('super', {});
-    showSection('super'); runCleanup(); loadSuperPendingTasks(); loadSuperChildrenList(); loadSuperPurchases(); loadAvailableTasks(); loadAdminStore(); loadAdminTeams(); loadAdminTeamStore(); loadAdminLeaders(); loadSuperArchive(); loadImagesToDelete(); loadLevelConfigsList(); loadSiteConfigForAdmin();
+    showSection('super');
+    showSuperHub();
+    runCleanup();
+    loadSuperPendingTasks();
+    loadSuperChildrenList();
+    loadSuperPurchases();
+    loadAvailableTasks();
+    loadAdminStore();
+    loadAdminTeams();
+    loadAdminTeamStore();
+    loadAdminLeaders();
+    loadSuperArchive();
+    loadImagesToDelete();
+    loadLevelConfigsList();
+    loadSiteConfigForAdmin();
     document.getElementById('new-super-pin').value = "";
 }
 
@@ -2170,6 +3653,11 @@ async function loadSuperPendingTasks() {
             }
         });
         if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+        const superHubBadge = document.getElementById('super-pending-hub-badge');
+        if (superHubBadge) {
+            superHubBadge.innerText = count;
+            superHubBadge.style.display = count > 0 ? 'inline-block' : 'none';
+        }
     } catch (e) {
         superPendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
     }
@@ -2309,8 +3797,9 @@ let currentViewingChildMode = 'leader';
 window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
     currentViewingChildId = childId;
     currentViewingChildMode = mode || 'leader';
-    childProfileModal.style.display = 'flex';
-    resetModalScroll(childProfileModal);
+    if (childProfileModal && childProfileModal.style.display !== 'flex') {
+        showShineModal(childProfileModal);
+    }
     profileContent.innerHTML = SPINNER_HTML;
     deleteChildBtn.style.display = currentViewingChildMode === 'super' ? 'block' : 'none';
 
@@ -2451,7 +3940,7 @@ window.switchEnvSendMode = (mode, btn) => {
         b.classList.remove('active');
     });
     btn.style.background = mode === 'add' ? 'var(--xmas-green)' : (mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-gold)');
-    btn.style.color = mode === 'gold' ? '#000' : '#fff';
+    btn.style.color = mode === 'item' ? '#000' : '#fff';
     btn.classList.add('active');
 
     const pointsDiv = document.getElementById('env-send-mode-points');
@@ -2471,35 +3960,41 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
     const parentBox = btn.parentElement;
     const activeBtn = parentBox ? parentBox.querySelector('.env-mode-btn.active') : null;
     const mode = activeBtn ? (activeBtn.dataset.envMode || 'add') : 'add';
-    const message = document.getElementById('env-message').value || "رسالة احتفالية من القائد 🎄";
+    const message = document.getElementById('env-message').value.trim();
+
+    const isSuper = currentViewingChildMode === 'super';
+    const senderRole = isSuper ? 'super' : 'leader';
+    const senderName = isSuper ? 'القائد الأعلى' : (currentLeaderName || 'القائد');
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
+        const childSnap = await getDoc(doc(db, "Children", childId));
+        const childData = childSnap.exists() ? childSnap.data() : {};
+
         if (mode === 'item') {
             const selectEl = document.getElementById('env-store-item-select');
             const itemName = selectEl ? selectEl.value : '';
             if (!itemName) { setButtonLoading(btn, false); return alert("اختر هدية صالحة من المتجر!"); }
 
-            await addDoc(collection(db, "Purchases"), {
-                childId: childId,
-                childName: "",
-                team: "",
-                itemName: itemName,
-                price: 0,
-                timestamp: new Date(),
-                delivered: false
-            });
             await addDoc(collection(db, "Envelopes"), {
+                target: 'child',
                 childId: childId,
+                childName: childData.name || '',
+                teamName: childData.team || '',
+                senderRole,
+                senderName,
                 type: 'item',
                 amount: 1,
                 itemName: itemName,
-                message: message,
+                message: message || `هدية خاصة لك من ${senderName} 🎄🎁`,
                 read: false,
+                claimed: false,
                 timestamp: new Date()
             });
-            await createNotification(childId, `وصلتك هدية خاصة من القائد في ظرف الكريسماس: ${itemName}! 🎁`);
-            alert("تم إرسال هدية المتجر للطفل في الظرف بنجاح!");
+            await logToArchive("إرسال ظرف", `تم إرسال هدية (${itemName}) بواسطة ${senderName} للطفل ${childData.name || ''}`, childData.team || "All");
+            ShineAudio.playTaskSuccess(true);
+            triggerConfetti();
+            alert("تم إرسال هدية المتجر للطفل في الظرف بنجاح! 🎁 سيفتحها عند الدخول.");
         } else {
             const pointType = document.getElementById('env-point-type').value;
             const rawAmount = parseInt(document.getElementById('env-point-amount').value, 10);
@@ -2507,25 +4002,28 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
 
             const finalAmount = mode === 'sub' ? -rawAmount : rawAmount;
             await addDoc(collection(db, "Envelopes"), {
+                target: 'child',
                 childId: childId,
+                childName: childData.name || '',
+                teamName: childData.team || '',
+                senderRole,
+                senderName,
                 type: pointType,
                 amount: finalAmount,
-                message: message,
+                message: message || (finalAmount > 0 ? `مفاجأة احتفالية من ${senderName} 🎄🎁` : `ملاحظة خصم من ${senderName}`),
                 read: false,
+                claimed: false,
                 timestamp: new Date()
             });
-            const updateData = {}; updateData[pointType] = increment(finalAmount);
-            await updateDoc(doc(db, "Children", childId), updateData);
-            const childSnap = await getDoc(doc(db, "Children", childId));
-            const childData = childSnap.exists() ? childSnap.data() : {};
-            await logToArchive("تعديل نقاط", `تم ${finalAmount>0?'إضافة':'خصم'} ${Math.abs(finalAmount)} ${pointType} للطفل ${childData.name || ''}`, childData.team || "All");
-            alert("تم إرسال الظرف الاحتفالي وتحديث النقط بنجاح!");
+            await logToArchive("إرسال ظرف", `تم إرسال ظرف (${finalAmount > 0 ? '+' : ''}${finalAmount} ${pointType}) بواسطة ${senderName} للطفل ${childData.name || ''}`, childData.team || "All");
+            ShineAudio.playTaskSuccess(true);
+            alert("تم إرسال الظرف الاحتفالي للطفل بنجاح! ✉️ سيطبق عند فتحه للظرف.");
         }
         openChildProfile(childId, currentViewingChildMode); loadLeaderArchive(); loadSuperArchive();
     } catch(e) { alert("خطأ: " + e.message); }
     finally { setButtonLoading(btn, false); }
 };
-closeChildProfileBtn.addEventListener('click', () => childProfileModal.style.display = 'none');
+closeChildProfileBtn.addEventListener('click', () => closeShineModal(childProfileModal));
 
 deleteChildBtn.addEventListener('click', async () => {
     if (deleteChildBtn.disabled) return;
@@ -2534,7 +4032,7 @@ deleteChildBtn.addEventListener('click', async () => {
     try {
         await deleteDoc(doc(db, "Children", currentViewingChildId));
         alert("تم مسح الطفل بنجاح.");
-        childProfileModal.style.display = 'none';
+        closeShineModal(childProfileModal);
         loadChildrenList(); loadSuperChildrenList();
     } catch(e) { alert("خطأ: " + e.message); }
     finally { setButtonLoading(deleteChildBtn, false); }
@@ -2617,8 +4115,7 @@ window.openSelectionModal = async (mode) => {
     if (!pickerModal) return;
     currentPickerMode = mode;
     if (pickerSearchInput) pickerSearchInput.value = '';
-    pickerModal.style.display = 'flex';
-    resetModalScroll(pickerModal);
+    showShineModal(pickerModal);
     pickerItemsList.innerHTML = SPINNER_HTML;
 
     const isTeamPick = mode === 'task-team' || (mode === 'level-target' && document.getElementById('level-target-type').value === 'team');
@@ -2681,7 +4178,7 @@ if (pickerClearAllBtn) {
     });
 }
 if (pickerCancelBtn) {
-    pickerCancelBtn.addEventListener('click', () => { pickerModal.style.display = 'none'; });
+    pickerCancelBtn.addEventListener('click', () => closeShineModal(pickerModal));
 }
 if (pickerConfirmBtn) {
     pickerConfirmBtn.addEventListener('click', () => {
@@ -2693,7 +4190,7 @@ if (pickerConfirmBtn) {
         } else if (currentPickerMode === 'level-target') {
             document.getElementById('level-target-val').value = vals.join(', ');
         }
-        pickerModal.style.display = 'none';
+        closeShineModal(pickerModal);
     });
 }
 
@@ -3819,6 +5316,62 @@ function syncPrefsUI() {
         prefSnowToggle.classList.toggle('on', !!shinePrefs.snowEnabled);
         prefSnowToggle.innerText = shinePrefs.snowEnabled ? 'شغال ❄️' : 'متوقف';
     }
+    const btnFull = document.getElementById('anim-mode-full');
+    const btnMed = document.getElementById('anim-mode-med');
+    const btnOff = document.getElementById('anim-mode-off');
+    const mode = shinePrefs.animationMode || 'full';
+    if (btnFull) {
+        btnFull.classList.toggle('on', mode === 'full');
+        btnFull.style.background = mode === 'full' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
+        btnFull.style.color = mode === 'full' ? '#fff' : 'var(--btn-secondary-text)';
+    }
+    if (btnMed) {
+        btnMed.classList.toggle('on', mode === 'medium');
+        btnMed.style.background = mode === 'medium' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
+        btnMed.style.color = mode === 'medium' ? '#fff' : 'var(--btn-secondary-text)';
+    }
+    if (btnOff) {
+        btnOff.classList.toggle('on', mode === 'off');
+        btnOff.style.background = mode === 'off' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
+        btnOff.style.color = mode === 'off' ? '#fff' : 'var(--btn-secondary-text)';
+    }
+
+    const bgmTracks = {
+        deck_the_halls: document.getElementById('bgm-track-deck'),
+        jingle_bells: document.getElementById('bgm-track-jingle'),
+        silent_night: document.getElementById('bgm-track-silent'),
+        o_christmas_tree: document.getElementById('bgm-track-tree')
+    };
+    const currentTrack = shinePrefs.bgmTrack || 'deck_the_halls';
+    Object.keys(bgmTracks).forEach(key => {
+        const btn = bgmTracks[key];
+        if (btn) {
+            const isCurrent = currentTrack === key;
+            btn.classList.toggle('on', isCurrent);
+            btn.style.background = isCurrent ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
+            btn.style.color = isCurrent ? '#fff' : 'var(--btn-secondary-text)';
+            btn.style.border = isCurrent ? '1px solid var(--xmas-green)' : '1px solid var(--border-subtle)';
+        }
+    });
+
+    const touchType = shinePrefs.touchParticleType || 'snow';
+    const touchBtns = {
+        snow: document.getElementById('touch-fx-snow'),
+        stars: document.getElementById('touch-fx-stars'),
+        both: document.getElementById('touch-fx-both'),
+        off: document.getElementById('touch-fx-off')
+    };
+    Object.keys(touchBtns).forEach(key => {
+        const btn = touchBtns[key];
+        if (btn) {
+            const isCurrent = touchType === key;
+            btn.classList.toggle('on', isCurrent);
+            btn.style.background = isCurrent ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
+            btn.style.color = isCurrent ? '#fff' : 'var(--btn-secondary-text)';
+            btn.style.border = isCurrent ? '1px solid var(--xmas-green)' : '1px solid var(--border-subtle)';
+        }
+    });
+
     if (prefBgmVol) prefBgmVol.value = shinePrefs.bgmVolume;
     if (prefBgmVolVal) prefBgmVolVal.innerText = `${shinePrefs.bgmVolume}%`;
     if (prefFxVol) prefFxVol.value = shinePrefs.fxVolume;
@@ -3832,47 +5385,46 @@ function syncPrefsUI() {
 }
 syncPrefsUI();
 
+window.showPrefsHub = function() {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('prefs-hub');
+    if (hub) hub.style.display = 'flex';
+    document.querySelectorAll('#preferences-modal .prefs-subview').forEach(el => {
+        el.style.display = 'none';
+    });
+    resetModalScroll(preferencesModal);
+};
+
+window.openPrefsSubView = function(subId) {
+    clearAllPressedStates(true);
+    const hub = document.getElementById('prefs-hub');
+    if (hub) hub.style.display = 'none';
+    document.querySelectorAll('#preferences-modal .prefs-subview').forEach(el => {
+        el.style.display = 'none';
+    });
+    const target = document.getElementById(subId);
+    if (target) target.style.display = 'block';
+    resetModalScroll(preferencesModal);
+};
+
 document.querySelectorAll('.prefs-trigger-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         if (!preferencesModal) return;
         syncPrefsUI();
-        preferencesModal.style.display = 'flex';
-        resetModalScroll(preferencesModal);
+        showPrefsHub();
+        showShineModal(preferencesModal);
     });
 });
 if (prefsLogoutBtn && preferencesModal) {
     prefsLogoutBtn.addEventListener('click', () => {
-        preferencesModal.style.display = 'none';
-        logoutUser();
+        closeShineModal(preferencesModal, () => {
+            logoutUser();
+        });
     });
 }
 if (closePrefsBtn && preferencesModal) {
-    closePrefsBtn.addEventListener('click', () => { preferencesModal.style.display = 'none'; });
+    closePrefsBtn.addEventListener('click', () => closeShineModal(preferencesModal));
 }
-
-document.querySelectorAll('.prefs-tab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const target = btn.dataset.prefsTab;
-        document.querySelectorAll('.prefs-tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        const soundPanel = document.getElementById('prefs-panel-sound');
-        const themePanel = document.getElementById('prefs-panel-theme');
-        if (soundPanel) soundPanel.style.display = target === 'sound' ? 'block' : 'none';
-        if (themePanel) themePanel.style.display = target === 'theme' ? 'block' : 'none';
-    });
-});
-
-document.querySelectorAll('.prefs-subtab-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const sub = btn.dataset.soundSub;
-        document.querySelectorAll('.prefs-subtab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        ['bgm', 'bells', 'fx'].forEach(key => {
-            const p = document.getElementById(`sound-subpanel-${key}`);
-            if (p) p.style.display = key === sub ? 'block' : 'none';
-        });
-    });
-});
 
 if (prefMasterToggle) {
     prefMasterToggle.addEventListener('click', () => {
@@ -3939,31 +5491,81 @@ if (prefSnowToggle) {
         saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
     });
 }
+document.getElementById('anim-mode-full')?.addEventListener('click', () => {
+    shinePrefs.animationMode = 'full';
+    saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+});
+document.getElementById('anim-mode-med')?.addEventListener('click', () => {
+    shinePrefs.animationMode = 'medium';
+    saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+});
+document.getElementById('anim-mode-off')?.addEventListener('click', () => {
+    shinePrefs.animationMode = 'off';
+    saveShinePrefs(); applyThemeAndSnowPrefs(); syncPrefsUI();
+});
 
-// إغلاق أي شاشة منبثقة بالضغط في المنطقة الداكنة خارج المربع
-[
-    taskModal, notifModal, envModal, storeModal, teamZoneModal,
-    myInventoryModal, teamInventoryModal, leaderboardModal,
-    leaderNotifModal, childProfileModal, pickerModal, preferencesModal, customAlertModal
-].forEach(modal => {
-    if (!modal) return;
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) {
-            if (modal === taskModal) {
-                closeTaskModalCleanly();
-                return;
+const handleBgmTrackClick = (trackKey, btnId) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+        shinePrefs.bgmTrack = trackKey;
+        saveShinePrefs();
+        syncPrefsUI();
+        ShineAudio.updateSettings(true);
+    });
+};
+handleBgmTrackClick('deck_the_halls', 'bgm-track-deck');
+handleBgmTrackClick('silent_night', 'bgm-track-silent');
+handleBgmTrackClick('jingle_bells', 'bgm-track-jingle');
+handleBgmTrackClick('o_christmas_tree', 'bgm-track-tree');
+
+const handleTouchPrefClick = (type, btnId) => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.addEventListener('click', () => {
+        shinePrefs.touchParticleType = type;
+        saveShinePrefs();
+        syncPrefsUI();
+        if (type !== 'off') {
+            const rect = btn.getBoundingClientRect();
+            spawnTouchParticles(rect.left + rect.width / 2, rect.top + rect.height / 2, 10);
+        }
+    });
+};
+handleTouchPrefClick('snow', 'touch-fx-snow');
+handleTouchPrefClick('stars', 'touch-fx-stars');
+handleTouchPrefClick('both', 'touch-fx-both');
+handleTouchPrefClick('off', 'touch-fx-off');
+
+// إغلاق التنبيهات البسيطة بالضغط خارجها فقط، أما الظرف فلا يغلق حتى يُفتح ويُستلم، والصفحات الكاملة تغلق من زرها فقط
+const envelopePopupModal = document.getElementById('envelope-popup-modal');
+if (envelopePopupModal) {
+    envelopePopupModal.addEventListener('click', (e) => {
+        if (e.target === envelopePopupModal) {
+            const content = envelopePopupModal.querySelector('.envelope-modal-content');
+            if (content) {
+                content.classList.remove('env-attention-shake');
+                void content.offsetWidth;
+                content.classList.add('env-attention-shake');
             }
-            modal.style.display = 'none';
-            if (modal === customAlertModal) {
-                const cancelBtn = document.getElementById('custom-alert-cancel-btn');
-                if (cancelBtn) cancelBtn.style.display = 'none';
+            ShineAudio.playBell(true);
+        }
+    });
+}
+if (customAlertModal) {
+    customAlertModal.addEventListener('click', (e) => {
+        if (e.target === customAlertModal) {
+            const cancelBtn = document.getElementById('custom-alert-cancel-btn');
+            if (!cancelBtn || cancelBtn.style.display === 'none') {
+                closeShineModal(customAlertModal);
             }
         }
     });
-});
+}
 
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', (e) => {
+        clearAllPressedStates(true);
         const clickedBtn = e.currentTarget;
         const parent = clickedBtn.closest('.leader-tabs');
         parent.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
@@ -3987,22 +5589,58 @@ document.addEventListener('contextmenu', (e) => {
     }
 });
 
-// تفاعل فوري بالضغط لكل العناصر والأيقونات مع عدم تداخل الأصوات عند وجود صوت مخصص للعنصر
+// تفاعل فوري بالضغط لكل العناصر والأيقونات مع تحرير تلقائي يمنع تعليق حالة الضغط بعد الخروج
 document.addEventListener('pointerdown', (e) => {
     ShineAudio.unlock();
-    const tapBtn = e.target.closest('button, .tab-btn, .prefs-tab-btn, .prefs-subtab-btn, .store-tab-btn, .inv-tab-btn, .festive-card, .icon-btn, .task-btn, .picker-row, .child-manage-card');
-    if (tapBtn && !tapBtn.disabled && !e.target.closest('input[type="range"]')) {
+    const isRangeInput = !!e.target.closest('input[type="range"]');
+    const tapBtn = e.target.closest('button, .tab-btn, .prefs-tab-btn, .prefs-subtab-btn, .store-tab-btn, .inv-tab-btn, .festive-card, .admin-hub-card, .icon-btn, .task-btn, .picker-row, .child-manage-card');
+    if (tapBtn && !tapBtn.disabled && !isRangeInput) {
         const hasOwnSound = !!tapBtn.closest('[data-own-sound="1"], .task-btn, .buy-btn, .approve-btn, #env-btn, #notif-btn, #leader-notif-btn, #submit-task-btn, #donate-btn, #test-bell-btn, #test-fx-btn');
         if (!hasOwnSound) {
             ShineAudio.playBell();
         }
     }
-    const el = e.target.closest('.stat-card, .level-container, .leader-info-box, .task-card, .mini-task, .notif-item, .inventory-item, .lb-item, .section-title, .main-logo, .festive-title, .festive-card, .icon-btn, button');
-    if (!el || el.disabled) return;
-    el.classList.remove('pop-feedback');
-    void el.offsetWidth; // trigger reflow for replayable pop animation
-    el.classList.add('pop-feedback');
-    setTimeout(() => el.classList.remove('pop-feedback'), 350);
+    if (isRangeInput) return;
+    const pressTarget = e.target.closest('button:not(:disabled), .tab-btn:not(:disabled), .prefs-tab-btn, .prefs-subtab-btn, .store-tab-btn, .inv-tab-btn, .festive-card, .admin-hub-card, .icon-btn:not(:disabled), .task-btn:not(:disabled), .buy-btn:not(:disabled), .approve-btn:not(:disabled), .reject-btn:not(:disabled), .child-manage-card, .picker-row, .stat-card, .level-container, .leader-info-box, .task-card, .mini-task, .notif-item, .inventory-item, .lb-item');
+    if (!pressTarget || pressTarget.disabled) return;
+    clearAllPressedStates(false);
+    activePressEl = pressTarget;
+    pressStartX = e.clientX;
+    pressStartY = e.clientY;
+    if ((shinePrefs.animationMode || 'full') !== 'off') {
+        pressTarget.classList.add('shine-pressed');
+    }
+    activePressTimer = setTimeout(() => clearAllPressedStates(false), 180);
+});
+
+document.addEventListener('pointermove', (e) => {
+    if (activePressEl && Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > 12) {
+        clearAllPressedStates(false);
+    }
+});
+
+document.addEventListener('pointerup', () => {
+    const releasedEl = activePressEl;
+    clearAllPressedStates(false);
+    if (
+        releasedEl &&
+        releasedEl.isConnected &&
+        !releasedEl.disabled &&
+        !releasedEl.classList.contains('festive-card') &&
+        (shinePrefs.animationMode || 'full') !== 'off'
+    ) {
+        releasedEl.classList.remove('pop-feedback');
+        void releasedEl.offsetWidth;
+        releasedEl.classList.add('pop-feedback');
+        setTimeout(() => releasedEl.classList.remove('pop-feedback'), 290);
+    }
+});
+
+document.addEventListener('pointercancel', () => clearAllPressedStates(false));
+document.addEventListener('scroll', () => clearAllPressedStates(false), { capture: true, passive: true });
+window.addEventListener('blur', () => clearAllPressedStates(true));
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearAllPressedStates(true);
 });
 // تفعيل روابط ومشاركات صفحة التحميل وبوابة التطبيق
 initPortalLinks();
