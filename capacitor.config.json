@@ -11,6 +11,12 @@
       "launchShowDuration": 1000,
       "backgroundColor": "#2d454b",
       "showSpinner": false
+    },
+    "LocalNotifications": {
+      "iconColor": "#ffb703"
+    },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
     }
   }
 }

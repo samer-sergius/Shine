@@ -61,10 +61,10 @@
             font-family: 'Cairo', sans-serif;
             color: var(--text-main);
             background:
-                radial-gradient(circle at 16% 10%, rgba(255, 183, 3, 0.14), transparent 38%),
-                radial-gradient(circle at 86% 16%, rgba(42, 157, 143, 0.22), transparent 42%),
-                radial-gradient(circle at 48% 92%, rgba(217, 4, 41, 0.13), transparent 48%),
-                linear-gradient(145deg, #061017 0%, #0d2430 38%, #12363e 70%, #1b1728 100%);
+                radial-gradient(circle at 15% 12%, rgba(255, 183, 3, 0.20), transparent 40%),
+                radial-gradient(circle at 86% 18%, rgba(42, 157, 143, 0.28), transparent 44%),
+                radial-gradient(circle at 50% 90%, rgba(217, 4, 41, 0.22), transparent 50%),
+                linear-gradient(155deg, #071923 0%, #0e343c 36%, #142a46 68%, #2e1121 100%);
             background-attachment: fixed;
             line-height: 1.8;
             overflow-x: hidden;
@@ -386,10 +386,10 @@
                 radial-gradient(1.2px 1.2px at 78% 12%, rgba(255, 209, 102, 0.7), transparent),
                 radial-gradient(1.4px 1.4px at 32% 64%, rgba(255, 255, 255, 0.55), transparent),
                 radial-gradient(1.5px 1.5px at 86% 72%, rgba(255, 209, 102, 0.6), transparent),
-                linear-gradient(155deg, rgba(18, 42, 54, 0.96) 0%, rgba(11, 25, 34, 0.97) 55%, rgba(22, 18, 32, 0.98) 100%);
+                linear-gradient(160deg, rgba(17, 54, 62, 0.94) 0%, rgba(12, 34, 52, 0.95) 48%, rgba(36, 17, 34, 0.96) 100%);
             border-radius: 26px;
             padding: 20px 13px 16px;
-            border: 1.5px solid rgba(255, 183, 3, 0.28);
+            border: 1.5px solid rgba(255, 183, 3, 0.30);
             text-align: right;
             color: #ffffff;
             overflow: hidden;
@@ -477,19 +477,30 @@
             width: 31px;
             height: 31px;
             border-radius: 9px;
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 183, 3, 0.28);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(42, 157, 143, 0.18) 55%, rgba(15, 35, 48, 0.65));
+            border: 1px solid rgba(255, 183, 3, 0.34);
             display: inline-flex;
             align-items: center;
             justify-content: center;
             font-size: 13.5px;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .mock-icon-btn:nth-child(1) {
+            background: linear-gradient(145deg, rgba(217, 4, 41, 0.32), rgba(255, 183, 3, 0.24), rgba(50, 12, 22, 0.68));
+            border-color: rgba(255, 183, 3, 0.48);
+        }
+
+        .mock-icon-btn:nth-child(2) {
+            background: linear-gradient(145deg, rgba(56, 189, 248, 0.30), rgba(99, 102, 241, 0.24), rgba(14, 30, 56, 0.68));
+            border-color: rgba(56, 189, 248, 0.48);
         }
 
         .mock-badge {
             position: absolute;
             top: -4px;
             right: -4px;
-            background: #d90429;
+            background: linear-gradient(135deg, #ff4d6d, #d90429);
             color: #fff;
             font-family: 'Montserrat', sans-serif;
             font-size: 8px;
@@ -543,6 +554,28 @@
             justify-content: center;
             gap: 7px;
             color: #fff;
+        }
+
+        .mock-stat-xp > span:first-child,
+        .mock-stat-coins > span:first-child {
+            width: 30px;
+            height: 30px;
+            border-radius: 9px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+        }
+
+        .mock-stat-xp > span:first-child {
+            background: linear-gradient(145deg, rgba(255, 209, 102, 0.36), rgba(42, 157, 143, 0.38));
+            border: 1px solid rgba(255, 209, 102, 0.48);
+        }
+
+        .mock-stat-coins > span:first-child {
+            background: linear-gradient(145deg, rgba(255, 183, 3, 0.34), rgba(217, 4, 41, 0.42));
+            border: 1px solid rgba(255, 183, 3, 0.48);
         }
 
         .mock-stat-num {
@@ -665,14 +698,34 @@
         }
 
         .mock-festive-card {
-            background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(10, 26, 35, 0.72));
-            border: 1.5px solid rgba(255, 183, 3, 0.36);
+            background: linear-gradient(145deg, rgba(255, 255, 255, 0.14), rgba(16, 46, 58, 0.80));
+            border: 1.5px solid rgba(255, 183, 3, 0.42);
             border-radius: 13px;
             padding: 7px 4px;
             text-align: center;
             font-size: 20px;
             line-height: 1.1;
             box-shadow: 0 6px 14px rgba(0, 0, 0, 0.32);
+        }
+
+        .mock-festive-card:nth-child(1) {
+            background: linear-gradient(145deg, rgba(217, 4, 41, 0.46), rgba(255, 183, 3, 0.26) 55%, rgba(88, 8, 22, 0.82));
+            border-color: rgba(255, 130, 120, 0.58);
+        }
+
+        .mock-festive-card:nth-child(2) {
+            background: linear-gradient(145deg, rgba(255, 183, 3, 0.44), rgba(245, 158, 11, 0.24) 55%, rgba(82, 46, 6, 0.80));
+            border-color: rgba(255, 209, 102, 0.62);
+        }
+
+        .mock-festive-card:nth-child(3) {
+            background: linear-gradient(145deg, rgba(42, 157, 143, 0.46), rgba(16, 185, 129, 0.24) 55%, rgba(10, 54, 46, 0.84));
+            border-color: rgba(46, 196, 182, 0.58);
+        }
+
+        .mock-festive-card:nth-child(4) {
+            background: linear-gradient(145deg, rgba(56, 189, 248, 0.44), rgba(99, 102, 241, 0.28) 55%, rgba(18, 36, 74, 0.84));
+            border-color: rgba(56, 189, 248, 0.58);
         }
 
         /* Secondary In-App Kid Screens inside Phones */
@@ -808,8 +861,8 @@
         }
 
         .showcase-scope.preview-light .shine-screen {
-            background: linear-gradient(165deg, #ffffff 0%, #f5faff 55%, #fff7fa 100%);
-            border: 1.5px solid rgba(56, 189, 248, 0.35);
+            background: linear-gradient(165deg, #e7f6ff 0%, #f1fcf8 38%, #fff9eb 72%, #ffedf2 100%);
+            border: 1.5px solid rgba(56, 189, 248, 0.38);
             color: #102a23;
             padding-top: 16px;
         }
@@ -881,6 +934,30 @@
             background-clip: padding-box, border-box;
             color: #102a23;
             box-shadow: 0 5px 12px rgba(16, 42, 35, 0.08);
+        }
+
+        .showcase-scope.preview-light .mock-icon-btn:nth-child(1) {
+            background-image: linear-gradient(145deg, #fff1f3, #ffefd4), var(--candy-stripes);
+        }
+
+        .showcase-scope.preview-light .mock-icon-btn:nth-child(2) {
+            background-image: linear-gradient(145deg, #eaf6ff, #ecebff), var(--candy-stripes);
+        }
+
+        .showcase-scope.preview-light .mock-festive-card:nth-child(1) {
+            background-image: linear-gradient(145deg, #fff0f3 0%, #ffe6cc 100%), var(--candy-stripes);
+        }
+
+        .showcase-scope.preview-light .mock-festive-card:nth-child(2) {
+            background-image: linear-gradient(145deg, #fff9d9 0%, #ffe7a3 100%), var(--candy-stripes);
+        }
+
+        .showcase-scope.preview-light .mock-festive-card:nth-child(3) {
+            background-image: linear-gradient(145deg, #e7fbf6 0%, #cff5ea 100%), var(--candy-stripes);
+        }
+
+        .showcase-scope.preview-light .mock-festive-card:nth-child(4) {
+            background-image: linear-gradient(145deg, #e8f5ff 0%, #e7e8ff 100%), var(--candy-stripes);
         }
 
         .showcase-scope.preview-light .mock-env-card,
@@ -1003,6 +1080,34 @@
             text-align: right;
         }
 
+        .mock-hub-card > span:first-child {
+            width: 32px;
+            height: 32px;
+            min-width: 32px;
+            border-radius: 9px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px !important;
+            border: 1px solid rgba(255, 183, 3, 0.36);
+            box-shadow: 0 3px 8px rgba(0, 0, 0, 0.22);
+        }
+
+        .mock-hub-card:nth-of-type(1) > span:first-child {
+            background: linear-gradient(145deg, rgba(255, 183, 3, 0.32), rgba(217, 4, 41, 0.34));
+            border-color: rgba(255, 183, 3, 0.44);
+        }
+
+        .mock-hub-card:nth-of-type(2) > span:first-child {
+            background: linear-gradient(145deg, rgba(42, 157, 143, 0.36), rgba(16, 185, 129, 0.26));
+            border-color: rgba(46, 196, 182, 0.44);
+        }
+
+        .mock-hub-card:nth-of-type(3) > span:first-child {
+            background: linear-gradient(145deg, rgba(56, 189, 248, 0.34), rgba(99, 102, 241, 0.30));
+            border-color: rgba(56, 189, 248, 0.44);
+        }
+
         .mock-hub-card h4 {
             margin: 0 0 1px;
             font-size: 11px;
@@ -1022,6 +1127,21 @@
             background-image: linear-gradient(145deg, #ffffff, #f8fbff), var(--candy-stripes);
             background-origin: padding-box, border-box;
             background-clip: padding-box, border-box;
+        }
+
+        .showcase-scope.preview-light .mock-hub-card:nth-of-type(1) > span:first-child {
+            background: linear-gradient(145deg, #fff3da, #ffe0e6);
+            border-color: rgba(217, 4, 41, 0.24);
+        }
+
+        .showcase-scope.preview-light .mock-hub-card:nth-of-type(2) > span:first-child {
+            background: linear-gradient(145deg, #e2fbf4, #d2f3ea);
+            border-color: rgba(22, 122, 100, 0.24);
+        }
+
+        .showcase-scope.preview-light .mock-hub-card:nth-of-type(3) > span:first-child {
+            background: linear-gradient(145deg, #e4f3ff, #e6e7ff);
+            border-color: rgba(2, 132, 199, 0.24);
         }
 
         .showcase-scope.preview-light .mock-hub-card h4 {
@@ -1755,8 +1875,8 @@
                                 <div class="mock-hub-card">
                                     <span style="font-size:20px; min-width:26px; text-align:center;">✨</span>
                                     <div>
-                                        <h4>الانيميشن وتأثير اللمس</h4>
-                                        <p>اختيار ثلج ❄️ أو نجوم ✨ تحت إصبعك عند اللمس</p>
+                                        <h4>الانيميشن والاهتزاز واللمس</h4>
+                                        <p>ثلج ❄️ أو نجوم ✨ تحت إصبعك + اهتزاز تفاعلي 📳</p>
                                     </div>
                                 </div>
 

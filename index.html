@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=17">
+    <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -184,6 +184,14 @@
                     </div>
                 </div>
 
+                <div class="admin-hub-card" onclick="openLeaderSubView('tab-push-notifs')">
+                    <span class="hub-card-icon">📢</span>
+                    <div class="hub-card-info">
+                        <h4>إرسال إشعارات للأبطال (Push)</h4>
+                        <p>إشعار نظام فوري على موبايل الطفل (هدية، خصم، أو رسالة)</p>
+                    </div>
+                </div>
+
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-purchases')">
                     <span class="hub-card-icon">🛍️</span>
                     <div class="hub-card-info">
@@ -270,6 +278,40 @@
                 </div>
             </div>
 
+            <div id="tab-push-notifs" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
+                    <h3>إرسال إشعارات (Push) 📢</h3>
+                </div>
+                <div class="admin-section">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام يصل لموبايل الطفل حتى والتطبيق مغلق (طالما متصل بالإنترنت). إشعار الفرقة يستخدم القناة المجانية (Topic) بدون أي استهلاك إضافي! ⚡</p>
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
+                    <select id="leader-push-target" onchange="toggleLeaderPushTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                        <option value="child">طفل محدد من الفرقة 👤</option>
+                        <option value="team">الفرقة كاملة (Topic مجاني) 🏰</option>
+                    </select>
+
+                    <div id="leader-push-child-wrapper" style="margin-bottom:10px;">
+                        <select id="leader-push-child-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الطفل...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الإشعار:</label>
+                    <div style="display:flex; gap:6px; margin-bottom:10px;">
+                        <button type="button" class="leader-push-cat-btn active" onclick="switchPushCategory('leader', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">🎁 هدية / مكافأة</button>
+                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">⚠️ خصم / تنبيه</button>
+                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">📢 رسالة عامة</button>
+                    </div>
+
+                    <input type="text" id="leader-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: 🎁 مبروك! جالك ظرف هدية جديدة)">
+                    <textarea id="leader-push-body" rows="3" maxlength="350" placeholder="نص الإشعار الذي سيظهر على شاشة الطفل..."></textarea>
+
+                    <button type="button" id="leader-push-send-btn" onclick="sendPushNotificationSection('leader', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;">إرسال الإشعار الآن 📢🚀</button>
+                    <div id="leader-push-feedback" style="margin-top:10px; font-size:12.5px; display:none;"></div>
+                </div>
+            </div>
+
             <div id="tab-purchases" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
                     <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
@@ -320,13 +362,21 @@
                         <p>تسليم طلبات السوق الشخصي وسوق الفرق للأبطال</p>
                     </div>
                 </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-security-requests')">
+                    <span class="hub-card-icon">🔐</span>
+                    <div class="hub-card-info">
+                        <h4>طلبات الأجهزة وكلمات المرور</h4>
+                        <p>مراجعة طلبات تغيير الجهاز وفك الارتباط وطلبات تغيير الكود السري</p>
+                    </div>
+                    <span id="super-security-requests-badge" class="hub-badge" style="display:none;">0</span>
+                </div>
 
                 <div class="hub-category-title">👥 الأبطال والفرق والقادة</div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-children')">
                     <span class="hub-card-icon">👧</span>
                     <div class="hub-card-info">
                         <h4>إدارة الأبطال</h4>
-                        <p>إضافة طفل، بحث، تعديل البيانات والأكواد السرية</p>
+                        <p>إضافة طفل، عرض كلمة المرور، وتعديل البيانات وحالة الجهاز</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-envelopes')">
@@ -334,6 +384,13 @@
                     <div class="hub-card-info">
                         <h4>إرسال الظروف والهدايا 🎁</h4>
                         <p>إرسال ظرف خاص لطفل أو لفرقة كاملة مع فتح جماعي</p>
+                    </div>
+                </div>
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-push-notifs')">
+                    <span class="hub-card-icon">📢</span>
+                    <div class="hub-card-info">
+                        <h4>إرسال إشعارات النظام (Push)</h4>
+                        <p>إشعار فوري للجميع أو لفرقة أو لطفل عبر Firebase Messaging</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-teams')">
@@ -487,6 +544,65 @@
                     <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-subtle);">
                     <h4 style="margin:0 0 10px 0;">سجل الظروف المرسلة مؤخراً:</h4>
                     <div id="super-envelopes-history"></div>
+                </div>
+            </div>
+
+            <div id="super-tab-push-notifs" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>إرسال إشعارات (Push) 📢</h3>
+                </div>
+                <div class="admin-section">
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام فوري لهواتف الأبطال (يعمل حتى والتطبيق مقفول طالما الإنترنت مفتوح). الرسائل الجماعية تستخدم Topics مجانية بأقل استهلاك لقاعدة البيانات! ⚡</p>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
+                    <select id="super-push-target" onchange="toggleSuperPushTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                        <option value="all">جميع الأبطال (Topic عام موفّر) 🌟</option>
+                        <option value="team">فرقة معينة (Topic فرقة) 🏰</option>
+                        <option value="child">طفل محدد (جهاز واحد) 👤</option>
+                    </select>
+
+                    <div id="super-push-team-wrapper" style="display:none; margin-bottom:10px;">
+                        <select id="super-push-team-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الفرقة...</option>
+                        </select>
+                    </div>
+
+                    <div id="super-push-child-wrapper" style="display:none; margin-bottom:10px;">
+                        <select id="super-push-child-select" style="width:100%; padding:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
+                            <option value="">اختر الطفل...</option>
+                        </select>
+                    </div>
+
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الإشعار:</label>
+                    <div style="display:flex; gap:6px; margin-bottom:10px;">
+                        <button type="button" class="super-push-cat-btn active" onclick="switchPushCategory('super', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">🎁 هدية / مكافأة</button>
+                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">⚠️ خصم / تنبيه</button>
+                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">📢 رسالة عامة</button>
+                    </div>
+
+                    <input type="text" id="super-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: 🎁 مفاجأة من القائد الأعلى!)">
+                    <textarea id="super-push-body" rows="3" maxlength="350" placeholder="نص الإشعار الذي سيظهر على موبايل الطفل..."></textarea>
+
+                    <button type="button" id="super-push-send-btn" onclick="sendPushNotificationSection('super', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;">إرسال الإشعار الفوري 📢🚀</button>
+                    <div id="super-push-feedback" style="margin-top:10px; font-size:12.5px; display:none;"></div>
+                </div>
+            </div>
+
+            <div id="super-tab-security-requests" class="tab-content" style="display: none;">
+                <div class="admin-subview-nav">
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
+                    <h3>طلبات الأجهزة وكلمات المرور 🔐</h3>
+                </div>
+                <div style="display:flex; gap:6px; margin-bottom:12px;">
+                    <button type="button" id="sec-tab-devices-btn" class="store-tab-btn active" onclick="switchSecurityRequestsTab('devices', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">📱 طلبات تغيير الجهاز <span id="sec-dev-count-pill"></span></button>
+                    <button type="button" id="sec-tab-pins-btn" class="store-tab-btn" onclick="switchSecurityRequestsTab('passwords', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">🔑 طلبات تغيير الكود <span id="sec-pin-count-pill"></span></button>
+                </div>
+                <div id="super-device-requests-wrap">
+                    <div id="super-device-requests-list"></div>
+                </div>
+                <div id="super-password-requests-wrap" style="display:none;">
+                    <div id="super-password-requests-list"></div>
                 </div>
             </div>
 
@@ -717,6 +833,9 @@
                     <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">ملاحظات التحديث (ما الجديد في هذا الإصدار؟):</label>
                     <textarea id="site-apk-notes-input" rows="3" placeholder="اكتب هنا الحاجات الجديدة في التحديث ده..."></textarea>
 
+                    <label style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">رابط خادم الـ Push والإحصائيات للـ APK (اختياري):</label>
+                    <input type="text" id="site-api-base-input" dir="ltr" placeholder="https://your-shine-server.run.app">
+
                     <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
                         <button type="button" id="save-site-config-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); margin:0;">حفظ للتجربة فقط (لا يظهر للشباب) 🧪</button>
                         <button type="button" id="publish-live-release-btn" style="background:var(--xmas-gold); color:#000; font-weight:bold; margin:0;">اعتماد ونشر هذا الإصدار لكل الشباب الآن 🚀</button>
@@ -822,6 +941,22 @@
                         <div class="hub-card-info">
                             <h4>الانيميشن وتأثير اللمس</h4>
                             <p>تحديد سرعة الحركة وشكل الثلج أو النجوم تحت إصبعك</p>
+                        </div>
+                    </div>
+
+                    <div class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-reminders')">
+                        <span class="hub-card-icon">⏰</span>
+                        <div class="hub-card-info">
+                            <h4>تذكير المهام الأسبوعي</h4>
+                            <p>حدد وعدّل ميعاد كل يوم في الأسبوع على موبايلك بدون نت</p>
+                        </div>
+                    </div>
+
+                    <div class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-account')">
+                        <span class="hub-card-icon">🔐</span>
+                        <div class="hub-card-info">
+                            <h4>الحساب وتغيير كلمة المرور</h4>
+                            <p>حالة ربط الجهاز وتقديم طلب تغيير الكود السري للقائد الأعلى</p>
                         </div>
                     </div>
 
@@ -963,6 +1098,62 @@
                             <button type="button" id="touch-fx-off" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">🚫 بدون تأثير لمس</button>
                         </div>
                     </div>
+
+                    <div class="pref-card">
+                        <div class="pref-row">
+                            <div>
+                                <span class="pref-label">الاهتزاز التفاعلي (Vibration) 📳</span>
+                                <span class="pref-sub">اهتزازات خفيفة وحيوية مع الأزرار، الهدايا، والخصومات</span>
+                            </div>
+                            <button type="button" id="pref-vibration-toggle" class="pref-toggle-btn on">شغال ✅</button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. صفحة تذكير المهام الأسبوعي للطفل (ميعاد خاص لكل يوم، جدولة محلية بدون نت، ولا يمكن إلغاؤه) -->
+                <div id="prefs-sub-reminders" class="prefs-subview tab-content" style="display:none;">
+                    <div class="admin-subview-nav">
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
+                        <h3>تذكير المهام الأسبوعي ⏰</h3>
+                    </div>
+
+                    <div class="pref-card">
+                        <div id="pref-reminder-summary" style="font-size:12.5px; color:var(--xmas-gold-text); font-weight:700; margin-bottom:6px; line-height:1.6;">لم يتم تحديد مواعيد للأسبوع الحالي بعد</div>
+                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 8px 0; line-height:1.5;">حدد ميعاد خاص لكل يوم من أيام الأسبوع. تقدر تغيّر أي ميعاد في أي وقت براحتك، لكن مينفعش تلغي التذكير أو تخرج قبل تحديد الـ 7 أيام 📴🔔</p>
+
+                        <div id="pref-reminder-progress" class="day-times-progress">تم تحديد 0 من 7 أيام</div>
+                        <div id="pref-reminder-days" class="day-time-rows-list"></div>
+
+                        <button type="button" id="pref-save-reminder-btn" class="prefs-test-primary-btn" style="margin-top:12px;">حفظ وتحديث مواعيد الأسبوع ✅</button>
+                        <button type="button" id="pref-test-reminder-btn" class="prefs-test-secondary-btn">تجربة إشعار التذكير الآن 🔔</button>
+                    </div>
+                </div>
+
+                <!-- 5. صفحة الحساب وتغيير كلمة المرور للطفل -->
+                <div id="prefs-sub-account" class="prefs-subview tab-content" style="display:none;">
+                    <div class="admin-subview-nav">
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
+                        <h3>الحساب وكلمة المرور 🔐</h3>
+                    </div>
+
+                    <div class="pref-card">
+                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:6px; color:var(--xmas-gold-text);">بيانات الحماية على الجهاز 📱</div>
+                        <div style="font-size:12.5px; color:var(--text-main); line-height:1.7;">
+                            <div>البطل: <strong id="pref-account-name">-</strong> • الفريق: <strong id="pref-account-team">-</strong></div>
+                            <div>حالة قفل الجهاز: <strong id="pref-device-lock-status" style="color:var(--xmas-success);">مربوط بهذا الجهاز 🔒</strong></div>
+                            <div style="font-size:11px; color:var(--text-soft);">معرّف الجهاز: <span id="pref-device-id-short" dir="ltr">-</span></div>
+                        </div>
+                    </div>
+
+                    <div class="pref-card">
+                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:4px; color:var(--xmas-sky);">طلب تغيير كلمة المرور (PIN) 🔑</div>
+                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 10px 0;">اكتب كلمة المرور الجديدة المطلوبة وسيتم إرسال الطلب للقائد الأعلى لمراجعته وتفعيله.</p>
+                        <input type="text" id="pref-new-pin-input" maxlength="10" placeholder="كلمة المرور الجديدة (4 أرقام على الأقل)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
+                        <input type="text" id="pref-confirm-pin-input" maxlength="10" placeholder="تأكيد كلمة المرور الجديدة" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
+                        <input type="text" id="pref-pin-reason-input" maxlength="120" placeholder="سبب التغيير (اختياري)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
+                        <button type="button" id="pref-submit-pin-req-btn" class="prefs-test-primary-btn" style="margin-top:0;">إرسال طلب تغيير كلمة المرور 📤</button>
+                        <div id="pref-pin-req-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1003,6 +1194,40 @@
         </div>
     </div>
 
+    <!-- مودال تذكير المهام الأسبوعي الإلزامي (ميعاد خاص لكل يوم ولا يُغلق إلا بعد تحديد الـ 7 أيام) -->
+    <div id="weekly-reminder-modal" style="display:none;">
+        <div class="modal-content envelope-modal-content" id="weekly-reminder-card">
+            <div class="env-sender-pill" style="background:rgba(42,157,143,0.22); border-color:var(--xmas-green); color:#a7f3d0;">⏰ تذكير المهام الأسبوعي الإلزامي</div>
+            <h3 style="margin:6px 0 6px; color:var(--xmas-gold-text); font-size:19px;">حدد ميعاد لكل يوم في الأسبوع! 🌟</h3>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px; line-height:1.5;">اختار ميعاد مناسب لكل يوم على حدة — التنبيه يشتغل محلياً حتى بدون نت، وممكن تعدّله بعدين من الإعدادات لكن مينفعش تلغيه 📴</p>
+
+            <div id="weekly-modal-progress" class="day-times-progress">تم تحديد 0 من 7 أيام</div>
+            <div id="weekly-modal-days" class="day-time-rows-list"></div>
+
+            <button type="button" id="weekly-modal-confirm-btn" class="env-claim-btn" style="margin-top:14px;">تأكيد وتفعيل مواعيد الأسبوع (7 أيام) ⏰✅</button>
+        </div>
+    </div>
+
+    <!-- مودال قفل الحساب وطلب فتح جهاز جديد -->
+    <div id="device-lock-modal" style="display:none;">
+        <div class="modal-content envelope-modal-content deduction-theme" style="max-width:390px;">
+            <div class="env-sender-pill" style="background:rgba(230,57,70,0.25); border-color:#e63946; color:#ffb3c1;">🔒 الحساب مربوط بجهاز آخر</div>
+            <h3 style="margin:6px 0 6px; color:#ff8fa3; font-size:18px;">ممنوع الدخول من جهاز مختلف</h3>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px; line-height:1.55;">لحماية حسابك، كل بطل مسموح له بفتح حسابه من جهاز واحد فقط. لو غيرت موبايلك، تقدر تبعت طلب للقائد الأعلى يفتحلك الجهاز الجديد.</p>
+
+            <div style="background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:10px; padding:10px; margin-bottom:10px; text-align:right; font-size:12px; line-height:1.6;">
+                <div>البطل: <strong id="lock-child-name">-</strong></div>
+                <div>الجهاز المسجل حالياً: <strong id="lock-old-device-label">-</strong></div>
+                <div>هذا الجهاز الجديد: <strong id="lock-new-device-label" style="color:var(--xmas-sky);">-</strong></div>
+            </div>
+
+            <input type="text" id="lock-request-reason" maxlength="150" placeholder="سبب تغيير الجهاز (مثال: غيرت موبايلي / بفتح من جهاز جديد)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
+            <button type="button" id="lock-request-submit-btn" style="background:var(--xmas-red); color:#fff; width:100%; padding:12px; border:none; border-radius:12px; font-weight:800; cursor:pointer;">إرسال طلب فتح الحساب على هذا الجهاز 📤</button>
+            <div id="lock-request-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
+            <button type="button" id="close-device-lock-btn" style="background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); width:100%; padding:10px; border-radius:10px; margin-top:8px; font-weight:700; cursor:pointer;">رجوع</button>
+        </div>
+    </div>
+
     <!-- مودال الرسايل المخصصة (بدل رسايل المتصفح) -->
     <div id="custom-alert-modal">
         <div class="modal-content" style="max-width: 310px;">
@@ -1011,6 +1236,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=16"></script>
+    <script type="module" src="app.js?v=19"></script>
 </body>
 </html>
