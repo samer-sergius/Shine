@@ -2445,6 +2445,18 @@ async function initChildPushNotifications(childId, childTeam, options = {}) {
                     triggerHaptic('open', true);
                     ShineAudio.playBell(true);
                 }
+                const localNotifs = window.Capacitor?.Plugins?.LocalNotifications;
+                if (localNotifs && (notif?.title || notif?.body)) {
+                    localNotifs.schedule({
+                        notifications: [{
+                            id: Math.floor(2000 + (Date.now() % 100000)),
+                            title: notif.title || 'SHINE 🎄',
+                            body: notif.body || 'لديك إشعار جديد!',
+                            schedule: { at: new Date(Date.now() + 200), allowWhileIdle: true },
+                            channelId: 'shine_push_alerts'
+                        }]
+                    }).catch(() => {});
+                }
                 checkUnreadNotifications();
                 checkEnvelopes();
             });

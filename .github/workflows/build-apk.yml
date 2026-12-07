@@ -139,7 +139,7 @@ jobs:
             cp icon-512.png assets/splash.png
           fi
 
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/local-notifications @capacitor/push-notifications @capacitor/device
+          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/app @capacitor/local-notifications @capacitor/push-notifications @capacitor/device
           rm -rf android
           npx cap add android
           npx @capacitor/assets generate --android \
@@ -183,6 +183,22 @@ jobs:
           '
 
           npx cap sync android
+
+          node -e '
+            const fs = require("fs");
+            const pluginsFile = "android/app/src/main/assets/capacitor.plugins.json";
+            if (!fs.existsSync(pluginsFile)) {
+              throw new Error("Missing capacitor.plugins.json after npx cap sync android!");
+            }
+            const plugins = JSON.parse(fs.readFileSync(pluginsFile, "utf8"));
+            const pkgs = plugins.map(p => p.pkg);
+            console.log("Registered Capacitor Android plugins:", pkgs);
+            for (const reqPkg of ["@capacitor/push-notifications", "@capacitor/local-notifications", "@capacitor/device"]) {
+              if (!pkgs.includes(reqPkg)) {
+                throw new Error(`Required Capacitor plugin missing from APK: ${reqPkg}`);
+              }
+            }
+          '
 
           cp shine-debug.keystore android/app/shine-debug.keystore
           test -f android/app/shine-debug.keystore
