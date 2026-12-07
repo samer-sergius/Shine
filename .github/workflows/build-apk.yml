@@ -17,6 +17,8 @@ on:
       - 'icon-512.png'
       - 'capacitor.config.json'
       - 'release-notes.json'
+      - 'sw.js'
+      - 'package.json'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -34,7 +36,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Set up Java 21
         uses: actions/setup-java@v4
@@ -139,7 +141,7 @@ jobs:
             cp icon-512.png assets/splash.png
           fi
 
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/assets @capacitor/app @capacitor/local-notifications @capacitor/push-notifications @capacitor/device
+          npm install @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.5 @capacitor/app@^7.0.0 @capacitor/local-notifications@^7.0.0 @capacitor/push-notifications@^7.0.0 @capacitor/device@^7.0.0
           rm -rf android
           npx cap add android
           npx @capacitor/assets generate --android \
@@ -149,10 +151,12 @@ jobs:
             --splashBackgroundColorDark '#2d454b' || true
 
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
             node -e '
               const fs = require("fs");
-              const gs = JSON.parse(fs.readFileSync("android/app/google-services.json", "utf8"));
+              const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+              if (!raw) process.exit(0);
+              const gs = JSON.parse(raw);
+              fs.writeFileSync("android/app/google-services.json", JSON.stringify(gs, null, 2), "utf8");
               const pkgs = (gs.client || []).map(c => c?.client_info?.android_client_info?.package_name).filter(Boolean);
               console.log("Injected android/app/google-services.json. Packages:", pkgs);
               if (!pkgs.includes("com.shine.app")) {
@@ -193,7 +197,7 @@ jobs:
             const plugins = JSON.parse(fs.readFileSync(pluginsFile, "utf8"));
             const pkgs = plugins.map(p => p.pkg);
             console.log("Registered Capacitor Android plugins:", pkgs);
-            for (const reqPkg of ["@capacitor/push-notifications", "@capacitor/local-notifications", "@capacitor/device"]) {
+            for (const reqPkg of ["@capacitor/push-notifications", "@capacitor/local-notifications", "@capacitor/device", "@capacitor/app"]) {
               if (!pkgs.includes(reqPkg)) {
                 throw new Error(`Required Capacitor plugin missing from APK: ${reqPkg}`);
               }
@@ -215,7 +219,7 @@ jobs:
 
       - name: Fix Kotlin Duplicate Classes
         run: |
-          printf '\nallprojects {\n    configurations.all {\n        resolutionStrategy {\n            force "org.jetbrains.kotlin:kotlin-stdlib:1.9.22"\n            force "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.22"\n        }\n    }\n}\n' >> android/build.gradle
+          printf '\nallprojects {\n    configurations.all {\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"\n    }\n}\n' >> android/build.gradle
 
       - name: Build and verify update-compatible Android APK
         run: |
