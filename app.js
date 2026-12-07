@@ -2244,29 +2244,94 @@ if ('serviceWorker' in navigator && !isCapacitorNativeApp() && window.location.p
 }
 
 let pushListenersBound = false;
-async function syncFcmTokenAndTopicsIfNeeded(childId, childTeam, token) {
+let pushForceSyncNextToken = false;
+let pushRegistrationTimeout = null;
+let pushDiagnosticState = {
+    status: 'idle', // 'idle' | 'registering' | 'active' | 'denied' | 'unsupported' | 'error'
+    reason: '',
+    tokenPreview: '',
+    topics: [],
+    updatedAt: 0
+};
+
+function refreshChildPushStatusUI() {
+    const statusEl = document.getElementById('pref-push-status');
+    const detailEl = document.getElementById('pref-push-detail');
+    if (!statusEl) return;
+
+    const st = pushDiagnosticState.status;
+    const hasDbToken = Boolean(currentChildDataCache?.fcmToken);
+
+    if (st === 'active') {
+        statusEl.innerText = 'مفعّل ومسجل على هذا الجهاز 📲✅';
+        statusEl.style.color = 'var(--xmas-success)';
+        if (detailEl) {
+            const topicsTxt = pushDiagnosticState.topics?.length ? ` • القنوات: ${pushDiagnosticState.topics.length}` : '';
+            detailEl.innerText = `معرّف الإشعارات: ${pushDiagnosticState.tokenPreview || 'مسجل'}${topicsTxt}`;
+        }
+    } else if (st === 'registering') {
+        statusEl.innerText = 'جاري ربط الجهاز بخدمة الإشعارات... ⏳';
+        statusEl.style.color = 'var(--xmas-gold-text)';
+        if (detailEl) detailEl.innerText = 'يتم طلب رمز الإشعارات من Firebase الآن.';
+    } else if (st === 'denied') {
+        statusEl.innerText = 'مغلق من صلاحيات الجهاز 🔕';
+        statusEl.style.color = '#ff8fa3';
+        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'اسمح بصلاحية الإشعارات من إعدادات الموبايل للتطبيق.';
+    } else if (st === 'error') {
+        statusEl.innerText = 'فشل ربط الجهاز بالإشعارات ❌';
+        statusEl.style.color = '#ff8fa3';
+        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'تأكد أن التطبيق هو النسخة الأصلية (وليس App Clone) وبُني بملف google-services.json.';
+    } else if (st === 'unsupported') {
+        statusEl.innerText = hasDbToken ? 'مسجل من تطبيق أندرويد سابق 📲 (الجلسة الحالية ويب)' : 'غير متاح في المتصفح 🌐';
+        statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
+        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'إشعارات Push الفورية تعمل عند الدخول من تطبيق الأندرويد (SHINE APK الأصلي).';
+    } else {
+        statusEl.innerText = hasDbToken ? 'مسجل في قاعدة البيانات 📲' : 'لم يتم تسجيل الجهاز بعد 🔕';
+        statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
+        if (detailEl) detailEl.innerText = hasDbToken ? 'اضغط زر الفحص بالأسفل لتأكيد الربط على هذا الجهاز.' : 'اضغط زر الفحص لإعادة محاولة ربط الإشعارات.';
+    }
+}
+
+async function syncFcmTokenAndTopicsIfNeeded(childId, childTeam, token, forceSync = false) {
     if (!childId || !token) return;
     const metaKey = `shine_fcm_meta_${childId}`;
     let prev = null;
     try { prev = JSON.parse(localStorage.getItem(metaKey) || 'null'); } catch {}
     const cleanTeam = childTeam || '';
-    if (prev && prev.token === token && prev.team === cleanTeam) {
+    const dbHasSameToken = Boolean(currentChildDataCache && currentChildDataCache.fcmToken === token);
+
+    if (!forceSync && prev && prev.token === token && prev.team === cleanTeam && dbHasSameToken) {
+        pushDiagnosticState = {
+            status: 'active',
+            reason: 'الجهاز مربوط وجاهز لاستقبال الإشعارات',
+            tokenPreview: `${token.slice(0, 10)}...${token.slice(-4)}`,
+            topics: Array.isArray(prev.topics) ? prev.topics : [],
+            updatedAt: Date.now()
+        };
+        refreshChildPushStatusUI();
         return; // Zero DB writes & zero API calls if nothing changed!
     }
 
+    let subscribedTopics = Array.isArray(prev?.topics) ? prev.topics : [];
     try {
-        if (!prev || prev.token !== token) {
+        if (forceSync || !prev || prev.token !== token || !dbHasSameToken) {
             await updateDoc(doc(db, "Children", childId), {
                 fcmToken: token,
                 fcmUpdatedAt: new Date()
             });
+            if (currentChildDataCache) {
+                currentChildDataCache.fcmToken = token;
+            }
             setDoc(doc(db, "Settings", "NotificationsStats"), {
                 dbOpsCount: increment(1)
             }, { merge: true }).catch(() => {});
         }
+        if (!cachedSiteApiBaseUrl) {
+            await loadSettings().catch(() => {});
+        }
         const subUrl = getShineApiUrl('/api/push/subscribe-topic');
         if (subUrl) {
-            await fetch(subUrl, {
+            const subRes = await fetch(subUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -2274,20 +2339,57 @@ async function syncFcmTokenAndTopicsIfNeeded(childId, childTeam, token) {
                     childId,
                     oldTeamName: prev?.team || ''
                 })
-            }).catch(() => {});
+            }).catch(() => null);
+            if (subRes && subRes.ok) {
+                const subJson = await subRes.json().catch(() => null);
+                if (subJson && Array.isArray(subJson.topics)) {
+                    subscribedTopics = subJson.topics;
+                }
+            }
         }
         try {
-            localStorage.setItem(metaKey, JSON.stringify({ token, team: cleanTeam, ts: Date.now() }));
+            localStorage.setItem(metaKey, JSON.stringify({ token, team: cleanTeam, topics: subscribedTopics, ts: Date.now() }));
         } catch {}
+        pushDiagnosticState = {
+            status: 'active',
+            reason: 'تم ربط الجهاز وتحديث قاعدة البيانات بنجاح',
+            tokenPreview: `${token.slice(0, 10)}...${token.slice(-4)}`,
+            topics: subscribedTopics,
+            updatedAt: Date.now()
+        };
+        refreshChildPushStatusUI();
     } catch (e) {
+        pushDiagnosticState = {
+            status: 'error',
+            reason: `تعذر حفظ رمز الإشعارات في القاعدة: ${e?.message || 'تحقق من الإنترنت'}`,
+            tokenPreview: `${token.slice(0, 8)}...`,
+            topics: [],
+            updatedAt: Date.now()
+        };
+        refreshChildPushStatusUI();
         console.warn("FCM token sync skipped:", e?.message || e);
     }
 }
 
-async function initChildPushNotifications(childId, childTeam) {
+async function initChildPushNotifications(childId, childTeam, options = {}) {
     if (!childId) return;
+    const forceSync = Boolean(options?.forceSync);
     const pushPlugin = window.Capacitor?.Plugins?.PushNotifications;
-    if (!pushPlugin) return;
+    if (!pushPlugin) {
+        pushDiagnosticState = {
+            status: 'unsupported',
+            reason: isCapacitorNativeApp()
+                ? 'إضافة PushNotifications غير مدمجة في هذه النسخة من الـ APK (يلزم تحديث الـ APK لآخر إصدار).'
+                : 'أنت فاتح من المتصفح وليس تطبيق الـ APK؛ إشعارات النظام الفورية تعمل داخل تطبيق الأندرويد الأصلي فقط.',
+            tokenPreview: '',
+            topics: [],
+            updatedAt: Date.now()
+        };
+        refreshChildPushStatusUI();
+        return;
+    }
+
+    if (forceSync) pushForceSyncNextToken = true;
 
     try {
         if (typeof pushPlugin.createChannel === 'function') {
@@ -2304,9 +2406,32 @@ async function initChildPushNotifications(childId, childTeam) {
         if (!pushListenersBound) {
             pushListenersBound = true;
             pushPlugin.addListener('registration', (regToken) => {
-                if (regToken && regToken.value && currentChildId) {
-                    syncFcmTokenAndTopicsIfNeeded(currentChildId, currentChildTeam, regToken.value);
+                if (pushRegistrationTimeout) {
+                    clearTimeout(pushRegistrationTimeout);
+                    pushRegistrationTimeout = null;
                 }
+                if (regToken && regToken.value && currentChildId) {
+                    const shouldForce = pushForceSyncNextToken;
+                    pushForceSyncNextToken = false;
+                    syncFcmTokenAndTopicsIfNeeded(currentChildId, currentChildTeam, regToken.value, shouldForce);
+                }
+            });
+            pushPlugin.addListener('registrationError', (err) => {
+                if (pushRegistrationTimeout) {
+                    clearTimeout(pushRegistrationTimeout);
+                    pushRegistrationTimeout = null;
+                }
+                pushForceSyncNextToken = false;
+                const rawErr = err?.error || err?.message || (typeof err === 'string' ? err : JSON.stringify(err || {}));
+                pushDiagnosticState = {
+                    status: 'error',
+                    reason: `فشل تسجيل FCM (${String(rawErr).slice(0, 120)}). لو فاتح من App Clone أو APK بدون GOOGLE_SERVICES_JSON فخدمات جوجل ترفض التسجيل.`,
+                    tokenPreview: '',
+                    topics: [],
+                    updatedAt: Date.now()
+                };
+                refreshChildPushStatusUI();
+                console.warn("Push registrationError:", rawErr);
             });
             pushPlugin.addListener('pushNotificationReceived', (notif) => {
                 const cat = notif?.data?.category || 'general';
@@ -2334,10 +2459,52 @@ async function initChildPushNotifications(childId, childTeam) {
             perm = await pushPlugin.requestPermissions();
         }
         if (perm?.receive === 'granted') {
+            pushDiagnosticState = {
+                status: 'registering',
+                reason: 'جاري تسجيل الجهاز لدى Google FCM...',
+                tokenPreview: '',
+                topics: [],
+                updatedAt: Date.now()
+            };
+            refreshChildPushStatusUI();
+            if (pushRegistrationTimeout) clearTimeout(pushRegistrationTimeout);
+            pushRegistrationTimeout = setTimeout(() => {
+                if (pushDiagnosticState.status === 'registering') {
+                    pushForceSyncNextToken = false;
+                    pushDiagnosticState = {
+                        status: 'error',
+                        reason: 'لم يرد Google FCM برمز للجهاز — يحدث ذلك عادةً في تطبيقات الاستنساخ (App Clone) التي تغيّر اسم الحزمة أو عند بناء APK بدون GOOGLE_SERVICES_JSON.',
+                        tokenPreview: '',
+                        topics: [],
+                        updatedAt: Date.now()
+                    };
+                    refreshChildPushStatusUI();
+                }
+            }, 6000);
             await pushPlugin.register();
+        } else {
+            pushForceSyncNextToken = false;
+            pushDiagnosticState = {
+                status: 'denied',
+                reason: 'صلاحية الإشعارات غير مفعلة لهذا التطبيق في إعدادات الأندرويد.',
+                tokenPreview: '',
+                topics: [],
+                updatedAt: Date.now()
+            };
+            refreshChildPushStatusUI();
         }
     } catch (e) {
-        console.warn("Push init skipped:", e?.message || e);
+        pushForceSyncNextToken = false;
+        const msg = e?.message || String(e || 'Unknown error');
+        pushDiagnosticState = {
+            status: 'error',
+            reason: `خطأ أثناء تهيئة الإشعارات (${msg.slice(0, 120)}). تأكد من النسخة الأصلية وخدمات جوجل وGOOGLE_SERVICES_JSON.`,
+            tokenPreview: '',
+            topics: [],
+            updatedAt: Date.now()
+        };
+        refreshChildPushStatusUI();
+        console.warn("Push init skipped:", msg);
     }
 }
 
@@ -2791,6 +2958,9 @@ window.attemptAdminLogin = async (type) => {
                 return;
             }
         } else if (type === 'leader') {
+            if (!cachedSiteApiBaseUrl) {
+                await loadSettings().catch(() => {});
+            }
             if (pin === "104026") {
                 currentLeaderTeam = "All";
                 currentLeaderName = "المشرف العام";
@@ -7135,6 +7305,7 @@ async function loadChildAccountPrefsUI() {
     const devId = await getOrCreateDeviceId();
     if (devIdEl) devIdEl.innerText = devId.slice(0, 14) + '...';
     if (lockEl) lockEl.innerText = currentChildDataCache?.deviceId ? 'مربوط بهذا الجهاز 🔒' : 'سيتم الربط تلقائياً ✅';
+    refreshChildPushStatusUI();
 
     if (statusEl) {
         statusEl.style.display = 'none';
@@ -7148,6 +7319,30 @@ async function loadChildAccountPrefsUI() {
         } catch {}
     }
 }
+
+document.getElementById('pref-recheck-push-btn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('pref-recheck-push-btn');
+    if (!currentChildId || !btn || btn.disabled) return;
+    setButtonLoading(btn, true, "جاري فحص وربط الجهاز...");
+    try {
+        await initChildPushNotifications(currentChildId, currentChildTeam, { forceSync: true });
+        for (let i = 0; i < 6; i++) {
+            if (pushDiagnosticState.status !== 'registering') break;
+            await new Promise(r => setTimeout(r, 450));
+        }
+        refreshChildPushStatusUI();
+        if (pushDiagnosticState.status === 'active') {
+            triggerHaptic('celebration');
+            ShineAudio.playTaskSuccess(true);
+            alert("✅ ممتاز! تم ربط هذا الجهاز بإشعارات القادة الفورية بنجاح.");
+        } else {
+            triggerHaptic('warning');
+            alert(`ℹ️ الحالة الحالية:\n${pushDiagnosticState.reason || 'تعذر تسجيل الجهاز للإشعارات.'}`);
+        }
+    } finally {
+        setButtonLoading(btn, false);
+    }
+});
 
 document.getElementById('pref-submit-pin-req-btn')?.addEventListener('click', async () => {
     const btn = document.getElementById('pref-submit-pin-req-btn');

@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=20">
+    <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -1141,8 +1141,11 @@
                         <div style="font-size:12.5px; color:var(--text-main); line-height:1.7;">
                             <div>البطل: <strong id="pref-account-name">-</strong> • الفريق: <strong id="pref-account-team">-</strong></div>
                             <div>حالة قفل الجهاز: <strong id="pref-device-lock-status" style="color:var(--xmas-success);">مربوط بهذا الجهاز 🔒</strong></div>
-                            <div style="font-size:11px; color:var(--text-soft);">معرّف الجهاز: <span id="pref-device-id-short" dir="ltr">-</span></div>
+                            <div>إشعارات القادة الفورية (Push): <strong id="pref-push-status">جاري الفحص...</strong></div>
+                            <div id="pref-push-detail" style="font-size:11px; color:var(--text-soft); margin-top:2px; line-height:1.5;"></div>
+                            <div style="font-size:11px; color:var(--text-soft); margin-top:2px;">معرّف الجهاز: <span id="pref-device-id-short" dir="ltr">-</span></div>
                         </div>
+                        <button type="button" id="pref-recheck-push-btn" class="prefs-test-secondary-btn" style="margin-top:10px;">فحص وتحديث ربط إشعارات الجهاز 🔔🔄</button>
                     </div>
 
                     <div class="pref-card">
@@ -1236,6 +1239,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=19"></script>
+    <script type="module" src="app.js?v=20"></script>
 </body>
 </html>

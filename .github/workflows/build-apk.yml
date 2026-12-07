@@ -149,8 +149,18 @@ jobs:
             --splashBackgroundColorDark '#2d454b' || true
 
           if [ -n "$GOOGLE_SERVICES_JSON" ]; then
-            echo "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
-            echo "Injected android/app/google-services.json for FCM Push."
+            printf '%s\n' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            node -e '
+              const fs = require("fs");
+              const gs = JSON.parse(fs.readFileSync("android/app/google-services.json", "utf8"));
+              const pkgs = (gs.client || []).map(c => c?.client_info?.android_client_info?.package_name).filter(Boolean);
+              console.log("Injected android/app/google-services.json. Packages:", pkgs);
+              if (!pkgs.includes("com.shine.app")) {
+                console.warn("WARNING: google-services.json does not include com.shine.app! FCM push registration will fail on APK.");
+              }
+            '
+          else
+            echo "WARNING: GOOGLE_SERVICES_JSON secret is empty! Push Notifications will NOT work in this APK."
           fi
 
           node -e '

@@ -27,7 +27,8 @@ const BLOCKED_FILES = new Set([
   '/.env.example',
   '/.gitignore',
   '/shine-debug.keystore',
-  '/service-account.json'
+  '/service-account.json',
+  '/cloudflare-worker.js'
 ]);
 
 app.use((req, res, next) => {
