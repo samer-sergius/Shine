@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -2571,7 +2571,7 @@ async function runCleanup() {
         localStorage.setItem('shine_last_cleanup_ts', String(Date.now()));
 
         const nowMs = Date.now();
-        const sSnap = await getDocs(collection(db, "Submissions"));
+        const sSnap = await getDocs(query(collection(db, "Submissions"), where("timestamp", "<", new Date(nowMs - 24 * 60 * 60 * 1000))));
         for (const d of sSnap.docs) {
             const data = d.data();
             const tsMs = toMillis(data.timestamp);
@@ -2598,12 +2598,25 @@ async function runCleanup() {
                 }
             }
         }
-        const aSnap = await getDocs(collection(db, "Archives"));
+        const aSnap = await getDocs(query(collection(db, "Archives"), where("timestamp", "<", new Date(nowMs - 7 * 24 * 60 * 60 * 1000))));
         for (const d of aSnap.docs) {
             const archMs = toMillis(d.data().timestamp);
             if (!archMs) continue;
             const diffDays = (nowMs - archMs) / (1000 * 60 * 60 * 24);
             if (diffDays > 7) await deleteDoc(d.ref);
+        }
+        const oldCutoff = new Date(nowMs - 90 * 24 * 60 * 60 * 1000);
+        let purged = 0;
+        for (const collName of ["Purchases", "TeamPurchases"]) {
+            if (purged >= 50) break;
+            const snap = await getDocs(query(collection(db, collName), where("timestamp", "<", oldCutoff)));
+            for (const d of snap.docs) {
+                if (purged >= 50) break;
+                const data = d.data();
+                if (data.delivered !== true) continue;
+                await deleteDoc(d.ref);
+                purged++;
+            }
         }
     } catch (e) {
         console.warn("Cleanup skipped:", e.message || e);
@@ -4434,6 +4447,7 @@ window.openProofImageLightbox = function (src) {
             if (e.touches.length === 2) {
                 overlay._startDist = dist(e.touches[0], e.touches[1]);
                 overlay._startScale = overlay._scale;
+                overlay._lastTap = 0;
             } else if (e.touches.length === 1) {
                 overlay._startX = e.touches[0].clientX;
                 overlay._startY = e.touches[0].clientY;
@@ -4465,13 +4479,26 @@ window.openProofImageLightbox = function (src) {
         }, { passive: false });
         overlay.addEventListener('touchend', (e) => {
             if (overlay._scale <= 1) { overlay._tx = 0; overlay._ty = 0; applyProofLightboxTransform(overlay); }
-            if (e.touches.length === 0) overlay._startDist = 0;
+            if (e.touches.length === 1) {
+                overlay._startX = e.touches[0].clientX;
+                overlay._startY = e.touches[0].clientY;
+                overlay._startTx = overlay._tx;
+                overlay._startTy = overlay._ty;
+                overlay._startDist = 0;
+            } else if (e.touches.length === 0) {
+                overlay._startDist = 0;
+            }
         });
         overlay.addEventListener('wheel', (e) => {
             e.preventDefault();
             overlay._scale = Math.min(5, Math.max(1, overlay._scale - e.deltaY * 0.002));
             applyProofLightboxTransform(overlay);
         }, { passive: false });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && overlay.style.display === 'flex') {
+                closeProofImageLightbox();
+            }
+        });
     }
     const img = document.getElementById('proof-lightbox-img');
     if (img) img.src = src;
@@ -4496,7 +4523,7 @@ async function loadPendingTasks() {
                 card.innerHTML = `
                     <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
                     <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                    <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.src)" style="cursor:zoom-in;">
+                    <img src="${escapeHtml(cloudinaryThumb(data.photoURL, 600))}" data-full="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.dataset.full || this.src)" style="cursor:zoom-in;">
                     <div class="action-btns">
                         <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
                         <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
@@ -5350,7 +5377,7 @@ async function loadSuperPendingTasks() {
             card.innerHTML = `
                 <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
                 <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.src)" style="cursor:zoom-in;">
+                <img src="${escapeHtml(cloudinaryThumb(data.photoURL, 600))}" data-full="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.dataset.full || this.src)" style="cursor:zoom-in;">
                 <div class="action-btns">
                     <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
                     <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
@@ -6954,31 +6981,43 @@ async function loadSuperUsage() {
     let notifStats = {};
     const encoder = new TextEncoder();
 
+    let actualScanReads = 0;
     let firebaseError = null;
     try {
-        const snaps = await Promise.all(collectionsToMeasure.map(name => getDocs(collection(db, name))));
-        snaps.forEach((snap, idx) => {
-            const collName = collectionsToMeasure[idx];
-            snap.forEach(docSnap => {
-                totalDocs++;
-                const data = docSnap.data();
-                // Estimate document storage: serialized JSON UTF-8 bytes + ~64 bytes Firestore key/metadata overhead
-                totalFirestoreBytes += encoder.encode(JSON.stringify(data)).length + docSnap.id.length + 64;
-                if (collName === "Submissions" && data.photoURL) activeSubmissionImages++;
-                if (collName === "Images_To_Delete" && data.url) pendingDeleteImages++;
-                if (collName === "Children") {
-                    totalChildrenCount++;
-                    if (data.fcmToken) registeredFcmDevices++;
-                    if (data.deviceId) lockedDevicesCount++;
-                }
-                if (collName === "Settings" && docSnap.id === "NotificationsStats") {
-                    notifStats = data || {};
-                }
-                if ((collName === "DeviceRequests" || collName === "PasswordRequests") && data.status === "pending") {
-                    pendingSecurityCount++;
-                }
-            });
+        const countedCollections = ["Submissions","Tasks","Teams","Leaders","StoreItems","TeamStoreItems","Purchases","TeamPurchases","Notifications","LeaderNotifications","Envelopes","Archives","Images_To_Delete","DeviceRequests","PasswordRequests"];
+        const [counts, childrenSnap, notifDoc, submissionImages, pendingDevices, pendingPasswords] = await Promise.all([
+            Promise.all(countedCollections.map(name => getCountFromServer(collection(db, name)))),
+            getDocs(collection(db, "Children")),
+            getDoc(doc(db, "Settings", "NotificationsStats")),
+            getCountFromServer(query(collection(db, "Submissions"), where("photoURL", "!=", null))),
+            getCountFromServer(query(collection(db, "DeviceRequests"), where("status", "==", "pending"))),
+            getCountFromServer(query(collection(db, "PasswordRequests"), where("status", "==", "pending")))
+        ]);
+        counts.forEach(c => {
+            const cnt = c.data().count;
+            totalDocs += cnt;
+            actualScanReads += Math.max(1, Math.ceil(cnt / 1000));
         });
+        actualScanReads += Math.max(1, Math.ceil(submissionImages.data().count / 1000))
+            + Math.max(1, Math.ceil(pendingDevices.data().count / 1000))
+            + Math.max(1, Math.ceil(pendingPasswords.data().count / 1000))
+            + childrenSnap.size
+            + 1;
+        pendingDeleteImages = counts[countedCollections.indexOf("Images_To_Delete")].data().count;
+        activeSubmissionImages = submissionImages.data().count;
+        pendingSecurityCount = pendingDevices.data().count + pendingPasswords.data().count;
+        if (notifDoc.exists()) notifStats = notifDoc.data() || {};
+        let childrenBytes = 0;
+        childrenSnap.forEach(docSnap => {
+            totalDocs++;
+            totalChildrenCount++;
+            const data = docSnap.data();
+            childrenBytes += encoder.encode(JSON.stringify(data)).length + docSnap.id.length + 64;
+            if (data.fcmToken) registeredFcmDevices++;
+            if (data.deviceId) lockedDevicesCount++;
+        });
+        const avgDocBytes = totalChildrenCount > 0 ? childrenBytes / totalChildrenCount : 300;
+        totalFirestoreBytes = Math.round(avgDocBytes * totalDocs);
     } catch (e) {
         firebaseError = e.message;
     }
@@ -7017,7 +7056,7 @@ async function loadSuperUsage() {
         const remainingStorageBytes = Math.max(0, SPARK_STORAGE_LIMIT_BYTES - totalFirestoreBytes);
         const storagePct = Math.min(100, (totalFirestoreBytes / SPARK_STORAGE_LIMIT_BYTES) * 100);
         const barClass = storagePct > 85 ? 'danger' : (storagePct > 60 ? 'warn' : '');
-        const scanReadsUsed = Math.max(totalDocs, collectionsToMeasure.length);
+        const scanReadsUsed = Math.max(actualScanReads, collectionsToMeasure.length);
         const estRemainingReadsToday = Math.max(0, SPARK_DAILY_READS - scanReadsUsed);
         const readsPct = Math.min(100, (scanReadsUsed / SPARK_DAILY_READS) * 100);
 
@@ -7889,3 +7928,9 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
 initPortalLinks();
 const verTagEl = document.getElementById('app-version-tag');
 if (verTagEl) verTagEl.innerText = "الإصدار " + APP_VERSION;
+
+function cloudinaryThumb(url, w) {
+    if (!url || typeof url !== 'string') return url;
+    if (!url.includes('/upload/')) return url;
+    return url.replace('/upload/', '/upload/w_' + (w || 600) + ',q_auto/');
+}

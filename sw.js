@@ -40,3 +40,19 @@ self.addEventListener('notificationclick', (event) => {
     })
   );
 });
+
+const SHELL_CACHE = 'shine-shell-v1';
+self.addEventListener('fetch', (event) => {
+    const req = event.request;
+    if (req.method !== 'GET') return;
+    event.respondWith(
+        fetch(req).then((res) => {
+            if (res && res.status === 200 && req.url.startsWith(self.location.origin)) {
+                const copy = res.clone();
+                caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(() => {});
+            }
+            return res;
+        }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+    );
+});
+
