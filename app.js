@@ -4397,6 +4397,89 @@ window.toggleDelivery = async (id, type, currentStatus, btn) => {
     }
 };
 
+function closeProofImageLightbox() {
+    const overlay = document.getElementById('proof-lightbox');
+    if (!overlay) return;
+    overlay.style.display = 'none';
+    overlay._scale = 1; overlay._tx = 0; overlay._ty = 0;
+    const img = document.getElementById('proof-lightbox-img');
+    if (img) { img.style.transform = 'translate(0px, 0px) scale(1)'; img.removeAttribute('src'); }
+}
+
+function applyProofLightboxTransform(overlay) {
+    const img = document.getElementById('proof-lightbox-img');
+    if (!img) return;
+    img.style.transform = `translate(${overlay._tx}px, ${overlay._ty}px) scale(${overlay._scale})`;
+}
+
+window.openProofImageLightbox = function (src) {
+    if (!src) return;
+    let overlay = document.getElementById('proof-lightbox');
+    if (!overlay) {
+        overlay = document.createElement('div');
+        overlay.id = 'proof-lightbox';
+        overlay.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(0,0,0,0.96); display:none; align-items:center; justify-content:center; overflow:hidden; touch-action:none;';
+        overlay.innerHTML = '<img id="proof-lightbox-img" alt="إثبات المهمة" style="max-width:100%; max-height:100%; object-fit:contain; transform-origin:center center; will-change:transform; user-select:none; -webkit-user-drag:none;">' +
+            '<button id="proof-lightbox-close" type="button" aria-label="إغلاق" style="position:absolute; top:16px; left:16px; width:48px; height:48px; border-radius:50%; border:none; background:rgba(255,255,255,0.18); color:#fff; font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; z-index:2;">✕</button>';
+        document.body.appendChild(overlay);
+        overlay._scale = 1; overlay._tx = 0; overlay._ty = 0;
+        overlay._startDist = 0; overlay._startScale = 1;
+        overlay._startX = 0; overlay._startY = 0; overlay._startTx = 0; overlay._startTy = 0;
+        overlay._lastTap = 0;
+        const closeBtn = overlay.querySelector('#proof-lightbox-close');
+        closeBtn.addEventListener('click', (e) => { e.stopPropagation(); closeProofImageLightbox(); });
+        overlay.addEventListener('click', (e) => { if (e.target === overlay) closeProofImageLightbox(); });
+        const dist = (t1, t2) => Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
+        overlay.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2) {
+                overlay._startDist = dist(e.touches[0], e.touches[1]);
+                overlay._startScale = overlay._scale;
+            } else if (e.touches.length === 1) {
+                overlay._startX = e.touches[0].clientX;
+                overlay._startY = e.touches[0].clientY;
+                overlay._startTx = overlay._tx;
+                overlay._startTy = overlay._ty;
+                const now = Date.now();
+                if (now - overlay._lastTap < 300) {
+                    overlay._scale = overlay._scale > 1 ? 1 : 2.5;
+                    overlay._tx = 0; overlay._ty = 0;
+                    applyProofLightboxTransform(overlay);
+                }
+                overlay._lastTap = now;
+            }
+        }, { passive: true });
+        overlay.addEventListener('touchmove', (e) => {
+            if (e.touches.length === 2) {
+                e.preventDefault();
+                const d = dist(e.touches[0], e.touches[1]);
+                if (overlay._startDist > 0) {
+                    overlay._scale = Math.min(5, Math.max(1, overlay._startScale * (d / overlay._startDist)));
+                    applyProofLightboxTransform(overlay);
+                }
+            } else if (e.touches.length === 1 && overlay._scale > 1) {
+                e.preventDefault();
+                overlay._tx = overlay._startTx + (e.touches[0].clientX - overlay._startX);
+                overlay._ty = overlay._startTy + (e.touches[0].clientY - overlay._startY);
+                applyProofLightboxTransform(overlay);
+            }
+        }, { passive: false });
+        overlay.addEventListener('touchend', (e) => {
+            if (overlay._scale <= 1) { overlay._tx = 0; overlay._ty = 0; applyProofLightboxTransform(overlay); }
+            if (e.touches.length === 0) overlay._startDist = 0;
+        });
+        overlay.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            overlay._scale = Math.min(5, Math.max(1, overlay._scale - e.deltaY * 0.002));
+            applyProofLightboxTransform(overlay);
+        }, { passive: false });
+    }
+    const img = document.getElementById('proof-lightbox-img');
+    if (img) img.src = src;
+    overlay._scale = 1; overlay._tx = 0; overlay._ty = 0;
+    applyProofLightboxTransform(overlay);
+    overlay.style.display = 'flex';
+};
+
 async function loadPendingTasks() {
     pendingList.innerHTML = SPINNER_HTML;
     try {
@@ -4413,7 +4496,7 @@ async function loadPendingTasks() {
                 card.innerHTML = `
                     <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
                     <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                    <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async">
+                    <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.src)" style="cursor:zoom-in;">
                     <div class="action-btns">
                         <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
                         <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
@@ -5267,7 +5350,7 @@ async function loadSuperPendingTasks() {
             card.innerHTML = `
                 <h3>${escapeHtml(data.childName)} - ${escapeHtml(data.taskName)}</h3>
                 <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
-                <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async">
+                <img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox(this.src)" style="cursor:zoom-in;">
                 <div class="action-btns">
                     <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
                     <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
@@ -7753,6 +7836,8 @@ document.addEventListener('keydown', (e) => {
 if (window.Capacitor?.Plugins?.App?.addListener) {
     try {
         window.Capacitor.Plugins.App.addListener('backButton', ({ canGoBack }) => {
+            const proofLb = document.getElementById('proof-lightbox');
+            if (proofLb && proofLb.style.display === 'flex') { closeProofImageLightbox(); return; }
             if (customAlertModal && customAlertModal.style.display === 'flex') {
                 const cancelBtn = document.getElementById('custom-alert-cancel-btn');
                 if (cancelBtn && cancelBtn.style.display !== 'none') cancelBtn.click();
