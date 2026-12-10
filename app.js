@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -10,6 +11,20 @@ const firebaseConfig = {
     appId: "1:503442611444:web:19853f050ca70c763312a1"
 };
 const app = initializeApp(firebaseConfig);
+const shineAuth = getAuth(app);
+const authReady = new Promise((resolve) => {
+    let done = false;
+    const finish = (ok, err) => {
+        if (done) return;
+        done = true;
+        if (ok) console.log("[auth] signed in anonymously");
+        else console.warn("[auth] anonymous sign-in failed:", err ? (err.code || err.message) : "timeout", "- app will run without identity");
+        resolve(ok);
+    };
+    setTimeout(() => finish(false, null), 10000);
+    try { signInAnonymously(shineAuth).then(() => finish(true)).catch((e) => finish(false, e)); }
+    catch (e) { finish(false, e); }
+});
 let db;
 try {
     db = initializeFirestore(app, {
@@ -1214,37 +1229,7 @@ let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = 
 // --- دوال مساعدة ---
 let cachedLevelConfigs = [];
 async function fetchLevelConfigs() {
-    try {
-        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), 5000) : null;
-        const res = await fetch(
-            `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/LevelConfigs?pageSize=100`,
-            controller ? { signal: controller.signal } : undefined
-        );
-        if (timer) clearTimeout(timer);
-        if (res.ok) {
-            const json = await res.json();
-            const docs = Array.isArray(json.documents) ? json.documents : [];
-            cachedLevelConfigs = docs.map(d => {
-                const f = d.fields || {};
-                const arrVals = Array.isArray(f.targetVals?.arrayValue?.values)
-                    ? f.targetVals.arrayValue.values.map(v => v.stringValue || '').filter(Boolean)
-                    : undefined;
-                const tsRaw = f.timestamp?.timestampValue || f.timestamp?.stringValue || '';
-                const tsMs = tsRaw ? Date.parse(tsRaw) : 0;
-                return {
-                    id: (d.name || '').split('/').pop() || '',
-                    targetType: f.targetType?.stringValue || '',
-                    targetVal: f.targetVal?.stringValue || '',
-                    targetVals: arrVals,
-                    xpStep: Number(f.xpStep?.integerValue ?? f.xpStep?.doubleValue ?? 100) || 100,
-                    _tsMs: Number.isFinite(tsMs) ? tsMs : 0
-                };
-            });
-            cachedLevelConfigs.sort((a, b) => (b._tsMs || 0) - (a._tsMs || 0));
-            return;
-        }
-    } catch {}
+    await authReady;
     try {
         const snap = await getDocs(collection(db, "LevelConfigs"));
         cachedLevelConfigs = [];
@@ -1653,30 +1638,21 @@ async function acquireAdminBearerToken(role, pin) {
 }
 
 async function loadSettings() {
+    await authReady;
     try {
-        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings?pageSize=10`);
-        if (res.ok) {
-            const json = await res.json();
-            const docs = Array.isArray(json.documents) ? json.documents : [];
-            const cfgDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/Config'));
-            const pinVal = cfgDoc?.fields?.superAdminPin?.stringValue;
-            if (pinVal) superAdminPin = pinVal;
-
-            const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));
-            const apiBaseVal = normalizeApiBaseUrl(siteDoc?.fields?.apiBaseUrl?.stringValue || '');
+        const cfgSnap = await getDoc(doc(db, "Settings", "Config"));
+        if (cfgSnap.exists() && cfgSnap.data().superAdminPin) superAdminPin = cfgSnap.data().superAdminPin;
+    } catch (e) { console.warn("Settings load skipped:", e.message || e); }
+    try {
+        const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
+        if (siteSnap.exists()) {
+            const apiBaseVal = normalizeApiBaseUrl(siteSnap.data().apiBaseUrl || '');
             if (apiBaseVal) {
                 cachedSiteApiBaseUrl = apiBaseVal;
                 try { localStorage.setItem('shine_api_base_url', apiBaseVal); } catch {}
             }
-            if (pinVal) return;
         }
-    } catch {}
-    try {
-        const snap = await getDoc(doc(db, "Settings", "Config"));
-        if (snap.exists() && snap.data().superAdminPin) superAdminPin = snap.data().superAdminPin;
-    } catch (e) {
-        console.warn("Settings load skipped:", e.message || e);
-    }
+    } catch (e) { console.warn("SiteConfig load skipped:", e.message || e); }
 }
 
 // --- نظام قفل الحساب على جهاز واحد (Single Device Lock) ---
@@ -3019,6 +2995,7 @@ function shouldUpdateLastLogin(childId) {
 }
 
 async function autoLogin() {
+    await authReady;
     const safetyTimer = setTimeout(hideSplashScreen, 5000);
     let session = null;
     try {
@@ -3094,6 +3071,7 @@ async function autoLogin() {
 window.addEventListener('load', autoLogin);
 
 async function loginChild(pin) {
+    await authReady;
     const cleanPin = String(pin || '').trim();
     if (!cleanPin) {
         triggerHaptic('error');
@@ -6586,35 +6564,19 @@ async function checkLiveUpdateForChild() {
 
     if (!data) {
         try {
-            const res = await fetch(`https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/(default)/documents/Settings?pageSize=10`);
-            if (res.ok) {
-                const json = await res.json();
-                const docs = Array.isArray(json.documents) ? json.documents : [];
-                const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));
-                if (siteDoc) {
-                    const f = siteDoc.fields || {};
-                    data = {
-                        tagline: f.tagline?.stringValue || "",
-                        description: f.description?.stringValue || "",
-                        liveVersion: f.liveVersion?.stringValue || "",
-                        liveApkUrl: f.liveApkUrl?.stringValue || "",
-                        liveReleaseNotes: f.liveReleaseNotes?.stringValue || "",
-                        liveUpdatedAt: f.liveUpdatedAt?.stringValue || f.liveUpdatedAt?.timestampValue || "",
-                        draftVersion: f.draftVersion?.stringValue || "",
-                        draftApkUrl: f.draftApkUrl?.stringValue || "",
-                        draftReleaseNotes: f.draftReleaseNotes?.stringValue || "",
-                        draftUpdatedAt: f.draftUpdatedAt?.stringValue || f.draftUpdatedAt?.timestampValue || "",
-                        apiBaseUrl: f.apiBaseUrl?.stringValue || ""
-                    };
-                    const cleanApi = normalizeApiBaseUrl(data.apiBaseUrl);
-                    if (cleanApi) {
-                        cachedSiteApiBaseUrl = cleanApi;
-                        try { localStorage.setItem('shine_api_base_url', cleanApi); } catch {}
-                    }
-                    try {
-                        localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
-                    } catch {}
+            await authReady;
+            const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
+            if (siteSnap.exists()) {
+                const s = siteSnap.data() || {};
+                data = { tagline: s.tagline || "", description: s.description || "", liveVersion: s.liveVersion || "", liveApkUrl: s.liveApkUrl || "", liveReleaseNotes: s.liveReleaseNotes || "", liveUpdatedAt: s.liveUpdatedAt || "", draftVersion: s.draftVersion || "", draftApkUrl: s.draftApkUrl || "", draftReleaseNotes: s.draftReleaseNotes || "", draftUpdatedAt: s.draftUpdatedAt || "", apiBaseUrl: s.apiBaseUrl || "" };
+                const cleanApi = normalizeApiBaseUrl(data.apiBaseUrl);
+                if (cleanApi) {
+                    cachedSiteApiBaseUrl = cleanApi;
+                    try { localStorage.setItem('shine_api_base_url', cleanApi); } catch {}
                 }
+                try {
+                    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+                } catch {}
             }
         } catch {
             return;
