@@ -227,17 +227,6 @@ app.post('/api/auth/admin-session', async (req, res) => {
     }
 
     if (role === 'leader') {
-      const defaultLeaderPin = process.env.DEFAULT_LEADER_PIN || '104026';
-      if (safeTimingEqual(cleanPin, defaultLeaderPin)) {
-        const token = signAdminToken({
-          role: 'leader',
-          team: 'All',
-          name: 'المشرف العام',
-          exp: Date.now() + 6 * 60 * 60 * 1000
-        });
-        return res.json({ ok: true, token, role: 'leader', team: 'All' });
-      }
-
       const qRes = await firestoreFetch(':runQuery', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -2986,13 +2986,6 @@ window.attemptAdminLogin = async (type) => {
             if (!cachedSiteApiBaseUrl) {
                 await loadSettings().catch(() => {});
             }
-            if (pin === "104026") {
-                currentLeaderTeam = "All";
-                currentLeaderName = "المشرف العام";
-                acquireAdminBearerToken('leader', pin).catch(() => {});
-                loginLeader();
-                return;
-            }
             const snap = await getDocs(query(collection(db, "Leaders"), where("pin", "==", pin)));
             if (!snap.empty) {
                 const lData = snap.docs[0].data();
@@ -5351,6 +5344,32 @@ async function updateSuperPendingBadge() {
     } catch {}
 }
 
+function requireNewSuperPin() {
+    if (superAdminPin !== "1111") return;
+    const overlay = document.createElement('div');
+    overlay.id = 'force-super-pin';
+    overlay.style.cssText = 'position:fixed; inset:0; z-index:2147483600; background:rgba(0,0,0,0.9); display:flex; align-items:center; justify-content:center; padding:20px;';
+    overlay.innerHTML = '<div style="background:#243b40; color:#fff; padding:20px; border-radius:14px; width:100%; max-width:360px; text-align:center;">' +
+        '<h3 style="margin:0 0 10px;">غيّر كود المشرف</h3>' +
+        '<p style="font-size:13px; margin:0 0 12px;">الكود الحالي 1111 ومينفعش يفضل كده.</p>' +
+        '<input id="force-super-pin-input" type="tel" inputmode="numeric" placeholder="كود جديد 6 أرقام أو أكتر" style="width:100%; padding:10px; border-radius:8px; border:1px solid #4a6b72; background:#1b2c30; color:#fff; text-align:center; font-size:16px; margin-bottom:10px; box-sizing:border-box;">' +
+        '<button id="force-super-pin-save" style="width:100%; padding:12px; border-radius:8px; border:none; background:#2a9d8f; color:#fff; font-weight:bold; font-size:15px;">حفظ</button></div>';
+    document.body.appendChild(overlay);
+    document.getElementById('force-super-pin-save').addEventListener('click', async () => {
+        const val = (document.getElementById('force-super-pin-input').value || '').trim();
+        if (!/^\d{6,}$/.test(val) || val === '1111' || val === '104026') {
+            return alert('الكود لازم 6 أرقام أو أكتر، وميكونش 1111 أو 104026.');
+        }
+        try {
+            await setDoc(doc(db, "Settings", "Config"), { superAdminPin: val }, { merge: true });
+            superAdminPin = val;
+            overlay.remove();
+        } catch (e) {
+            alert('تعذر الحفظ، تأكد من النت وحاول تاني.');
+        }
+    });
+}
+
 function loginSuperAdmin() {
     saveSession('super', {});
     showSection('super');
@@ -5360,6 +5379,7 @@ function loginSuperAdmin() {
     updateSuperSecurityRequestsBadge();
     const newSuperPinInput = document.getElementById('new-super-pin');
     if (newSuperPinInput) newSuperPinInput.value = "";
+    requireNewSuperPin();
 }
 
 async function loadSuperPendingTasks() {

@@ -8,7 +8,6 @@
  * Optional Environment Variables:
  *   FIREBASE_PROJECT_ID   -> Defaults to project_id inside FIREBASE_SERVICE_ACCOUNT_JSON (or "e3dadi-e3dadi")
  *   SUPER_ADMIN_PIN       -> Optional override; falls back to Firestore Settings/Config.superAdminPin
- *   DEFAULT_LEADER_PIN    -> Defaults to "104026"
  *   SESSION_SECRET        -> Optional HMAC secret for admin tokens (auto-derived if omitted)
  *   ALLOWED_ORIGINS       -> Optional comma-separated extra origins
  */
@@ -333,17 +332,6 @@ export default {
         }
 
         if (role === 'leader') {
-          const defaultLeaderPin = (env.DEFAULT_LEADER_PIN || '104026').trim();
-          if (safeTimingEqual(cleanPin, defaultLeaderPin)) {
-            const token = await signAdminToken(env, {
-              role: 'leader',
-              team: 'All',
-              name: 'المشرف العام',
-              exp: Date.now() + 6 * 60 * 60 * 1000
-            });
-            return jsonResponse({ ok: true, token, role: 'leader', team: 'All' }, 200, request, env);
-          }
-
           const qRes = await firestoreFetch(env, ':runQuery', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
