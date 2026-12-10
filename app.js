@@ -1596,7 +1596,7 @@ function getTodayDateString() {
 }
 
 // --- 1. إدارة الجلسة ومعرف الجهاز وخادم الإشعارات ---
-function saveSession(role, data) { localStorage.setItem('shine_session', JSON.stringify({ role, data })); }
+function saveSession(role, data) { localStorage.setItem('shine_session', JSON.stringify({ role, data, uid: (typeof shineAuth !== 'undefined' && shineAuth && shineAuth.currentUser) ? shineAuth.currentUser.uid : null })); }
 function clearSession() { localStorage.removeItem('shine_session'); }
 
 let adminApiBearerToken = null;
@@ -3026,6 +3026,8 @@ async function autoLogin() {
     } catch {
         clearSession();
     }
+    if (session && session.role === 'super') { clearSession(); session = null; }
+    if (session && session.uid && typeof shineAuth !== 'undefined' && shineAuth && shineAuth.currentUser && session.uid !== shineAuth.currentUser.uid) { clearSession(); session = null; }
     if (!session) {
         clearTimeout(safetyTimer);
         hideSplashScreen();

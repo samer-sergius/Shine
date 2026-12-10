@@ -2170,7 +2170,7 @@
             const DEFAULT_REPO = "samer-sergius/Shine";
             const SITE_CACHE_KEY = "shine_site_config_cache";
             const SITE_CACHE_TTL_MS = 30 * 60 * 1000;
-            const FIRESTORE_SETTINGS_LIST_URL = "https://firestore.googleapis.com/v1/projects/e3dadi-e3dadi/databases/(default)/documents/Settings?pageSize=10";
+            const FIRESTORE_SETTINGS_LIST_URL = "https://firestore.googleapis.com/v1/projects/e3dadi-e3dadi/databases/(default)/documents/Settings/SiteConfig";
             const isPreview = new URLSearchParams(window.location.search).get('preview') === '1';
 
             const showcaseScope = document.getElementById('showcase-scope');
@@ -2354,8 +2354,7 @@
                     const res = await fetch(FIRESTORE_SETTINGS_LIST_URL, { cache: 'no-store' });
                     if (!res.ok) return cached;
                     const json = await res.json();
-                    const docs = Array.isArray(json.documents) ? json.documents : [];
-                    const siteDoc = docs.find(d => typeof d.name === 'string' && d.name.endsWith('/SiteConfig'));
+                    const siteDoc = (json && json.fields) ? json : null;
                     if (!siteDoc) return null;
                     const f = siteDoc.fields || {};
                     const parsed = {
