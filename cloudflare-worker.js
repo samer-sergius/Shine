@@ -15,6 +15,7 @@
 const DEFAULT_FIREBASE_PROJECT_ID = 'e3dadi-e3dadi';
 
 const STATIC_ALLOWED_ORIGINS = new Set([
+  'https://samer-sergius.github.io',
   'https://localhost',
   'capacitor://localhost',
   'http://localhost',
@@ -24,6 +25,7 @@ const STATIC_ALLOWED_ORIGINS = new Set([
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
+const rateLimitMap = new Map();
 
 // In-memory isolate cache for Google OAuth2 access tokens (reduces token calls per isolate)
 const cachedOAuthTokens = new Map();
@@ -31,7 +33,6 @@ const cachedOAuthTokens = new Map();
 function isAllowedOrigin(origin, env) {
   if (!origin) return false;
   if (STATIC_ALLOWED_ORIGINS.has(origin)) return true;
-  if (/^https:\/\/[a-z0-9-]+\.github\.io$/i.test(origin)) return true;
   const extra = (env.ALLOWED_ORIGINS || '')
     .split(',')
     .map(s => s.trim())
@@ -53,9 +54,25 @@ function buildCorsHeaders(request, env) {
 function jsonResponse(data, status = 200, request = null, env = {}) {
   const headers = {
     'Content-Type': 'application/json; charset=utf-8',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'camera=(self), microphone=(), geolocation=()',
     ...(request ? buildCorsHeaders(request, env) : {})
   };
   return new Response(JSON.stringify(data), { status, headers });
+}
+
+function checkRateLimit(key, maxRequests, windowMs) {
+  const now = Date.now();
+  const entry = rateLimitMap.get(key);
+  if (!entry || entry.resetAt < now) {
+    rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= maxRequests) return false;
+  entry.count++;
+  return true;
 }
 
 function base64UrlEncodeBytes(bytes) {
@@ -279,6 +296,10 @@ export default {
 
     // Usage status route (matches /api/usage in app.js)
     if (request.method === 'GET' && pathname === '/api/usage') {
+      const adminSession = await verifyAdminToken(env, request.headers.get('Authorization'));
+      if (!adminSession || adminSession.role !== 'super') {
+        return jsonResponse({ ok: false, error: 'صلاحيات المشرف مطلوبة.' }, 401, request, env);
+      }
       const sa = getServiceAccountConfig(env);
       const cloudName = env.CLOUDINARY_CLOUD_NAME || 'oiogzcfg';
       return jsonResponse({
@@ -298,6 +319,10 @@ export default {
     // Admin / Leader authentication route -> issues Bearer token
     if (request.method === 'POST' && pathname === '/api/auth/admin-session') {
       try {
+        const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        if (!checkRateLimit(`auth:${ip}`, 10, 60000)) {
+          return jsonResponse({ ok: false, error: 'محاولات كثيرة جداً، انتظر دقيقة.' }, 429, request, env);
+        }
         const sa = getServiceAccountConfig(env);
         if (!sa && !(env.SESSION_SECRET || '').trim()) {
           return jsonResponse({ ok: false, error: 'FIREBASE_SERVICE_ACCOUNT_JSON غير مضبوط في Cloudflare Secrets.' }, 500, request, env);
@@ -317,6 +342,32 @@ export default {
             if (cfgRes.ok) {
               const cfgJson = await cfgRes.json();
               validSuperPin = cfgJson?.fields?.superAdminPin?.stringValue || '';
+            }
+          }
+
+          // Change the super-admin PIN through a protected server route
+          if (request.method === 'POST' && pathname === '/api/auth/super-pin') {
+            try {
+              const adminSession = await verifyAdminToken(env, request.headers.get('Authorization'));
+              if (!adminSession || adminSession.role !== 'super') {
+                return jsonResponse({ ok: false, error: 'صلاحيات المشرف مطلوبة.' }, 401, request, env);
+              }
+              const body = (await readJsonBody(request)) || {};
+              const newPin = String(body.newPin || '').trim();
+              if (!/^\d{6,10}$/.test(newPin) || ['1111', '104026'].includes(newPin)) {
+                return jsonResponse({ ok: false, error: 'الكود الجديد لازم يكون 6 إلى 10 أرقام وغير ضعيف.' }, 400, request, env);
+              }
+              const updateRes = await firestoreFetch(env, '/Settings/Config?updateMask.fieldPaths=superAdminPin', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ fields: { superAdminPin: { stringValue: newPin } } })
+              });
+              if (!updateRes.ok) {
+                return jsonResponse({ ok: false, error: 'تعذر حفظ كود المشرف.' }, 502, request, env);
+              }
+              return jsonResponse({ ok: true }, 200, request, env);
+            } catch {
+              return jsonResponse({ ok: false, error: 'تعذر حفظ كود المشرف.' }, 500, request, env);
             }
           }
           if (!validSuperPin || !safeTimingEqual(cleanPin, validSuperPin)) {
@@ -379,6 +430,10 @@ export default {
     // Topic subscription route for APK / Child FCM token (free FCM Topics)
     if (request.method === 'POST' && pathname === '/api/push/subscribe-topic') {
       try {
+        const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+        if (!checkRateLimit(`sub:${ip}`, 30, 60000)) {
+          return jsonResponse({ ok: false, error: 'Rate limit exceeded' }, 429, request, env);
+        }
         const body = (await readJsonBody(request)) || {};
         const { token, childId, oldTeamName } = body;
 

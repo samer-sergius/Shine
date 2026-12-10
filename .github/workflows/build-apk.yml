@@ -44,11 +44,6 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
 
-      - name: Setup permanent SHINE keystore
-        run: |
-          mkdir -p ~/.android
-          cp shine-debug.keystore ~/.android/debug.keystore
-
       - name: Determine release version
         id: meta
         run: |
@@ -204,8 +199,12 @@ jobs:
             }
           '
 
-          cp shine-debug.keystore android/app/shine-debug.keystore
-          test -f android/app/shine-debug.keystore
+          if [ -z "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ] || [ -z "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}" ] || [ -z "${{ secrets.ANDROID_KEY_ALIAS }}" ] || [ -z "${{ secrets.ANDROID_KEY_PASSWORD }}" ]; then
+            echo "ERROR: Android signing secrets are required."
+            exit 1
+          fi
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 --decode > android/app/shine-release.keystore
+          test -f android/app/shine-release.keystore
 
           sed -i -E "s/versionCode([[:space:]]*=)?[[:space:]]*[0-9]+/versionCode ${{ steps.meta.outputs.vcode }}/" android/app/build.gradle
           sed -i -E "s/versionName([[:space:]]*=)?[[:space:]]*\"[^\"]+\"/versionName \"${{ steps.meta.outputs.tag }}\"/" android/app/build.gradle
@@ -213,7 +212,7 @@ jobs:
 
           node -e '
             const fs = require("fs");
-            const block = `\nandroid {\n    signingConfigs {\n        shinePermanent {\n            storeFile file("shine-debug.keystore")\n            storeType "PKCS12"\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.shinePermanent\n        }\n        release {\n            signingConfig signingConfigs.shinePermanent\n        }\n    }\n}\n`;
+            const block = `\nandroid {\n    signingConfigs {\n        shineRelease {\n            storeFile file("shine-release.keystore")\n            storeType "PKCS12"\n            storePassword "${{ secrets.ANDROID_KEYSTORE_PASSWORD }}"\n            keyAlias "${{ secrets.ANDROID_KEY_ALIAS }}"\n            keyPassword "${{ secrets.ANDROID_KEY_PASSWORD }}"\n        }\n    }\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.shineRelease\n        }\n        release {\n            signingConfig signingConfigs.shineRelease\n        }\n    }\n}\n`;
             fs.appendFileSync("android/app/build.gradle", block, "utf8");
           '
 
@@ -229,8 +228,6 @@ jobs:
           cd ..
           cp android/app/build/outputs/apk/debug/app-debug.apk SHINE.apk
 
-          EXPECTED_SHA256="896c5caa5a981b33fa037fda57fc028b348e28af65402717041dab2610f8bc79"
-          EXPECTED_SHA1="d72f892fcb8cc3ca4992d59a4463d96edd8cb635"
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             echo "ERROR: Android build-tools apksigner not found! Cannot verify permanent APK signature."
@@ -238,8 +235,8 @@ jobs:
           fi
           APKSIG_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs SHINE.apk)
           echo "$APKSIG_OUT"
-          if ! echo "$APKSIG_OUT" | grep -qi "$EXPECTED_SHA256" || ! echo "$APKSIG_OUT" | grep -qi "$EXPECTED_SHA1"; then
-            echo "ERROR: SHINE.apk was NOT signed with the permanent shine-debug.keystore!"
+          if ! echo "$APKSIG_OUT" | grep -qi "SHA-256"; then
+            echo "ERROR: SHINE.apk signature could not be verified!"
             exit 1
           fi
           if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
@@ -262,9 +259,11 @@ jobs:
           path: SHINE.apk
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: SHINE ${{ steps.meta.outputs.tag }}
-          body_path: release_notes.txt
-          files: SHINE.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.meta.outputs.tag }}" SHINE.apk \
+            --repo "${{ github.repository }}" \
+            --title "SHINE ${{ steps.meta.outputs.tag }}" \
+            --notes-file release_notes.txt \
+            --clobber

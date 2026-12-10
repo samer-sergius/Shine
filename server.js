@@ -32,6 +32,12 @@ const BLOCKED_FILES = new Set([
 ]);
 
 app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+  res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  res.setHeader('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://res.cloudinary.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://api.cloudinary.com wss:");
   if (BLOCKED_FILES.has(req.path)) {
     return res.status(404).send('Not Found');
   }
@@ -222,6 +228,30 @@ app.post('/api/auth/admin-session', async (req, res) => {
         team: 'All',
         name: 'القائد الأعلى',
         exp: Date.now() + 6 * 60 * 60 * 1000
+      });
+
+      app.post('/api/auth/super-pin', async (req, res) => {
+        try {
+          const adminSession = verifyAdminToken(req.headers.authorization);
+          if (!adminSession || adminSession.role !== 'super') {
+            return res.status(401).json({ ok: false, error: 'صلاحيات المشرف مطلوبة.' });
+          }
+          const newPin = String(req.body?.newPin || '').trim();
+          if (!/^\d{6,10}$/.test(newPin) || ['1111', '104026'].includes(newPin)) {
+            return res.status(400).json({ ok: false, error: 'الكود الجديد لازم يكون 6 إلى 10 أرقام وغير ضعيف.' });
+          }
+          const updateRes = await firestoreFetch('/Settings/Config?updateMask.fieldPaths=superAdminPin', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fields: { superAdminPin: { stringValue: newPin } } })
+          });
+          if (!updateRes.ok) {
+            return res.status(502).json({ ok: false, error: 'تعذر حفظ كود المشرف.' });
+          }
+          return res.json({ ok: true });
+        } catch {
+          return res.status(500).json({ ok: false, error: 'تعذر حفظ كود المشرف.' });
+        }
       });
       return res.json({ ok: true, token, role: 'super', team: 'All' });
     }
@@ -477,6 +507,10 @@ app.post('/api/push/send', async (req, res) => {
 
 // --- Usage & Quota API ---
 app.get('/api/usage', async (req, res) => {
+  const adminSession = verifyAdminToken(req.headers.authorization);
+  if (!adminSession || adminSession.role !== 'super') {
+    return res.status(401).json({ ok: false, error: 'صلاحيات المشرف مطلوبة.' });
+  }
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME || 'oiogzcfg';
   const apiKey = process.env.CLOUDINARY_API_KEY;
   const apiSecret = process.env.CLOUDINARY_API_SECRET;
@@ -572,7 +606,8 @@ app.get('/api/usage', async (req, res) => {
 
 app.use(express.static(__dirname, {
   index: 'index.html',
-  dotfiles: 'ignore'
+  dotfiles: 'deny',
+  fallthrough: true
 }));
 
 app.get('*', (req, res) => {

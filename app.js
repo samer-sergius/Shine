@@ -1222,7 +1222,7 @@ let selectedTaskCoins = 0;
 
 let currentLeaderTeam = "All"; 
 let currentLeaderName = "";
-let superAdminPin = "1111"; 
+let superAdminPin = "";
 
 let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = null, editLeaderId = null;
 
@@ -1631,7 +1631,7 @@ async function acquireAdminBearerToken(role, pin) {
         const json = await res.json();
         if (json && json.ok && json.token) {
             adminApiBearerToken = json.token;
-            return true;
+            return json;
         }
     } catch {}
     return false;
@@ -1639,10 +1639,6 @@ async function acquireAdminBearerToken(role, pin) {
 
 async function loadSettings() {
     await authReady;
-    try {
-        const cfgSnap = await getDoc(doc(db, "Settings", "Config"));
-        if (cfgSnap.exists() && cfgSnap.data().superAdminPin) superAdminPin = cfgSnap.data().superAdminPin;
-    } catch (e) { console.warn("Settings load skipped:", e.message || e); }
     try {
         const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
         if (siteSnap.exists()) {
@@ -2952,9 +2948,8 @@ window.attemptAdminLogin = async (type) => {
     try {
         if (navigator.onLine !== false) await enableNetwork(db).catch(() => {});
         if (type === 'super') {
-            await loadSettings();
-            if (pin === superAdminPin) {
-                acquireAdminBearerToken('super', pin).catch(() => {});
+            const authResult = await acquireAdminBearerToken('super', pin);
+            if (authResult) {
                 loginSuperAdmin();
                 return;
             }
@@ -2962,12 +2957,10 @@ window.attemptAdminLogin = async (type) => {
             if (!cachedSiteApiBaseUrl) {
                 await loadSettings().catch(() => {});
             }
-            const snap = await getDocs(query(collection(db, "Leaders"), where("pin", "==", pin)));
-            if (!snap.empty) {
-                const lData = snap.docs[0].data();
-                currentLeaderTeam = lData.team || "All";
-                currentLeaderName = lData.name || "القائد";
-                acquireAdminBearerToken('leader', pin).catch(() => {});
+            const authResult = await acquireAdminBearerToken('leader', pin);
+            if (authResult) {
+                currentLeaderTeam = authResult.team || "All";
+                currentLeaderName = authResult.name || "القائد";
                 loginLeader();
                 return;
             }
@@ -5341,7 +5334,15 @@ function requireNewSuperPin() {
             return alert('الكود لازم 6 أرقام أو أكتر، وميكونش 1111 أو 104026.');
         }
         try {
-            await setDoc(doc(db, "Settings", "Config"), { superAdminPin: val }, { merge: true });
+            const url = getShineApiUrl('/api/auth/super-pin');
+            if (!url || !adminApiBearerToken) throw new Error("جلسة المشرف غير متاحة");
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminApiBearerToken}` },
+                body: JSON.stringify({ newPin: val })
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json.ok) throw new Error(json.error || "تعذر الحفظ");
             superAdminPin = val;
             overlay.remove();
         } catch (e) {
@@ -6512,7 +6513,15 @@ saveSuperPinBtn.addEventListener('click', async () => {
     if (!newPin || newPin.length < 4) return alert("اكتب كود سري قوي (4 أرقام على الأقل)");
     setButtonLoading(saveSuperPinBtn, true, "جاري الحفظ...");
     try {
-        await setDoc(doc(db, "Settings", "Config"), { superAdminPin: newPin });
+        const url = getShineApiUrl('/api/auth/super-pin');
+        if (!url || !adminApiBearerToken) throw new Error("جلسة المشرف غير متاحة");
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminApiBearerToken}` },
+            body: JSON.stringify({ newPin })
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.ok) throw new Error(json.error || "تعذر حفظ الكود");
         superAdminPin = newPin;
         alert("تم تغيير كود القائد الأعلى بنجاح!");
         document.getElementById('new-super-pin').value = "";
@@ -7011,7 +7020,8 @@ async function loadSuperUsage() {
     let pushServerInfo = null;
     try {
         const usageUrl = getShineApiUrl('/api/usage') || '/api/usage';
-        const res = await fetch(usageUrl);
+        const usageHeaders = adminApiBearerToken ? { Authorization: `Bearer ${adminApiBearerToken}` } : {};
+        const res = await fetch(usageUrl, { headers: usageHeaders });
         if (!res.ok) throw new Error('Not available on static hosting');
         const json = await res.json();
         cloudinaryData = json.cloudinary;
