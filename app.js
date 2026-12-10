@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
@@ -4128,7 +4128,7 @@ async function loadLeaderEnvelopesHistory() {
     if (!container) return;
     container.innerHTML = SPINNER_HTML;
     try {
-        const snap = await getDocs(collection(db, "Envelopes"));
+        const snap = await getDocs(query(collection(db, "Envelopes"), orderBy("timestamp", "desc"), limit(50)));
         let envs = [];
         snap.forEach(d => {
             const data = d.data();
@@ -4311,7 +4311,9 @@ closeLeaderNotifBtn.addEventListener('click', () => closeShineModal(leaderNotifM
 async function loadLeaderArchive() {
     leaderArchiveList.innerHTML = SPINNER_HTML;
     try {
-        const snap = await getDocs(collection(db, "Archives"));
+        const snap = currentLeaderTeam === "All"
+            ? await getDocs(query(collection(db, "Archives"), orderBy("timestamp", "desc"), limit(200)))
+            : await getDocs(query(collection(db, "Archives"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(100)));
         let arch = [];
         snap.forEach(d => {
             const data = d.data();
@@ -4331,12 +4333,13 @@ async function loadLeaderPurchases() {
     leaderPurchasesList.innerHTML = SPINNER_HTML;
     try {
         const [pSnap, tpSnap] = await Promise.all([
-            getDocs(collection(db, "Purchases")),
-            getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")))
+            getDocs(query(collection(db, "Purchases"), orderBy("timestamp", "desc"), limit(100))),
+            getDocs(query(collection(db, "TeamPurchases"), orderBy("timestamp", "desc"), limit(100)))
         ]);
 
         let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
         let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
+        teamPurchases = teamPurchases.filter(t => t.status === "approved");
 
         let all = [...purchases, ...teamPurchases];
         if (currentLeaderTeam !== "All") {
@@ -4397,7 +4400,7 @@ window.toggleDelivery = async (id, type, currentStatus, btn) => {
 async function loadPendingTasks() {
     pendingList.innerHTML = SPINNER_HTML;
     try {
-        const querySnapshot = await getDocs(query(collection(db, "Submissions"), where("status", "==", "pending")));
+        const querySnapshot = await getDocs(query(collection(db, "Submissions"), where("status", "==", "pending"), limit(200)));
         pendingList.innerHTML = ""; let count = 0;
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
@@ -4683,7 +4686,7 @@ async function loadSuperEnvelopesHistory() {
     if (!container) return;
     container.innerHTML = SPINNER_HTML;
     try {
-        const snap = await getDocs(collection(db, "Envelopes"));
+        const snap = await getDocs(query(collection(db, "Envelopes"), orderBy("timestamp", "desc"), limit(100)));
         let envs = [];
         snap.forEach(d => {
             envs.push({ id: d.id, ...d.data() });
@@ -5252,7 +5255,7 @@ function loginSuperAdmin() {
 async function loadSuperPendingTasks() {
     superPendingList.innerHTML = SPINNER_HTML;
     try {
-        const querySnapshot = await getDocs(query(collection(db, "Submissions"), where("status", "==", "pending")));
+        const querySnapshot = await getDocs(query(collection(db, "Submissions"), where("status", "==", "pending"), limit(200)));
         superPendingList.innerHTML = ""; let count = 0;
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
@@ -5314,11 +5317,12 @@ async function loadSuperPurchases() {
     superPurchasesList.innerHTML = SPINNER_HTML;
     try {
         const [pSnap, tpSnap] = await Promise.all([
-            getDocs(collection(db, "Purchases")),
-            getDocs(query(collection(db, "TeamPurchases"), where("status", "==", "approved")))
+            getDocs(query(collection(db, "Purchases"), orderBy("timestamp", "desc"), limit(150))),
+            getDocs(query(collection(db, "TeamPurchases"), orderBy("timestamp", "desc"), limit(150)))
         ]);
         let purchases = []; pSnap.forEach(d => purchases.push({ id: d.id, type: 'personal', ...d.data() }));
         let teamPurchases = []; tpSnap.forEach(d => teamPurchases.push({ id: d.id, type: 'team', ...d.data() }));
+        teamPurchases = teamPurchases.filter(t => t.status === "approved");
 
         let all = [...purchases, ...teamPurchases];
         all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
@@ -5350,7 +5354,7 @@ async function loadSuperPurchases() {
 async function loadSuperArchive() {
     superArchiveList.innerHTML = SPINNER_HTML;
     try {
-        const snap = await getDocs(collection(db, "Archives"));
+        const snap = await getDocs(query(collection(db, "Archives"), orderBy("timestamp", "desc"), limit(200)));
         let arch = [];
         snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
         arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
