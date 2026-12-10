@@ -3239,39 +3239,12 @@ function attachTeamEnvelopeListener() {
         try { teamEnvUnsub(); } catch {}
         teamEnvUnsub = null;
     }
-    if (!currentChildId) return;
-    const teamQuery = (currentChildTeam && currentChildTeam !== "بدون فريق")
-        ? query(collection(db, "Envelopes"), where("teamName", "in", [currentChildTeam, "All"]))
-        : query(collection(db, "Envelopes"), where("teamName", "==", "All"));
-    teamEnvUnsub = onSnapshot(teamQuery, (snap) => {
-        latestTeamEnvelopeSnap = snap;
-        checkPendingEnvelopesForChild(true);
-    }, () => {});
+    checkEnvelopes();
 }
 
 async function setupRealtimeListeners() {
     cleanupRealtimeListeners();
     if (!currentChildId) return;
-
-    childListenerUnsubs.push(
-        onSnapshot(query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-            if (snap.size > 0) {
-                notifBadge.innerText = snap.size;
-                notifBadge.style.display = 'block';
-            } else {
-                notifBadge.style.display = 'none';
-            }
-        }, () => {})
-    );
-
-    childListenerUnsubs.push(
-        onSnapshot(query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false)), (snap) => {
-            latestPersonalEnvelopeSnap = snap;
-            if (snap.size > 0) {
-                checkPendingEnvelopesForChild(true);
-            }
-        }, () => {})
-    );
 
     attachTeamEnvelopeListener();
 
@@ -3308,6 +3281,16 @@ async function setupRealtimeListeners() {
         }, () => {})
     );
 }
+
+let lastChildVisibilityRefreshAt = 0;
+document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !currentChildId) return;
+    const now = Date.now();
+    if (now - lastChildVisibilityRefreshAt < 60000) return;
+    lastChildVisibilityRefreshAt = now;
+    checkUnreadNotifications();
+    checkEnvelopes();
+});
 
 
 async function checkUnreadNotifications() {
