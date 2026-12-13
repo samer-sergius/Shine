@@ -1,37 +1,21 @@
-name: Build SHINE Android APK
+name: Build SHINE Android Test APK
 
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'رقم الإصدار (مثال: V.2.1)'
-        required: false
-        default: ''
-  push:
-    branches: [ main, master ]
-    paths:
-      - 'index.html'
-      - 'app.js'
-      - 'style.css'
-      - 'download.html'
-      - 'icon-512.png'
-      - 'capacitor.config.json'
-      - 'release-notes.json'
-      - 'sw.js'
-      - 'package.json'
-      - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  build-apk:
+  build_unsigned:
+    name: Build Unsigned Release APK
     runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      vcode: ${{ steps.meta.outputs.vcode }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -44,90 +28,23 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
 
-      - name: Setup permanent SHINE keystore
-        run: |
-          mkdir -p ~/.android
-          cp shine-debug.keystore ~/.android/debug.keystore
-
-      - name: Determine release version
+      - name: Determine version from GitHub run number
         id: meta
         run: |
-          INPUT_VER="${{ github.event.inputs.version }}"
-          if [ -n "$INPUT_VER" ]; then
-            echo "tag=$INPUT_VER" >> $GITHUB_OUTPUT
-          else
-            echo "tag=V.2.${{ github.run_number }}" >> $GITHUB_OUTPUT
-          fi
+          TAG="V.2.${{ github.run_number }}"
           VCODE=$((1000 + ${{ github.run_number }}))
-          echo "vcode=$VCODE" >> $GITHUB_OUTPUT
-
-      - name: Generate kid-friendly release notes
-        run: |
-          node -e '
-          const fs = require("fs");
-          const { execSync } = require("child_process");
-          const run = (cmd) => {
-            try { return execSync(cmd, { encoding: "utf8" }).trim(); } catch { return ""; }
-          };
-          const cfg = fs.existsSync("release-notes.json")
-            ? JSON.parse(fs.readFileSync("release-notes.json", "utf8"))
-            : {};
-          const fallback = cfg.fallbackMessage || "✨ تحديث جديد لتجربة أفضل وأسرع في SHINE، مع تحسينات عامة وإصلاح بعض الأخطاء البسيطة!";
-          const prevTag = run("git describe --tags --abbrev=0 HEAD^");
-          const changedFiles = prevTag ? run(`git diff --name-only ${prevTag}..HEAD`).split(/\r?\n/).filter(Boolean) : [];
-          const releaseJsonUpdated = !prevTag || changedFiles.includes("release-notes.json");
-
-          let finalNotes = "";
-          if (releaseJsonUpdated && Array.isArray(cfg.kidFeatures) && cfg.kidFeatures.length > 0) {
-            finalNotes = cfg.kidFeatures.map(item => `• ${item}`).join("\n");
-          } else if (prevTag) {
-            const commits = run(`git log ${prevTag}..HEAD --pretty=format:%s`).split(/\r?\n/).filter(Boolean);
-            const diffText = run(`git diff -U0 ${prevTag}..HEAD -- index.html style.css app.js`);
-            const addedLines = diffText.split(/\r?\n/).filter(l => l.startsWith("+") && !l.startsWith("+++")).join("\n");
-
-            const isAdminOrFixOnly = (s) => /leader|super-?admin|cloudinary|keystore|workflow|build-apk|download\.html|الأرشيف|القادة|تصدير|كلاود|سيكيور|إصلاح|اصلاح|أخطاء|اخطاء|تعديل بسيط|refactor|typo|lint|\bfix(es|ed)?\b|\bbug(fix)?\b|hotfix|chore|ci/i.test(s);
-            const kidCommits = commits.filter(c => !isAdminOrFixOnly(c));
-            const kidPoints = [];
-
-            if (commits.length === 0 || kidCommits.length > 0) {
-              const hasKidUIAdded = (re) => re.test(addedLines) || kidCommits.some(c => re.test(c));
-              if (hasKidUIAdded(/CHRISTMAS_MELODY|playTaskOpen|playBell|playGiftChime|موسيقى الكريسماس|الأصوات/)) {
-                kidPoints.push("• 🎶 إضافة وتحسين أصوات الكريسماس ونغمات المهام والهدايا.");
-              }
-              if (hasKidUIAdded(/light-theme|candy-stripes|fairy-lights|الكاندي|المظهر/)) {
-                kidPoints.push("• 🎨 لمسات وتصميمات مبهجة جديدة للمظهر الليلي والنهاري.");
-              }
-              if (hasKidUIAdded(/snowflakes|تساقط الثلوج/)) {
-                kidPoints.push("• ❄️ تحسينات جميلة على تأثيرات الثلج والأجواء الاحتفالية.");
-              }
-              if (hasKidUIAdded(/store-modal|buyItem|عجلة بابا نويل|السوق الشخصي/)) {
-                kidPoints.push("• 🛷 تحديثات جديدة في عجلة بابا نويل والهدايا.");
-              }
-              if (hasKidUIAdded(/team-zone|حصالة الفريق|مرتبة الشرف|leaderboard/)) {
-                kidPoints.push("• 🏆 تحسينات مشوقة في بيت الفريق ومرتبة الشرف.");
-              }
-              if (hasKidUIAdded(/scanner-status|الماسح الذكي/)) {
-                kidPoints.push("• 📸 تطوير تصوير المهام بالماسح الذكي لتوضيح خط اليد.");
-              }
-            }
-
-            const dedup = [...new Set(kidPoints)];
-            finalNotes = dedup.length > 0 ? dedup.join("\n") : fallback;
-          } else {
-            finalNotes = fallback;
-          }
-
-          fs.writeFileSync("release_notes.txt", finalNotes + "\n", "utf8");
-          console.log("Generated Kid Release Notes:\n" + finalNotes);
-          '
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
 
       - name: Prepare web bundle & Capacitor Android project
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
+          set -euo pipefail
           mkdir -p www assets
           cp index.html style.css app.js icon-512.png www/
           cp sw.js download.html www/ 2>/dev/null || true
+          if [ -d icons ]; then cp -r icons www/; fi
           sed -i -E "s/const APP_VERSION = \"[^\"]+\";/const APP_VERSION = \"${{ steps.meta.outputs.tag }}\";/" www/app.js
           sed -i -E "s/الإصدار V\.[0-9A-Za-z._-]+/الإصدار ${{ steps.meta.outputs.tag }}/" www/index.html || true
 
@@ -150,7 +67,7 @@ jobs:
             --splashBackgroundColor '#2d454b' \
             --splashBackgroundColorDark '#2d454b' || true
 
-          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             node -e '
               const fs = require("fs");
               const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
@@ -204,67 +121,193 @@ jobs:
             }
           '
 
-          cp shine-debug.keystore android/app/shine-debug.keystore
-          test -f android/app/shine-debug.keystore
-
           sed -i -E "s/versionCode([[:space:]]*=)?[[:space:]]*[0-9]+/versionCode ${{ steps.meta.outputs.vcode }}/" android/app/build.gradle
           sed -i -E "s/versionName([[:space:]]*=)?[[:space:]]*\"[^\"]+\"/versionName \"${{ steps.meta.outputs.tag }}\"/" android/app/build.gradle
           grep -q "versionCode ${{ steps.meta.outputs.vcode }}" android/app/build.gradle
-
-          node -e '
-            const fs = require("fs");
-            const block = `\nandroid {\n    signingConfigs {\n        shinePermanent {\n            storeFile file("shine-debug.keystore")\n            storeType "PKCS12"\n            storePassword "android"\n            keyAlias "androiddebugkey"\n            keyPassword "android"\n        }\n    }\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.shinePermanent\n        }\n        release {\n            signingConfig signingConfigs.shinePermanent\n        }\n    }\n}\n`;
-            fs.appendFileSync("android/app/build.gradle", block, "utf8");
-          '
+          grep -q "versionName \"${{ steps.meta.outputs.tag }}\"" android/app/build.gradle
 
       - name: Fix Kotlin Duplicate Classes
         run: |
           printf '\nallprojects {\n    configurations.all {\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"\n    }\n}\n' >> android/build.gradle
 
-      - name: Build and verify update-compatible Android APK
+      - name: Build unsigned Release APK
         run: |
+          set -euo pipefail
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
           cd ..
-          cp android/app/build/outputs/apk/debug/app-debug.apk SHINE.apk
 
-          EXPECTED_SHA256="896c5caa5a981b33fa037fda57fc028b348e28af65402717041dab2610f8bc79"
-          EXPECTED_SHA1="d72f892fcb8cc3ca4992d59a4463d96edd8cb635"
-          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
-          if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ]; then
-            echo "ERROR: Android build-tools apksigner not found! Cannot verify permanent APK signature."
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$UNSIGNED_APK" ]; then
+            echo "ERROR: Unsigned Release APK not found at $UNSIGNED_APK"
             exit 1
           fi
-          APKSIG_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs SHINE.apk)
-          echo "$APKSIG_OUT"
-          if ! echo "$APKSIG_OUT" | grep -qi "$EXPECTED_SHA256" || ! echo "$APKSIG_OUT" | grep -qi "$EXPECTED_SHA1"; then
-            echo "ERROR: SHINE.apk was NOT signed with the permanent shine-debug.keystore!"
-            exit 1
-          fi
-          if [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
-            BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging SHINE.apk | head -n 5)
-            echo "$BADGING"
-            if ! echo "$BADGING" | grep -q "name='com.shine.app'"; then
-              echo "ERROR: Unexpected package name in SHINE.apk!"
-              exit 1
-            fi
-            if ! echo "$BADGING" | grep -q "versionCode='${{ steps.meta.outputs.vcode }}'"; then
-              echo "ERROR: Unexpected versionCode in SHINE.apk!"
-              exit 1
-            fi
-          fi
+          cp "$UNSIGNED_APK" SHINE-unsigned.apk
 
-      - name: Upload SHINE.apk artifact
+      - name: Upload unsigned APK artifact for signing job
         uses: actions/upload-artifact@v4
         with:
-          name: SHINE-APK
-          path: SHINE.apk
+          name: SHINE-Unsigned-APK
+          path: SHINE-unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
 
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+  sign_and_verify:
+    name: Sign & Verify Test APK
+    needs: build_unsigned
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
         with:
-          tag_name: ${{ steps.meta.outputs.tag }}
-          name: SHINE ${{ steps.meta.outputs.tag }}
-          body_path: release_notes.txt
-          files: SHINE.apk
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Download unsigned APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: SHINE-Unsigned-APK
+          path: ${{ runner.temp }}/unsigned-in
+
+      - name: Validate signing secrets, align, sign, and verify APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_SIGNING_SHA256: ${{ vars.ANDROID_SIGNING_CERT_SHA256 }}
+          EXPECTED_VERSION_NAME: ${{ needs.build_unsigned.outputs.tag }}
+          EXPECTED_VERSION_CODE: ${{ needs.build_unsigned.outputs.vcode }}
+        run: |
+          set +x
+          set -euo pipefail
+
+          MISSING=""
+          [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] && MISSING="$MISSING ANDROID_KEYSTORE_BASE64"
+          [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] && MISSING="$MISSING ANDROID_KEYSTORE_PASSWORD"
+          [ -z "${ANDROID_KEY_ALIAS:-}" ] && MISSING="$MISSING ANDROID_KEY_ALIAS"
+          [ -z "${ANDROID_KEY_PASSWORD:-}" ] && MISSING="$MISSING ANDROID_KEY_PASSWORD"
+          [ -z "${EXPECTED_SIGNING_SHA256:-}" ] && MISSING="$MISSING vars.ANDROID_SIGNING_CERT_SHA256"
+
+          if [ -n "$MISSING" ]; then
+            echo "ERROR: Missing required signing configuration:$MISSING"
+            exit 1
+          fi
+
+          EXPECTED_SHA256=$(printf '%s' "$EXPECTED_SIGNING_SHA256" | tr -d ':' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          if ! printf '%s' "$EXPECTED_SHA256" | grep -Eq '^[0-9a-f]{64}$'; then
+            echo "ERROR: vars.ANDROID_SIGNING_CERT_SHA256 must be a valid 64-character hex SHA-256 fingerprint."
+            exit 1
+          fi
+
+          INPUT_APK="${{ runner.temp }}/unsigned-in/SHINE-unsigned.apk"
+          if [ ! -s "$INPUT_APK" ]; then
+            echo "ERROR: Unsigned APK artifact is missing."
+            exit 1
+          fi
+
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -z "$BUILD_TOOLS_DIR" ] || [ ! -x "$BUILD_TOOLS_DIR/zipalign" ] || [ ! -x "$BUILD_TOOLS_DIR/apksigner" ] || [ ! -x "$BUILD_TOOLS_DIR/aapt2" ]; then
+            echo "ERROR: Required Android SDK build-tools (zipalign, apksigner, aapt2) were not found."
+            exit 1
+          fi
+
+          SIGN_DIR="${{ runner.temp }}/shine-signing"
+          OUT_DIR="${{ runner.temp }}/signed-out"
+          KEYSTORE_PATH="$SIGN_DIR/release.keystore"
+          ALIGNED_APK="$OUT_DIR/SHINE-aligned.apk"
+          SIGNED_APK="$OUT_DIR/SHINE.apk"
+
+          mkdir -p "$SIGN_DIR" "$OUT_DIR"
+          chmod 700 "$SIGN_DIR"
+
+          if ! printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$KEYSTORE_PATH" 2>/dev/null; then
+            echo "ERROR: Failed to decode ANDROID_KEYSTORE_BASE64."
+            exit 1
+          fi
+          chmod 600 "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "ERROR: Decoded release keystore file is empty."
+            exit 1
+          fi
+
+          if ! keytool -list -keystore "$KEYSTORE_PATH" -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "ERROR: Release keystore validation failed (invalid keystore, password, or key alias)."
+            exit 1
+          fi
+
+          "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$INPUT_APK" "$ALIGNED_APK"
+          "$BUILD_TOOLS_DIR/zipalign" -c -p 4 "$ALIGNED_APK"
+
+          "$BUILD_TOOLS_DIR/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass "env:ANDROID_KEYSTORE_PASSWORD" \
+            --key-pass "env:ANDROID_KEY_PASSWORD" \
+            --out "$SIGNED_APK" \
+            "$ALIGNED_APK"
+
+          rm -f "$ALIGNED_APK"
+
+          if ! APKSIG_OUT=$("$BUILD_TOOLS_DIR/apksigner" verify --print-certs "$SIGNED_APK"); then
+            echo "ERROR: apksigner verification failed for signed APK!"
+            exit 1
+          fi
+          echo "$APKSIG_OUT"
+
+          SIGNER_DIGESTS=$(printf '%s\n' "$APKSIG_OUT" | sed -n 's/.*certificate SHA-256 digest:[[:space:]]*//Ip' | tr -d ':' | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
+          if [ -z "$SIGNER_DIGESTS" ]; then
+            echo "ERROR: Could not extract certificate SHA-256 digest from signed APK!"
+            exit 1
+          fi
+
+          MATCHED=0
+          while IFS= read -r digest; do
+            [ -z "$digest" ] && continue
+            if [ "$digest" != "$EXPECTED_SHA256" ]; then
+              echo "ERROR: Signed APK SHA-256 fingerprint mismatch! Expected $EXPECTED_SHA256, got $digest"
+              exit 1
+            fi
+            MATCHED=1
+          done <<< "$SIGNER_DIGESTS"
+
+          if [ "$MATCHED" -ne 1 ]; then
+            echo "ERROR: No valid signing certificate SHA-256 digest verified."
+            exit 1
+          fi
+
+          BADGING=$("$BUILD_TOOLS_DIR/aapt2" dump badging "$SIGNED_APK" | head -n 5)
+          echo "$BADGING"
+
+          if ! printf '%s\n' "$BADGING" | grep -q "name='com.shine.app'"; then
+            echo "ERROR: Unexpected package name in signed APK!"
+            exit 1
+          fi
+          if ! printf '%s\n' "$BADGING" | grep -q "versionCode='$EXPECTED_VERSION_CODE'"; then
+            echo "ERROR: Unexpected versionCode in signed APK!"
+            exit 1
+          fi
+          if ! printf '%s\n' "$BADGING" | grep -q "versionName='$EXPECTED_VERSION_NAME'"; then
+            echo "ERROR: Unexpected versionName in signed APK!"
+            exit 1
+          fi
+
+      - name: Clean up temporary release keystore
+        if: always()
+        run: |
+          SIGN_DIR="${{ runner.temp }}/shine-signing"
+          if [ -d "$SIGN_DIR" ]; then
+            find "$SIGN_DIR" -type f -exec shred -u {} + 2>/dev/null || true
+            rm -rf "$SIGN_DIR"
+          fi
+          rm -rf "${{ runner.temp }}/unsigned-in"
+
+      - name: Upload signed test SHINE.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHINE-APK-Test
+          path: ${{ runner.temp }}/signed-out/SHINE.apk
+          if-no-files-found: error
