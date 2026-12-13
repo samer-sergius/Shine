@@ -1,0 +1,250 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isActive() {
+      return isSignedIn() && request.auth.token.active == true;
+    }
+
+    function role() {
+      return request.auth.token.role;
+    }
+
+    function userTeam() {
+      return request.auth.token.team;
+    }
+
+    function hasValidTeam(teamName) {
+      return teamName is string && teamName != '' && teamName != 'بدون فريق';
+    }
+
+    function isChild() {
+      return isActive()
+        && role() == 'child'
+        && request.auth.token.childId is string
+        && request.auth.token.childId != '';
+    }
+
+    function isLeader() {
+      return isActive() && role() == 'leader';
+    }
+
+    function isUnscopedLeader() {
+      return isLeader() && userTeam() == 'All';
+    }
+
+    function isScopedLeaderOf(teamName) {
+      return isLeader() && hasValidTeam(userTeam()) && teamName == userTeam();
+    }
+
+    function isSuper() {
+      return isActive()
+        && role() == 'super'
+        && request.auth.token.mfaVerified == true;
+    }
+
+    function isLeaderOrSuperForTeam(teamName) {
+      return isSuper() || isUnscopedLeader() || isScopedLeaderOf(teamName);
+    }
+
+    function containsForbiddenSecretKeys(data) {
+      return data.keys().hasAny(['pin', 'password', 'passwordHash', 'totpSecret', 'superAdminPin', 'secret']);
+    }
+
+    // Public update metadata only (single document get, no collection list)
+    match /Settings/SiteConfig {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isSuper() && !containsForbiddenSecretKeys(request.resource.data);
+    }
+
+    match /Settings/NotificationsStats {
+      allow get: if isSuper() || isLeader();
+      allow list: if false;
+      allow write: if isSuper();
+    }
+
+    // Legacy Settings/Config and all other Settings docs are denied from public/non-super access
+    match /Settings/{docId} {
+      allow read, write: if isSuper() && docId != 'Config';
+    }
+
+    // Server-only sensitive collections: never readable/writable directly from clients
+    match /PrivateAdminSecrets/{docId} {
+      allow read, write: if false;
+    }
+    match /AuthUsers/{docId} {
+      allow read, write: if false;
+    }
+    match /AuthRateLimits/{docId} {
+      allow read, write: if false;
+    }
+    match /PasswordRequests/{docId} {
+      allow read, write: if false;
+    }
+    match /AuditLogs/{docId} {
+      allow get, list: if isSuper();
+      allow create, update, delete: if false;
+    }
+
+    // Safe public leaderboard projection (contains ONLY { name, team, xp })
+    match /LeaderboardPublic/{childId} {
+      allow read: if isActive();
+      allow write: if false;
+    }
+
+    // Configuration catalogs
+    match /LevelConfigs/{id} {
+      allow read: if isActive();
+      allow write: if isSuper();
+    }
+    match /StoreItems/{id} {
+      allow read: if isActive();
+      allow write: if isSuper();
+    }
+    match /TeamStoreItems/{id} {
+      allow read: if isActive();
+      allow write: if isSuper();
+    }
+    match /Tasks/{id} {
+      allow read: if isActive();
+      allow write: if isSuper();
+    }
+
+    // Child profiles: child reads ONLY own document; cannot modify xp, coins, team, role, active, deviceId, or name
+    match /Children/{childId} {
+      allow get: if (isChild() && request.auth.token.childId == childId)
+        || isLeaderOrSuperForTeam(resource.data.team);
+      allow list: if isSuper()
+        || isUnscopedLeader()
+        || (isLeader() && hasValidTeam(userTeam()) && resource.data.team == userTeam());
+      allow create, delete: if false; // Managed via trusted server user-provisioning APIs
+      allow update: if !containsForbiddenSecretKeys(request.resource.data)
+        && (
+          isSuper()
+          || (
+            isScopedLeaderOf(resource.data.team)
+            && request.resource.data.team == resource.data.team
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+              'xp', 'coins', 'role', 'active', 'team', 'deviceId', 'deviceLabel', 'uid', 'username', 'name'
+            ])
+          )
+        );
+    }
+
+    // Leaders directory: Super Admin only (no plaintext credentials permitted)
+    match /Leaders/{leaderId} {
+      allow read: if isSuper();
+      allow write: if false; // Managed via trusted server admin APIs
+    }
+
+    // Teams: read scoped to active member's own team or leader/super; balances modified server-side
+    match /Teams/{teamId} {
+      allow read: if isSuper()
+        || isUnscopedLeader()
+        || (isLeader() && hasValidTeam(userTeam()) && resource.data.name == userTeam())
+        || (isChild() && hasValidTeam(userTeam()) && resource.data.name == userTeam());
+      allow create: if isSuper()
+        && request.resource.data.get('totalXP', 0) == 0
+        && request.resource.data.get('teamCoins', 0) == 0;
+      allow update: if isSuper()
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['totalXP', 'teamCoins']);
+      allow delete: if isSuper();
+    }
+
+    // Task submissions: private proofKey only; status/rewards and creation validated on trusted server
+    match /Submissions/{subId} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || (isChild() && resource.data.childId == request.auth.token.childId)
+        || (isScopedLeaderOf(resource.data.team));
+      allow create, update, delete: if false; // Managed exclusively via /api/tasks/submit and /api/tasks/review
+    }
+
+    // Purchases & TeamPurchases: created and balance-checked via trusted server; delivery toggle allowed to team leader/super
+    match /Purchases/{id} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || (isChild() && resource.data.childId == request.auth.token.childId)
+        || isScopedLeaderOf(resource.data.team);
+      allow update: if isLeaderOrSuperForTeam(resource.data.team)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delivered']);
+      allow create, delete: if false;
+    }
+
+    match /TeamPurchases/{id} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || isScopedLeaderOf(resource.data.teamName)
+        || (isChild() && hasValidTeam(userTeam()) && resource.data.teamName == userTeam());
+      allow update: if isLeaderOrSuperForTeam(resource.data.teamName)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['delivered']);
+      allow create, delete: if false;
+    }
+
+    // Envelopes: child reads own or own team's envelopes; claiming happens exclusively via server endpoint
+    match /Envelopes/{id} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || (isChild() && (
+          resource.data.childId == request.auth.token.childId
+          || (resource.data.target == 'team' && hasValidTeam(userTeam()) && (resource.data.teamName == userTeam() || resource.data.teamName == 'All'))
+        ))
+        || (isLeader() && hasValidTeam(userTeam()) && (resource.data.teamName == userTeam() || resource.data.teamName == 'All'));
+      allow create: if !containsForbiddenSecretKeys(request.resource.data)
+        && (
+          isSuper()
+          || isUnscopedLeader()
+          || (isScopedLeaderOf(request.resource.data.teamName) && request.resource.data.teamName != 'All')
+        );
+      allow update, delete: if isSuper();
+    }
+
+    // Notifications: child reads & marks own notifications as read
+    match /Notifications/{id} {
+      allow get, list: if isSuper()
+        || (isChild() && resource.data.childId == request.auth.token.childId);
+      allow update: if isChild()
+        && resource.data.childId == request.auth.token.childId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create: if isLeader() || isSuper();
+      allow delete: if isSuper();
+    }
+
+    match /LeaderNotifications/{id} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || (isLeader() && hasValidTeam(userTeam()) && (resource.data.teamName == userTeam() || resource.data.teamName == 'All'));
+      allow update: if isLeaderOrSuperForTeam(resource.data.teamName)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create: if isSuper() || isLeader();
+      allow delete: if isSuper();
+    }
+
+    match /DeviceRequests/{id} {
+      allow get, list: if isSuper();
+      allow write: if false; // Created via /api/child/bind-device and resolved via /api/admin/device-requests/resolve
+    }
+
+    match /Archives/{id} {
+      allow get, list: if isSuper()
+        || isUnscopedLeader()
+        || (isLeader() && hasValidTeam(userTeam()) && (resource.data.teamName == userTeam() || resource.data.teamName == 'All'));
+      allow create: if isSuper() || isLeaderOrSuperForTeam(request.resource.data.teamName);
+      allow update, delete: if isSuper();
+    }
+
+    match /Images_To_Delete/{id} {
+      allow read, write: if isSuper();
+    }
+
+    // Default deny for everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

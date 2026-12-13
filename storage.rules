@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // All direct client reads/writes to Firebase Storage are denied.
+    // Proof images are uploaded and streamed exclusively through trusted backend endpoints
+    // that enforce Firebase Auth ID tokens, active account status, role, and team ACLs.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

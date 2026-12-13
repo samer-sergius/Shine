@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>SHINE</title>
     <meta name="description" content="SHINE youth tasks, rewards, and team management application">
     <meta property="og:title" content="SHINE">
@@ -20,7 +20,7 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=21">
+    <link rel="stylesheet" href="style.css?v=25">
 </head>
 <body>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
@@ -50,30 +50,28 @@
             <span class="bulb b-sky"></span>
             <span class="bulb b-gold"></span>
         </div>
-        <!-- قسم تسجيل الدخول -->
+        <!-- قسم تسجيل الدخول الموحد (طفل / قائد / قائد أعلى) -->
         <div id="login-section">
             <button id="login-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر" style="position:absolute; top:0; left:0;">⚙️</button>
             <img src="./icon-512.png" alt="SHINE" style="width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 8px; display: block; box-shadow: 0 8px 20px rgba(0,0,0,0.35); border: 1px solid rgba(255,183,3,0.35);">
             <h1 class="main-logo">SHINE</h1>
-            <h2>ادخل رقمك السري</h2>
-            <div class="pin-input-wrap">
-                <input type="password" id="pin-input" placeholder="****" maxlength="10">
-                <button type="button" id="pin-peek-btn" class="pin-peek-btn" title="إظهار أو إخفاء الرقم السري" aria-label="إظهار أو إخفاء الرقم السري">👁️</button>
-            </div>
-            <button id="login-btn">دخول (Login)</button>
-            <p id="error-msg"></p>
-            
-            <!-- دخول القادة المخفي -->
-            <div class="admin-login-area">
-                <button id="admin-toggle-btn" title="دخول القادة">⚠️</button>
-                <div id="admin-pin-area" style="display: none;">
-                    <input type="password" id="admin-pin-input" placeholder="كود القائد أو القائد الأعلى">
-                    <div style="display:flex; gap:5px; justify-content:center;">
-                        <button class="admin-login-btn" onclick="attemptAdminLogin('leader')">قائد</button>
-                        <button class="admin-login-btn" onclick="attemptAdminLogin('super')">قائد أعلى</button>
-                    </div>
+            <h2>تسجيل الدخول</h2>
+            <form id="unified-login-form" autocomplete="on" style="width:100%; display:flex; flex-direction:column; align-items:center;">
+                <div class="login-input-wrap">
+                    <input type="text" id="login-username" autocomplete="username" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="اسم المستخدم (Username)">
                 </div>
-            </div>
+                <div class="pin-input-wrap">
+                    <input type="password" id="login-password" autocomplete="current-password" placeholder="كلمة المرور">
+                    <button type="button" id="password-peek-btn" class="pin-peek-btn" title="إظهار أو إخفاء كلمة المرور" aria-label="إظهار أو إخفاء كلمة المرور">👁️</button>
+                </div>
+                <div id="login-totp-box" class="totp-challenge-box" style="display:none;">
+                    <p style="margin:0 0 8px; font-size:12.5px; color:var(--xmas-gold-text); font-weight:700;">أدخل رمز التحقق الثنائي (6 أرقام من تطبيق المصادقة):</p>
+                    <input type="text" id="login-totp-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="000000">
+                    <button type="button" id="login-back-2fa-btn" class="admin-login-btn" style="margin-top:8px; width:100%;">تغيير الحساب ↩️</button>
+                </div>
+                <button type="submit" id="login-btn">دخول (Login)</button>
+            </form>
+            <p id="error-msg"></p>
         </div>
 
         <!-- لوحة تحكم الطفل -->
@@ -172,7 +170,7 @@
                     <span class="hub-card-icon">👧</span>
                     <div class="hub-card-info">
                         <h4>أطفال الفرقة والبيانات</h4>
-                        <p>قائمة الأبطال، التعديل، والكود السري</p>
+                        <p>قائمة الأبطال ومتابعة التقدم</p>
                     </div>
                 </div>
 
@@ -365,8 +363,8 @@
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-security-requests')">
                     <span class="hub-card-icon">🔐</span>
                     <div class="hub-card-info">
-                        <h4>طلبات الأجهزة وكلمات المرور</h4>
-                        <p>مراجعة طلبات تغيير الجهاز وفك الارتباط وطلبات تغيير الكود السري</p>
+                        <h4>طلبات الأجهزة وسجل التدقيق</h4>
+                        <p>مراجعة طلبات تغيير الجهاز وفك الارتباط وسجل التدقيق الأمني</p>
                     </div>
                     <span id="super-security-requests-badge" class="hub-badge" style="display:none;">0</span>
                 </div>
@@ -376,7 +374,7 @@
                     <span class="hub-card-icon">👧</span>
                     <div class="hub-card-info">
                         <h4>إدارة الأبطال</h4>
-                        <p>إضافة طفل، عرض كلمة المرور، وتعديل البيانات وحالة الجهاز</p>
+                        <p>إضافة طفل، استرجاع الحساب، وتعديل البيانات وحالة الجهاز</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-envelopes')">
@@ -404,7 +402,7 @@
                     <span class="hub-card-icon">🛡️</span>
                     <div class="hub-card-info">
                         <h4>إدارة القادة والمشرفين</h4>
-                        <p>إضافة وتعديل أكواد القادة وتعيين الفرق</p>
+                        <p>إضافة وتعديل حسابات القادة وتعيين الفرق</p>
                     </div>
                 </div>
 
@@ -442,22 +440,22 @@
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-images')">
                     <span class="hub-card-icon">🖼️</span>
                     <div class="hub-card-info">
-                        <h4>صور الكلاود والمساحة</h4>
-                        <p>مراجعة وحذف الصور القديمة من Cloudinary</p>
+                        <h4>التخزين الخاص وصلاحية الصور</h4>
+                        <p>فحص التنظيف التجريبي (Dry-Run) ومراجعة استهلاك التخزين</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-usage')">
                     <span class="hub-card-icon">📊</span>
                     <div class="hub-card-info">
                         <h4>رصيد واستهلاك السيرفر</h4>
-                        <p>متابعة رصيد واستخدام Firebase و Cloudinary</p>
+                        <p>متابعة استهلاك Firebase والتخزين الخاص وحدود التكلفة</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-settings')">
                     <span class="hub-card-icon">⚙️</span>
                     <div class="hub-card-info">
                         <h4>إعدادات النظام وإصدار الـ APK</h4>
-                        <p>تغيير كود القائد الأعلى ونشر تحديثات التطبيق للشباب</p>
+                        <p>تغيير كلمة المرور ونشر تحديثات التطبيق</p>
                     </div>
                 </div>
             </div>
@@ -479,12 +477,13 @@
                 <div class="admin-section">
                     <h3>إضافة طفل جديد ➕</h3>
                     <input type="text" id="new-child-name" placeholder="اسم الطفل">
-                    <input type="text" id="new-child-pin" placeholder="كود الدخول (PIN)">
+                    <input type="text" id="new-child-username" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم للدخول (إنجليزي بدون مسافات)">
+                    <input type="password" id="new-child-password" autocomplete="new-password" placeholder="كلمة المرور الابتدائية (8 أحرف على الأقل)">
                     <select id="new-child-team"><option value="">بدون فريق</option></select>
                     <input type="text" id="new-child-dob" placeholder="تاريخ الميلاد">
                     <input type="text" id="new-child-phone" placeholder="رقم التليفون">
                     <input type="text" id="new-child-address" placeholder="العنوان">
-                    <button id="add-child-btn">إضافة الطفل</button>
+                    <button id="add-child-btn">إنشاء حساب الطفل</button>
                 </div>
                 <div id="super-children-list"></div>
             </div>
@@ -500,7 +499,7 @@
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
                     <select id="super-env-target" onchange="toggleSuperEnvTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
                         <option value="child">طفل محدد 👤</option>
-                        <option value="team">فرقة كاملة (ظرف جماعي) 🏰</option>
+                        <option value="team">فرقة كاملة (ظرف جماعي)</option>
                     </select>
 
                     <div id="super-env-child-wrapper" style="margin-bottom:10px;">
@@ -592,17 +591,17 @@
             <div id="super-tab-security-requests" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
                     <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>طلبات الأجهزة وكلمات المرور 🔐</h3>
+                    <h3>طلبات الأجهزة وسجل التدقيق 🔐</h3>
                 </div>
                 <div style="display:flex; gap:6px; margin-bottom:12px;">
                     <button type="button" id="sec-tab-devices-btn" class="store-tab-btn active" onclick="switchSecurityRequestsTab('devices', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">📱 طلبات تغيير الجهاز <span id="sec-dev-count-pill"></span></button>
-                    <button type="button" id="sec-tab-pins-btn" class="store-tab-btn" onclick="switchSecurityRequestsTab('passwords', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">🔑 طلبات تغيير الكود <span id="sec-pin-count-pill"></span></button>
+                    <button type="button" id="sec-tab-audit-btn" class="store-tab-btn" onclick="switchSecurityRequestsTab('audit', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">📜 سجل التدقيق الأمني</button>
                 </div>
                 <div id="super-device-requests-wrap">
                     <div id="super-device-requests-list"></div>
                 </div>
-                <div id="super-password-requests-wrap" style="display:none;">
-                    <div id="super-password-requests-list"></div>
+                <div id="super-audit-logs-wrap" style="display:none;">
+                    <div id="super-audit-logs-list"></div>
                 </div>
             </div>
 
@@ -711,8 +710,13 @@
                 <div class="admin-section">
                     <h3>إضافة / تعديل قائد ➕</h3>
                     <input type="text" id="new-leader-name" placeholder="اسم القائد">
-                    <input type="text" id="new-leader-pin" placeholder="الكود السري للقائد">
+                    <input type="text" id="new-leader-username" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم للقائد (إنجليزي بدون مسافات)">
+                    <input type="password" id="new-leader-password" autocomplete="new-password" placeholder="كلمة المرور (8 أحرف على الأقل للإنشاء)">
                     <input type="text" id="new-leader-team" placeholder="الفرقة المسؤول عنها">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; margin-bottom:10px; cursor:pointer;">
+                        <input type="checkbox" id="new-leader-active" checked style="width:auto; margin:0;">
+                        <span>حساب القائد مفعّل (Active)</span>
+                    </label>
                     <button id="add-leader-btn">إضافة القائد</button>
                     <button id="cancel-leader-edit" onclick="resetLeaderForm()" style="background:#ff4757; color:#fff; display:none; margin-top:5px;">إلغاء التعديل</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>قائمة القادة:</h4><div id="admin-leaders-list"></div>
@@ -757,9 +761,16 @@
             <div id="super-tab-images" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
                     <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>صور الكلاود والمساحة 🖼️</h3>
+                    <h3>التخزين الخاص وصلاحية الصور 🖼️</h3>
                 </div>
-                <h4>صور الكلاود:</h4><div id="super-delete-images-list"></div>
+                <div class="admin-section">
+                    <h4 style="margin-top:0;">فحص الاحتفاظ بالصور (Dry-Run بدون حذف تلقائي) 🧪</h4>
+                    <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">يُظهر عدد وحجم ملفات الإثبات الأقدم من عدد الأيام المحدد دون حذف أي ملف فعلياً.</p>
+                    <input type="number" id="retention-days-input" value="14" min="1" max="90" placeholder="الأقدم من (أيام)">
+                    <button type="button" id="run-retention-dryrun-btn" style="background:var(--xmas-green); color:#fff;">تشغيل فحص التنظيف التجريبي (Dry-Run) 🔍</button>
+                    <div id="retention-dryrun-result" style="margin-top:10px;"></div>
+                </div>
+                <div id="super-delete-images-list"></div>
             </div>
 
             <div id="super-tab-usage" class="tab-content" style="display: none;">
@@ -769,7 +780,7 @@
                 </div>
                 <div class="admin-section">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                        <h3 style="margin:0;">رصيد ومساحة Firebase و Cloudinary 📊</h3>
+                        <h3 style="margin:0;">استهلاك Firebase والتخزين الخاص 📊</h3>
                         <button id="refresh-usage-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-gold); color:#000;">تحديث 🔄</button>
                     </div>
                     <div id="super-usage-container"><p>جاري حساب الاستهلاك...</p></div>
@@ -782,9 +793,11 @@
                     <h3>إعدادات النظام والـ APK ⚙️</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>تغيير كود القائد الأعلى 🔐</h3>
-                    <input type="password" id="new-super-pin" placeholder="الكود السري الجديد">
-                    <button id="save-super-pin-btn" style="background:#2ed573;">حفظ الكود</button>
+                    <h3>تغيير كلمة مرور القائد الأعلى 🔐</h3>
+                    <input type="password" id="super-current-pwd" autocomplete="current-password" placeholder="كلمة المرور الحالية">
+                    <input type="password" id="super-new-pwd" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)">
+                    <input type="password" id="super-confirm-pwd" autocomplete="new-password" placeholder="تأكيد كلمة المرور الجديدة">
+                    <button type="button" id="super-change-pwd-btn" style="background:var(--xmas-green); color:#fff;">تحديث كلمة المرور</button>
                 </div>
 
                 <div class="admin-section">
@@ -887,7 +900,8 @@
                 <button type="button" id="close-modal" class="fullpage-close-pill">إغلاق ✕</button>
             </div>
             <div class="fullpage-modal-body">
-                <p style="margin: 4px 0 12px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸</p>
+                <div id="proof-storage-disabled-banner" style="display:none; background:rgba(230,57,70,0.16); border:1px solid #e63946; color:#ffb3c1; border-radius:12px; padding:12px; margin-bottom:14px; font-size:13px; line-height:1.5; text-align:right;"></div>
+                <p style="margin: 4px 0 12px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸 (بحد أقصى 450 KB في التخزين الخاص)</p>
                 <div style="background: rgba(42, 157, 143, 0.14); border: 1px dashed var(--xmas-green); border-radius: 14px; padding: 16px; margin-bottom: 16px;">
                     <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
                     <div id="scanner-status" style="display: none; margin-top: 12px; text-align: center;">
@@ -952,11 +966,11 @@
                         </div>
                     </div>
 
-                    <div class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-account')">
+                    <div id="prefs-account-hub-card" class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-account')">
                         <span class="hub-card-icon">🔐</span>
                         <div class="hub-card-info">
                             <h4>الحساب وتغيير كلمة المرور</h4>
-                            <p>حالة ربط الجهاز وتقديم طلب تغيير الكود السري للقائد الأعلى</p>
+                            <p>بيانات الحساب وتغيير كلمة المرور وحالة ربط الجهاز</p>
                         </div>
                     </div>
 
@@ -1129,17 +1143,17 @@
                     </div>
                 </div>
 
-                <!-- 5. صفحة الحساب وتغيير كلمة المرور للطفل -->
+                <!-- 5. صفحة الحساب وتغيير كلمة المرور -->
                 <div id="prefs-sub-account" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
                         <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
                         <h3>الحساب وكلمة المرور 🔐</h3>
                     </div>
 
-                    <div class="pref-card">
+                    <div id="pref-device-card" class="pref-card">
                         <div style="font-size:13.5px; font-weight:bold; margin-bottom:6px; color:var(--xmas-gold-text);">بيانات الحماية على الجهاز 📱</div>
                         <div style="font-size:12.5px; color:var(--text-main); line-height:1.7;">
-                            <div>البطل: <strong id="pref-account-name">-</strong> • الفريق: <strong id="pref-account-team">-</strong></div>
+                            <div>الاسم: <strong id="pref-account-name">-</strong> • الفريق: <strong id="pref-account-team">-</strong></div>
                             <div>حالة قفل الجهاز: <strong id="pref-device-lock-status" style="color:var(--xmas-success);">مربوط بهذا الجهاز 🔒</strong></div>
                             <div>إشعارات القادة الفورية (Push): <strong id="pref-push-status">جاري الفحص...</strong></div>
                             <div id="pref-push-detail" style="font-size:11px; color:var(--text-soft); margin-top:2px; line-height:1.5;"></div>
@@ -1149,13 +1163,13 @@
                     </div>
 
                     <div class="pref-card">
-                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:4px; color:var(--xmas-sky);">طلب تغيير كلمة المرور (PIN) 🔑</div>
-                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 10px 0;">اكتب كلمة المرور الجديدة المطلوبة وسيتم إرسال الطلب للقائد الأعلى لمراجعته وتفعيله.</p>
-                        <input type="text" id="pref-new-pin-input" maxlength="10" placeholder="كلمة المرور الجديدة (4 أرقام على الأقل)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
-                        <input type="text" id="pref-confirm-pin-input" maxlength="10" placeholder="تأكيد كلمة المرور الجديدة" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
-                        <input type="text" id="pref-pin-reason-input" maxlength="120" placeholder="سبب التغيير (اختياري)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
-                        <button type="button" id="pref-submit-pin-req-btn" class="prefs-test-primary-btn" style="margin-top:0;">إرسال طلب تغيير كلمة المرور 📤</button>
-                        <div id="pref-pin-req-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
+                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:4px; color:var(--xmas-sky);">تغيير كلمة المرور 🔑</div>
+                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 10px 0;">غيّر كلمة مرور حسابك مباشرة عبر الخادم الموثوق (8 أحرف على الأقل).</p>
+                        <input type="password" id="pref-current-pwd-input" autocomplete="current-password" placeholder="كلمة المرور الحالية" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
+                        <input type="password" id="pref-new-pwd-input" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
+                        <input type="password" id="pref-confirm-pwd-input" autocomplete="new-password" placeholder="تأكيد كلمة المرور الجديدة" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
+                        <button type="button" id="pref-change-pwd-btn" class="prefs-test-primary-btn" style="margin-top:0;">حفظ كلمة المرور الجديدة 🔒</button>
+                        <div id="pref-pwd-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
                     </div>
                 </div>
             </div>
@@ -1231,6 +1245,20 @@
         </div>
     </div>
 
+    <!-- مودال إعادة التحقق الثنائي (Step-up 2FA) للعمليات الحساسة -->
+    <div id="step-up-2fa-modal" style="display:none;">
+        <div class="modal-content" style="max-width: 340px;">
+            <h3 style="margin:0 0 8px; color:var(--xmas-gold-text);">تأكيد التحقق الثنائي (2FA) 🛡️</h3>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px; line-height:1.5;">هذه العملية الحساسة تتطلب إعادة إدخال رمز تطبيق المصادقة المكوّن من 6 أرقام.</p>
+            <input type="text" id="step-up-totp-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="000000" style="width:100%; padding:12px; font-size:20px; letter-spacing:6px; text-align:center; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box; margin-bottom:8px;">
+            <p id="step-up-error-msg" style="color:var(--xmas-danger); font-size:12px; min-height:18px; margin:0 0 8px;"></p>
+            <div style="display:flex; gap:8px;">
+                <button type="button" id="step-up-confirm-btn" style="flex:1; background:var(--xmas-green); color:#fff; border:none; padding:11px; border-radius:10px; font-weight:700; cursor:pointer;">تأكيد</button>
+                <button type="button" id="step-up-cancel-btn" style="flex:1; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:11px; border-radius:10px; font-weight:700; cursor:pointer;">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
     <!-- مودال الرسايل المخصصة (بدل رسايل المتصفح) -->
     <div id="custom-alert-modal">
         <div class="modal-content" style="max-width: 310px;">
@@ -1239,6 +1267,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=24"></script>
+    <script type="module" src="app.js?v=25"></script>
 </body>
 </html>
