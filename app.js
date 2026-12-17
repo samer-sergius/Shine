@@ -3,7 +3,7 @@ import { initializeFirestore, getFirestore, persistentLocalCache, persistentSing
 import { getAuth, signInWithCustomToken, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 
 const DEFAULT_FIREBASE_CONFIG = {
-    apiKey: "AIzaSyCPEMHuhGLlu-cFY8rbLRDni58dZcSjik",
+    apiKey: "AIzaSyCPEMHuhGLlIu-cFY8rbLRdni58dZcSjik",
     authDomain: "e3dadi-e3dadi.firebaseapp.com",
     projectId: "e3dadi-e3dadi",
     storageBucket: "e3dadi-e3dadi.firebasestorage.app",
@@ -4105,10 +4105,12 @@ leaderboardBtn.addEventListener('click', async () => {
     childrenLbList.innerHTML = SPINNER_HTML;
     teamsLbList.innerHTML = SPINNER_HTML;
     try {
-        const [childrenSnap, teamsSnap] = await Promise.all([
-            getDocs(collection(db, "LeaderboardPublic")),
-            getDocs(collection(db, "Teams"))
-        ]);
+        const childrenSnap = await getDocs(collection(db, "LeaderboardPublic"));
+        const teamsSnap = (currentUserRole === 'leader' || currentUserRole === 'super')
+            ? await getDocs(collection(db, "Teams"))
+            : (currentChildTeam && currentChildTeam !== "بدون فريق"
+                ? await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)))
+                : { forEach: () => {} });
         let children = []; childrenSnap.forEach(d => children.push(d.data()));
         children.sort((a,b) => (b.xp||0) - (a.xp||0));
 
@@ -4335,7 +4337,7 @@ async function loadLeaderEnvelopesHistory() {
     try {
         const snap = currentLeaderTeam === "All"
             ? await getDocs(query(collection(db, "Envelopes"), orderBy("timestamp", "desc"), limit(50)))
-            : await getDocs(query(collection(db, "Envelopes"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(50)));
+            : await getDocs(query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(50)));
         let envs = [];
         snap.forEach(d => {
             const data = d.data();
