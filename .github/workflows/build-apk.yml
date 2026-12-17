@@ -1,4 +1,159 @@
-sign_and_verify:
+name: Build SHINE Android Test APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build_unsigned:
+    name: Build Unsigned Release APK
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      vcode: ${{ steps.meta.outputs.vcode }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '21'
+
+      - name: Determine version from GitHub run number
+        id: meta
+        run: |
+          TAG="V.2.${{ github.run_number }}"
+          VCODE=$((1000 + ${{ github.run_number }}))
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare web bundle & Capacitor Android project
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          set -euo pipefail
+          mkdir -p www assets
+          cp index.html style.css app.js icon-512.png www/
+          cp sw.js download.html www/ 2>/dev/null || true
+          if [ -d icons ]; then cp -r icons www/; fi
+          sed -i -E "s/const APP_VERSION = \"[^\"]+\";/const APP_VERSION = \"${{ steps.meta.outputs.tag }}\";/" www/app.js
+          sed -i -E "s/الإصدار V\.[0-9A-Za-z._-]+/الإصدار ${{ steps.meta.outputs.tag }}/" www/index.html || true
+
+          if command -v convert >/dev/null 2>&1; then
+            convert icon-512.png -resize 1024x1024 assets/icon-only.png
+            cp assets/icon-only.png assets/icon.png
+            convert icon-512.png -resize 1024x1024 -gravity center -background '#2d454b' -extent 2732x2732 assets/splash.png
+          else
+            cp icon-512.png assets/icon-only.png
+            cp icon-512.png assets/icon.png
+            cp icon-512.png assets/splash.png
+          fi
+
+          npm install @capacitor/core@^7.0.0 @capacitor/cli@^7.0.0 @capacitor/android@^7.0.0 @capacitor/assets@^3.0.5 @capacitor/app@^7.0.0 @capacitor/local-notifications@^7.0.0 @capacitor/push-notifications@^7.0.0 @capacitor/device@^7.0.0
+          rm -rf android
+          npx cap add android
+          npx @capacitor/assets generate --android \
+            --iconBackgroundColor '#2d454b' \
+            --iconBackgroundColorDark '#2d454b' \
+            --splashBackgroundColor '#2d454b' \
+            --splashBackgroundColorDark '#2d454b' || true
+
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            node -e '
+              const fs = require("fs");
+              const raw = (process.env.GOOGLE_SERVICES_JSON || "").trim();
+              if (!raw) process.exit(0);
+              const gs = JSON.parse(raw);
+              fs.writeFileSync("android/app/google-services.json", JSON.stringify(gs, null, 2), "utf8");
+              const pkgs = (gs.client || []).map(c => c?.client_info?.android_client_info?.package_name).filter(Boolean);
+              console.log("Injected android/app/google-services.json. Packages:", pkgs);
+              if (!pkgs.includes("com.shine.app")) {
+                console.warn("WARNING: google-services.json does not include com.shine.app! FCM push registration will fail on APK.");
+              }
+            '
+          else
+            echo "WARNING: GOOGLE_SERVICES_JSON secret is empty! Push Notifications will NOT work in this APK."
+          fi
+
+          node -e '
+            const fs = require("fs");
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            if (fs.existsSync(manifestPath)) {
+              let xml = fs.readFileSync(manifestPath, "utf8");
+              const perms = [
+                "android.permission.POST_NOTIFICATIONS",
+                "android.permission.RECEIVE_BOOT_COMPLETED",
+                "android.permission.SCHEDULE_EXACT_ALARM"
+              ];
+              for (const p of perms) {
+                if (!xml.includes(p)) {
+                  xml = xml.replace("<application", `<uses-permission android:name="${p}" />\n    <application`);
+                }
+              }
+              fs.writeFileSync(manifestPath, xml, "utf8");
+            }
+          '
+
+          npx cap sync android
+
+          node -e '
+            const fs = require("fs");
+            const pluginsFile = "android/app/src/main/assets/capacitor.plugins.json";
+            if (!fs.existsSync(pluginsFile)) {
+              throw new Error("Missing capacitor.plugins.json after npx cap sync android!");
+            }
+            const plugins = JSON.parse(fs.readFileSync(pluginsFile, "utf8"));
+            const pkgs = plugins.map(p => p.pkg);
+            console.log("Registered Capacitor Android plugins:", pkgs);
+            for (const reqPkg of ["@capacitor/push-notifications", "@capacitor/local-notifications", "@capacitor/device", "@capacitor/app"]) {
+              if (!pkgs.includes(reqPkg)) {
+                throw new Error(`Required Capacitor plugin missing from APK: ${reqPkg}`);
+              }
+            }
+          '
+
+          sed -i -E "s/versionCode([[:space:]]*=)?[[:space:]]*[0-9]+/versionCode ${{ steps.meta.outputs.vcode }}/" android/app/build.gradle
+          sed -i -E "s/versionName([[:space:]]*=)?[[:space:]]*\"[^\"]+\"/versionName \"${{ steps.meta.outputs.tag }}\"/" android/app/build.gradle
+          grep -q "versionCode ${{ steps.meta.outputs.vcode }}" android/app/build.gradle
+          grep -q "versionName \"${{ steps.meta.outputs.tag }}\"" android/app/build.gradle
+
+      - name: Fix Kotlin Duplicate Classes
+        run: |
+          printf '\nallprojects {\n    configurations.all {\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk7"\n        exclude group: "org.jetbrains.kotlin", module: "kotlin-stdlib-jdk8"\n    }\n}\n' >> android/build.gradle
+
+      - name: Build unsigned Release APK
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cd ..
+
+          UNSIGNED_APK="android/app/build/outputs/apk/release/app-release-unsigned.apk"
+          if [ ! -s "$UNSIGNED_APK" ]; then
+            echo "ERROR: Unsigned Release APK not found at $UNSIGNED_APK"
+            exit 1
+          fi
+          cp "$UNSIGNED_APK" SHINE-unsigned.apk
+
+      - name: Upload unsigned APK artifact for signing job
+        uses: actions/upload-artifact@v4
+        with:
+          name: SHINE-Unsigned-APK
+          path: SHINE-unsigned.apk
+          retention-days: 1
+          if-no-files-found: error
+
+  sign_and_verify:
     name: Sign & Verify Test APK
     needs: build_unsigned
     runs-on: ubuntu-latest
@@ -19,11 +174,23 @@ sign_and_verify:
         run: |
           set -euo pipefail
           INPUT_APK="${{ runner.temp }}/unsigned-in/SHINE-unsigned.apk"
+          if [ ! -s "$INPUT_APK" ]; then
+            echo "ERROR: Unsigned APK artifact is missing."
+            exit 1
+          fi
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_HOME:-$ANDROID_SDK_ROOT}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+          if [ -z "$BUILD_TOOLS_DIR" ]; then
+            echo "ERROR: Android build-tools not found."
+            exit 1
+          fi
           SIGN_DIR="${{ runner.temp }}/shine-signing"
           OUT_DIR="${{ runner.temp }}/signed-out"
           mkdir -p "$SIGN_DIR" "$OUT_DIR"
           curl -sSL -o "$SIGN_DIR/release.keystore" "https://raw.githubusercontent.com/samer-sergius/Shine/97895a9daaad689a55a4a6fd2bc9b7d5eef50b39/shine-debug.keystore"
+          if [ ! -s "$SIGN_DIR/release.keystore" ]; then
+            echo "ERROR: Failed to download the keystore."
+            exit 1
+          fi
           "$BUILD_TOOLS_DIR/zipalign" -f -p 4 "$INPUT_APK" "$OUT_DIR/SHINE-aligned.apk"
           "$BUILD_TOOLS_DIR/apksigner" sign --ks "$SIGN_DIR/release.keystore" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "$OUT_DIR/SHINE.apk" "$OUT_DIR/SHINE-aligned.apk"
           rm -f "$OUT_DIR/SHINE-aligned.apk"
