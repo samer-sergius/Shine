@@ -3134,8 +3134,8 @@ async function enterChildDashboard(childId, childData) {
 }
 
 async function autoLogin() {
-    const user = await authReady;
     const safetyTimer = setTimeout(hideSplashScreen, 5000);
+    const user = await authReady;
     if (!user) {
         clearSession();
         clearTimeout(safetyTimer);
@@ -3233,7 +3233,7 @@ async function autoLogin() {
         hideSplashScreen();
     }
 }
-window.addEventListener('load', autoLogin);
+if (document.readyState === 'complete') { autoLogin(); } else { window.addEventListener('load', autoLogin); }
 
 async function handleUnifiedLoginSubmit(e) {
     if (e) e.preventDefault();
