@@ -2846,8 +2846,8 @@ async function checkPendingEnvelopesForChild(fromSnapshotOnly = false) {
     try {
         const qPersonal = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
         const qTeam = (currentChildTeam && currentChildTeam !== "بدون فريق")
-            ? query(collection(db, "Envelopes"), where("teamName", "in", [currentChildTeam, "All"]))
-            : query(collection(db, "Envelopes"), where("teamName", "==", "All"));
+            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]))
+            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"));
         const [snapPersonal, snapTeam] = await Promise.all([getDocs(qPersonal), getDocs(qTeam)]);
         latestPersonalEnvelopeSnap = snapPersonal;
         latestTeamEnvelopeSnap = snapTeam;
