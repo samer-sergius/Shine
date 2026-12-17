@@ -11,9 +11,10 @@ const DEFAULT_FIREBASE_CONFIG = {
     appId: "1:503442611444:web:19853f050ca70c763312a1"
 };
 
+const DEFAULT_API_BASE_URL = 'https://shine-api.samersergius.workers.dev';
 let cachedPublicConfig = null;
 let cachedSiteApiBaseUrl = '';
-try { cachedSiteApiBaseUrl = localStorage.getItem('shine_api_base_url') || ''; } catch {}
+try { cachedSiteApiBaseUrl = normalizeApiBaseUrl(localStorage.getItem('shine_api_base_url') || ''); } catch {}
 
 function normalizeApiBaseUrl(raw) {
     const val = String(raw || '').trim().replace(/\/+$/, '');
@@ -42,7 +43,7 @@ function getShineApiUrl(apiPath) {
     if (!isCapacitorNativeApp() && window.location.protocol.startsWith('http')) {
         return cleanPath;
     }
-    return '';
+    return `${DEFAULT_API_BASE_URL}${cleanPath}`;
 }
 
 async function fetchPublicRuntimeConfig(timeoutMs = 1500) {
@@ -57,6 +58,10 @@ async function fetchPublicRuntimeConfig(timeoutMs = 1500) {
         const json = await res.json().catch(() => null);
         if (json && json.ok) {
             cachedPublicConfig = json;
+            if (!cachedSiteApiBaseUrl) {
+                cachedSiteApiBaseUrl = DEFAULT_API_BASE_URL;
+                try { localStorage.setItem('shine_api_base_url', cachedSiteApiBaseUrl); } catch {}
+            }
             return json;
         }
     } catch {}
@@ -338,8 +343,7 @@ function spawnTouchParticles(x, y, amount) {
     const activeCount = document.querySelectorAll('.touch-snowflake, .touch-star').length;
     if (activeCount >= 70) return;
 
-    const snowSymbols = ['❄️', '❅', '❆', '✻', '✼'];
-    const starSymbols = ['⭐', '✨', '🌟', '✦', '💫'];
+    const useSvgParticles = true;
 
     const spawnLimit = Math.min(amount, 70 - activeCount);
     for (let i = 0; i < spawnLimit; i++) {
@@ -354,8 +358,7 @@ function spawnTouchParticles(x, y, amount) {
         }
 
         el.className = isSnow ? 'touch-snowflake' : 'touch-star';
-        const symbols = isSnow ? snowSymbols : starSymbols;
-        el.innerText = symbols[Math.floor(Math.random() * symbols.length)];
+        el.innerHTML = (useSvgParticles && isSnow) ? shineIcon('snowflake') : shineIcon('star');
         el.style.left = `${x + (Math.random() * 40 - 20)}px`;
         el.style.top = `${y + (Math.random() * 40 - 20)}px`;
 
@@ -1439,8 +1442,8 @@ function formatBytes(bytes) {
 
 const SPINNER_HTML = '<div class="spinner-box"><div class="spinner"></div></div>';
 
-function emptyStateHtml(msg) {
-    return `<div class="empty-state">${msg}</div>`;
+function emptyStateHtml(msg, iconName = '') {
+    return `<div class="empty-state">${iconName ? `<div class="empty-state-ico">${shineIcon(iconName, 'shine-ico-lg')}</div>` : ''}${msg}</div>`;
 }
 
 function resetModalScroll(modalEl) {
@@ -1839,12 +1842,22 @@ async function shineApiRequest(apiPath, options = {}) {
         headers['X-Shine-StepUp'] = cachedStepUpToken;
     }
 
-    const res = await fetch(url, {
-        method,
-        headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-        cache: 'no-store'
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
+    let res;
+    try {
+        res = await fetch(url, {
+            method,
+            headers,
+            body: body !== undefined ? JSON.stringify(body) : undefined,
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined
+        });
+    } catch {
+        throw new Error('تعذر الاتصال بالخادم. تأكد من الإنترنت وحاول تاني.');
+    } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+    }
 
     if (isBinary) {
         if (!res.ok) {
@@ -2036,7 +2049,7 @@ document.getElementById('lock-request-submit-btn')?.addEventListener('click', as
         }
         if (res.data.alreadyPending) {
             if (statusEl) {
-                statusEl.innerText = "⏳ تم إرسال طلبك مسبقاً وهو قيد مراجعة القائد الأعلى.";
+                statusEl.innerHTML = `${shineIcon('clock')} تم إرسال طلبك مسبقاً وهو قيد مراجعة القائد الأعلى.`;
                 statusEl.style.display = 'block';
             }
             btn.style.display = 'none';
@@ -2045,7 +2058,7 @@ document.getElementById('lock-request-submit-btn')?.addEventListener('click', as
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
         if (statusEl) {
-            statusEl.innerText = "✅ تم إرسال الطلب للقائد الأعلى بنجاح! أول ما يوافق هتقدر تفتح حسابك من هنا.";
+            statusEl.innerHTML = `${shineIcon('check')} تم إرسال الطلب للقائد الأعلى بنجاح! أول ما يوافق هتقدر تفتح حسابك من هنا.`;
             statusEl.style.display = 'block';
         }
         btn.style.display = 'none';
@@ -2145,20 +2158,20 @@ function formatTimeArabic12h(timeStr) {
 
 function formatReminderSummaryText(cfg) {
     if (!cfg || !cfg.dayTimes || !hasAllSevenDayTimes(cfg.dayTimes)) {
-        return 'لم يتم اكتمال مواعيد الأيام السبعة لهذا الأسبوع بعد ⏰';
+        return `لم يتم اكتمال مواعيد الأيام السبعة لهذا الأسبوع بعد ${shineIcon('clock')}`;
     }
     const items = WEEKDAYS_AR.map(w => `${w.label}: ${formatTimeArabic12h(cfg.dayTimes[w.id])}`).join(' • ');
-    return `المواعيد المفعّلة (${cfg.weekKey === getCurrentWeekKey() ? 'هذا الأسبوع ✅' : 'أسبوع سابق — يرجى التأكيد ⏳'}): ${items}`;
+    return `المواعيد المفعّلة (${cfg.weekKey === getCurrentWeekKey() ? `هذا الأسبوع ${shineIcon('check')}` : `أسبوع سابق — يرجى التأكيد ${shineIcon('clock')}`}): ${escapeHtml(items)}`;
 }
 
 function updateDayTimesProgressEl(progressEl, dayTimesMap) {
     if (!progressEl) return;
     const filledCount = WEEKDAYS_AR.length - getMissingReminderDays(dayTimesMap).length;
     if (filledCount === WEEKDAYS_AR.length) {
-        progressEl.innerText = `ممتاز! تم تحديد مواعيد كل الأيام (${filledCount} من 7) ✅`;
+        progressEl.innerHTML = `ممتاز! تم تحديد مواعيد كل الأيام (${filledCount} من 7) ${shineIcon('check')}`;
         progressEl.classList.add('complete');
     } else {
-        progressEl.innerText = `تم تحديد ${filledCount} من 7 أيام — لازم كل الأيام يبقي ليها ميعاد ⏰`;
+        progressEl.innerHTML = `تم تحديد ${filledCount} من 7 أيام — لازم كل الأيام يبقي ليها ميعاد ${shineIcon('clock')}`;
         progressEl.classList.remove('complete');
     }
 }
@@ -2195,7 +2208,7 @@ function renderDayTimeRows(containerEl, stateMap, progressEl) {
 
         const badgeEl = document.createElement('span');
         badgeEl.className = 'day-time-row-badge';
-        badgeEl.innerText = currentVal ? `محدد (${formatTimeArabic12h(currentVal)}) ✅` : 'مطلوب تحديد الميعاد ⏰';
+        badgeEl.innerHTML = currentVal ? `محدد (${escapeHtml(formatTimeArabic12h(currentVal))}) ${shineIcon('check')}` : `مطلوب تحديد الميعاد ${shineIcon('clock')}`;
 
         info.appendChild(nameEl);
         info.appendChild(badgeEl);
@@ -2214,7 +2227,7 @@ function renderDayTimeRows(containerEl, stateMap, progressEl) {
             row.classList.toggle('filled', valid);
             row.classList.toggle('missing', !valid);
             row.classList.remove('missing-alert');
-            badgeEl.innerText = valid ? `محدد (${formatTimeArabic12h(val)}) ✅` : 'مطلوب تحديد الميعاد ⏰';
+            badgeEl.innerHTML = valid ? `محدد (${escapeHtml(formatTimeArabic12h(val))}) ${shineIcon('check')}` : `مطلوب تحديد الميعاد ${shineIcon('clock')}`;
             updateDayTimesProgressEl(progressEl, stateMap);
         };
 
@@ -2253,8 +2266,8 @@ async function scheduleWeeklyLocalNotifications(dayTimesMap, isTest = false) {
                 await localNotifs.schedule({
                     notifications: [{
                         id: 1099,
-                        title: '🔔 تجربة تذكير مهام SHINE',
-                        body: 'ممتاز! التنبيهات المحلية شغالة لكل يوم بميعاده حتى بدون إنترنت 🌟',
+                        title: 'تجربة تذكير مهام SHINE',
+                        body: 'ممتاز! التنبيهات المحلية شغالة لكل يوم بميعاده حتى بدون إنترنت',
                         schedule: { at: new Date(Date.now() + 2000), allowWhileIdle: true },
                         channelId: 'shine-reminders'
                     }]
@@ -2274,8 +2287,8 @@ async function scheduleWeeklyLocalNotifications(dayTimesMap, isTest = false) {
                 const minute = Math.min(59, Math.max(0, parseInt(mRaw, 10) || 0));
                 return {
                     id: 1001 + w.id,
-                    title: `⭐ مهام SHINE ليوم ${w.label}!`,
-                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع نجوم وشوكولاتة 🌟🍫',
+                    title: `مهام SHINE ليوم ${w.label}!`,
+                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع نجوم وشوكولاتة',
                     schedule: {
                         on: { weekday: w.id + 1, hour, minute },
                         repeats: true,
@@ -2302,14 +2315,14 @@ async function scheduleWeeklyLocalNotifications(dayTimesMap, isTest = false) {
                 if (navigator.serviceWorker?.controller || 'serviceWorker' in navigator) {
                     const reg = await navigator.serviceWorker.getRegistration();
                     if (reg && typeof reg.showNotification === 'function') {
-                        await reg.showNotification('🔔 تجربة تذكير مهام SHINE', {
+                        await reg.showNotification('تجربة تذكير مهام SHINE', {
                             body: 'التذكير الأسبوعي محفوظ! (في نسخة الأندرويد يعمل كل يوم في ميعاده بدون نت)',
                             icon: './icon-512.png'
                         });
                         return { native: false, webShown: true };
                     }
                 }
-                new Notification('🔔 تجربة تذكير مهام SHINE', {
+                new Notification('تجربة تذكير مهام SHINE', {
                     body: 'التذكير الأسبوعي محفوظ على جهازك!',
                     icon: './icon-512.png'
                 });
@@ -2333,7 +2346,7 @@ function syncChildReminderPrefsUI() {
         document.getElementById('pref-reminder-progress')
     );
     const summaryEl = document.getElementById('pref-reminder-summary');
-    if (summaryEl) summaryEl.innerText = formatReminderSummaryText(cfg);
+    if (summaryEl) summaryEl.innerHTML = formatReminderSummaryText(cfg);
 }
 
 function areDayTimeMapsEqual(a, b) {
@@ -2359,7 +2372,7 @@ function ensureChildRemindersCompleteBeforeExit(onProceed) {
         triggerHaptic('error');
         highlightMissingDayRows(document.getElementById('pref-reminder-days'));
         const missingNames = missing.map(w => w.label).join('، ');
-        alert(`مينفعش تطلع من التاب غير لما تحط ميعاد لكل أيام الأسبوع السبعة!\nالأيام اللي لسه من غير ميعاد: ${missingNames} ⏰`);
+        alert(`مينفعش تطلع من التاب غير لما تحط ميعاد لكل أيام الأسبوع السبعة!\nالأيام اللي لسه من غير ميعاد: ${missingNames}`);
         return false;
     }
 
@@ -2368,7 +2381,7 @@ function ensureChildRemindersCompleteBeforeExit(onProceed) {
         const saved = saveWeeklyReminderConfig(currentChildId, prefDayTimesMap);
         scheduleWeeklyLocalNotifications(saved.dayTimes, false);
         const summaryEl = document.getElementById('pref-reminder-summary');
-        if (summaryEl) summaryEl.innerText = formatReminderSummaryText(saved);
+        if (summaryEl) summaryEl.innerHTML = formatReminderSummaryText(saved);
     }
 
     if (typeof onProceed === 'function') onProceed();
@@ -2407,7 +2420,7 @@ document.getElementById('weekly-modal-confirm-btn')?.addEventListener('click', a
         triggerHaptic('error');
         highlightMissingDayRows(document.getElementById('weekly-modal-days'));
         const missingNames = missing.map(w => w.label).join('، ');
-        return alert(`لازم تحط ميعاد لكل أيام الأسبوع السبعة قبل المتابعة!\nالأيام الناقصة: ${missingNames} ⏰`);
+        return alert(`لازم تحط ميعاد لكل أيام الأسبوع السبعة قبل المتابعة!\nالأيام الناقصة: ${missingNames}`);
     }
     setButtonLoading(btn, true, "جاري الحفظ والتفعيل...");
     try {
@@ -2430,7 +2443,7 @@ document.getElementById('pref-save-reminder-btn')?.addEventListener('click', asy
         triggerHaptic('error');
         highlightMissingDayRows(document.getElementById('pref-reminder-days'));
         const missingNames = missing.map(w => w.label).join('، ');
-        return alert(`مينفعش تسيب يوم من غير ميعاد! حدد ميعاد لكل الـ 7 أيام أولاً:\nالأيام الناقصة: ${missingNames} ⏰`);
+        return alert(`مينفعش تسيب يوم من غير ميعاد! حدد ميعاد لكل الـ 7 أيام أولاً:\nالأيام الناقصة: ${missingNames}`);
     }
     setButtonLoading(btn, true, "جاري التحديث...");
     try {
@@ -2439,7 +2452,7 @@ document.getElementById('pref-save-reminder-btn')?.addEventListener('click', asy
         syncChildReminderPrefsUI();
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
-        alert("تم حفظ وجدولة مواعيد كل أيام الأسبوع السبعة على جهازك بنجاح! ⏰✅");
+        alert("تم حفظ وجدولة مواعيد كل أيام الأسبوع السبعة على جهازك بنجاح!");
     } finally {
         setButtonLoading(btn, false);
     }
@@ -2449,7 +2462,7 @@ document.getElementById('pref-test-reminder-btn')?.addEventListener('click', asy
     const res = await scheduleWeeklyLocalNotifications(prefDayTimesMap, true);
     triggerHaptic('festiveTap');
     if (!res.native && !res.webShown) {
-        alert("🔔 معاينة: ⭐ مهام SHINE بتنادي يا بطل! (في تطبيق الأندرويد سيظهر كإشعار نظام كل يوم في ميعاده حتى بدون إنترنت).");
+        alert("معاينة: مهام SHINE بتنادي يا بطل! (في تطبيق الأندرويد سيظهر كإشعار نظام كل يوم في ميعاده حتى بدون إنترنت).");
     }
 });
 
@@ -2478,30 +2491,30 @@ function refreshChildPushStatusUI() {
     const hasDbToken = Boolean(currentChildDataCache?.fcmToken);
 
     if (st === 'active') {
-        statusEl.innerText = 'مفعّل ومسجل على هذا الجهاز 📲✅';
+        statusEl.innerHTML = `مفعّل ومسجل على هذا الجهاز ${shineIcon('phone')} ${shineIcon('check')}`;
         statusEl.style.color = 'var(--xmas-success)';
         if (detailEl) {
             const topicsTxt = pushDiagnosticState.topics?.length ? ` • القنوات: ${pushDiagnosticState.topics.length}` : '';
             detailEl.innerText = `معرّف الإشعارات: ${pushDiagnosticState.tokenPreview || 'مسجل'}${topicsTxt}`;
         }
     } else if (st === 'registering') {
-        statusEl.innerText = 'جاري ربط الجهاز بخدمة الإشعارات... ⏳';
+        statusEl.innerHTML = `جاري ربط الجهاز بخدمة الإشعارات... ${shineIcon('clock')}`;
         statusEl.style.color = 'var(--xmas-gold-text)';
         if (detailEl) detailEl.innerText = 'يتم طلب رمز الإشعارات من Firebase الآن.';
     } else if (st === 'denied') {
-        statusEl.innerText = 'مغلق من صلاحيات الجهاز 🔕';
+        statusEl.innerHTML = `مغلق من صلاحيات الجهاز ${shineIcon('bell')}`;
         statusEl.style.color = '#ff8fa3';
         if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'اسمح بصلاحية الإشعارات من إعدادات الموبايل للتطبيق.';
     } else if (st === 'error') {
-        statusEl.innerText = 'فشل ربط الجهاز بالإشعارات ❌';
+        statusEl.innerHTML = `فشل ربط الجهاز بالإشعارات ${shineIcon('close')}`;
         statusEl.style.color = '#ff8fa3';
         if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'تأكد أن التطبيق هو النسخة الأصلية (وليس App Clone) وبُني بملف google-services.json.';
     } else if (st === 'unsupported') {
-        statusEl.innerText = hasDbToken ? 'مسجل من تطبيق أندرويد سابق 📲 (الجلسة الحالية ويب)' : 'غير متاح في المتصفح 🌐';
+        statusEl.innerHTML = hasDbToken ? `مسجل من تطبيق أندرويد سابق ${shineIcon('phone')} (الجلسة الحالية ويب)` : `غير متاح في المتصفح ${shineIcon('server')}`;
         statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
         if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'إشعارات Push الفورية تعمل عند الدخول من تطبيق الأندرويد (SHINE APK الأصلي).';
     } else {
-        statusEl.innerText = hasDbToken ? 'مسجل في قاعدة البيانات 📲' : 'لم يتم تسجيل الجهاز بعد 🔕';
+        statusEl.innerHTML = hasDbToken ? `مسجل في قاعدة البيانات ${shineIcon('phone')}` : `لم يتم تسجيل الجهاز بعد ${shineIcon('bell')}`;
         statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
         if (detailEl) detailEl.innerText = hasDbToken ? 'اضغط زر الفحص بالأسفل لتأكيد الربط على هذا الجهاز.' : 'اضغط زر الفحص لإعادة محاولة ربط الإشعارات.';
     }
@@ -2646,7 +2659,7 @@ async function initChildPushNotifications(childId, childTeam, options = {}) {
                     localNotifs.schedule({
                         notifications: [{
                             id: Math.floor(2000 + (Date.now() % 100000)),
-                            title: notif.title || 'SHINE 🎄',
+                            title: notif.title || 'SHINE',
                             body: notif.body || 'لديك إشعار جديد!',
                             schedule: { at: new Date(Date.now() + 200), allowWhileIdle: true },
                             channelId: 'shine_push_alerts'
@@ -2878,7 +2891,9 @@ function showEnvelopePopup(env) {
     if (claimBtn) setButtonLoading(claimBtn, false);
 
     const isSuper = env.senderRole === 'super';
-    const senderTitle = isSuper ? 'القائد الأعلى 👑' : (env.senderName ? `القائد (${env.senderName}) 🛡️` : 'القائد 🛡️');
+    const senderTitleHtml = isSuper
+        ? `القائد الأعلى ${shineIcon('shield')}`
+        : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
     const isDeduction = Number(env.amount) < 0;
 
     if (card) {
@@ -2886,45 +2901,52 @@ function showEnvelopePopup(env) {
     }
 
     if (senderBadge) {
-        senderBadge.innerText = isDeduction
-            ? `⚠️ تنبيه خصم من ${senderTitle}`
-            : `🎄 هدية كريسماس خاصة من ${senderTitle} 🎁`;
+        senderBadge.innerHTML = isDeduction
+            ? `${shineIcon('warning')} تنبيه خصم من ${senderTitleHtml}`
+            : `${shineIcon('tree')} هدية كريسماس خاصة من ${senderTitleHtml} ${shineIcon('gift')}`;
         senderBadge.style.background = isDeduction ? 'rgba(230, 57, 70, 0.25)' : 'rgba(217, 4, 41, 0.25)';
         senderBadge.style.borderColor = isDeduction ? '#e63946' : 'rgba(255, 183, 3, 0.65)';
         senderBadge.style.color = isDeduction ? '#ffb3c1' : '#ffd166';
     }
 
     if (sealEl) {
-        sealEl.innerText = isDeduction ? '⚠️' : '🎅';
+        sealEl.innerHTML = isDeduction ? shineIcon('warning') : shineIcon('gift');
     }
     if (sealedTitle) {
         sealedTitle.innerText = isDeduction ? 'ظرف تنبيه من القائد!' : 'ظرف كريسماس سري!';
         sealedTitle.style.color = isDeduction ? '#ff8fa3' : '#ffd166';
     }
     if (sealedSub) {
-        sealedSub.innerText = isDeduction
-            ? 'يوجد خصم مسجل.. افتح الظرف لمعرفة التفاصيل والسبب 📋'
-            : 'مختوم بختم بابا نويل خصيصاً ليك.. المس الظرف لفتحه! ✨';
+        sealedSub.innerHTML = isDeduction
+            ? `يوجد خصم مسجل.. افتح الظرف لمعرفة التفاصيل والسبب ${shineIcon('list')}`
+            : `مختوم بختم خاص ليك.. المس الظرف لفتحه! ${shineIcon('sparkle')}`;
     }
     if (openBtn) {
-        openBtn.innerText = isDeduction ? 'فتح الظرف وقراءة السبب 📄' : 'افتح الظرف الآن ✂️🎁';
+        openBtn.innerHTML = isDeduction
+            ? `فتح الظرف وقراءة السبب ${shineIcon('list')}`
+            : `افتح الظرف الآن ${shineIcon('gift')}`;
     }
     if (claimBtn) {
-        claimBtn.innerText = isDeduction ? 'فهمت، تأكيد واستمرار ✓' : 'استلام الهدية وتأكيد 🎁✨';
+        delete claimBtn.dataset.origHtml;
+        claimBtn.innerHTML = isDeduction
+            ? `فهمت، تأكيد واستمرار ${shineIcon('check')}`
+            : `استلام الهدية وتأكيد ${shineIcon('gift')} ${shineIcon('sparkle')}`;
     }
 
     if (senderPreview) {
-        senderPreview.innerText = `المرسل: ${senderTitle}`;
+        senderPreview.innerHTML = `المرسل: ${senderTitleHtml}`;
     }
 
     if (messageTitle) {
-        messageTitle.innerText = isDeduction ? `⚠️ سبب الخصم من ${senderTitle}:` : `💌 رسالة ${senderTitle}:`;
+        messageTitle.innerHTML = isDeduction
+            ? `${shineIcon('warning')} سبب الخصم من ${senderTitleHtml}:`
+            : `${shineIcon('envelope')} رسالة ${senderTitleHtml}:`;
     }
 
     if (santaFooter) {
-        santaFooter.innerText = isDeduction
-            ? `شد حيلك في المهام الجاية وتعوض النقاط بسرعة 💪`
-            : `موقع من ورشة سانتا كلوز (بابا نويل) و${senderTitle} 🎅✨`;
+        santaFooter.innerHTML = isDeduction
+            ? `شد حيلك في المهام الجاية وتعوض النقاط بسرعة ${shineIcon('bolt')}`
+            : `مهدى بكل محبة من ${senderTitleHtml} ${shineIcon('sparkle')}`;
     }
 
     sealedBox.classList.remove('env-unwrapping');
@@ -2954,27 +2976,29 @@ window.triggerEnvelopeUnwrap = function() {
 
     if (banner) {
         if (env.type === 'item') {
-            banner.innerText = `🎁 هدية: ${env.itemName || 'مفاجأة'}`;
+            banner.innerHTML = `${shineIcon('gift')} هدية: ${escapeHtml(env.itemName || 'مفاجأة')}`;
         } else {
             const amt = Number(env.amount) || 0;
             const sign = amt > 0 ? '+' : '';
-            const unit = env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫';
-            banner.innerText = `${amt < 0 ? '⬇️ ' : ''}${sign}${amt} ${unit}`;
+            const unitHtml = env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`;
+            banner.innerHTML = `${amt < 0 ? `${shineIcon('minus')} ` : ''}${sign}${amt} ${unitHtml}`;
         }
     }
 
     const isDeduction = Number(env.amount) < 0;
     if (msgEl) {
-        msgEl.innerText = env.message || (isDeduction
-            ? 'تم تسجيل خصم على رصيدك. التزم في المهام الجاية يا بطل!'
-            : 'كل سنة وأنت طيب يا بطل! استمر في التميز والإبداع 🎄✨');
+        msgEl.innerHTML = env.message
+            ? escapeHtml(env.message)
+            : (isDeduction
+                ? 'تم تسجيل خصم على رصيدك. التزم في المهام الجاية يا بطل!'
+                : `كل سنة وأنت طيب يا بطل! استمر في التميز والإبداع ${shineIcon('tree')} ${shineIcon('sparkle')}`);
     }
 
     if (teamStatusBox && teamStatusText) {
         if (env.target === 'team') {
             teamStatusBox.style.display = 'block';
             const count = (env.openedBy?.length || 0);
-            teamStatusText.innerText = `🏰 ظرف الفرقة: فتح الظرف حتى الآن ${count} من أبطال فرقتك!`;
+            teamStatusText.innerHTML = `${shineIcon('castle')} ظرف الفرقة: فتح الظرف حتى الآن ${count} من أبطال فرقتك!`;
         } else {
             teamStatusBox.style.display = 'none';
         }
@@ -3120,7 +3144,17 @@ async function autoLogin() {
     }
 
     try {
-        const idTokenRes = await user.getIdTokenResult(true);
+        const idTokenRes = await Promise.race([
+            user.getIdTokenResult(true),
+            new Promise((resolve) => setTimeout(() => resolve(null), 5000))
+        ]);
+        if (!idTokenRes) {
+            signOut(shineAuth).catch(() => {});
+            clearSession();
+            clearTimeout(safetyTimer);
+            hideSplashScreen();
+            return;
+        }
         const claims = idTokenRes?.claims || {};
         const role = claims.role;
         const active = claims.active === true;
@@ -3348,7 +3382,7 @@ function populateChildData(data) {
     const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.username || currentChildId, data.name);
     xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
     progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
-    document.getElementById('xp-needed').innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
+    document.getElementById('xp-needed').innerHTML = `فاضل ${xpStep - progress} ${shineIcon('star')} للمستوى ${level + 1}`;
 
     if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
     if (currentChildTeam !== "بدون فريق") {
@@ -3378,7 +3412,7 @@ if (passwordPeekBtn && loginPasswordInput) {
         triggerHaptic('tap');
         const isMasked = loginPasswordInput.type === 'password';
         loginPasswordInput.type = isMasked ? 'text' : 'password';
-        passwordPeekBtn.innerText = isMasked ? '🙈' : '👁️';
+        passwordPeekBtn.innerHTML = isMasked ? shineIcon('eye-off') : shineIcon('eye');
     });
 }
 if (loginBack2faBtn) {
@@ -3465,7 +3499,7 @@ async function setupRealtimeListeners() {
                 levelValue.innerText = level;
                 progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
                 const xpNeededEl = document.getElementById('xp-needed');
-                if (xpNeededEl) xpNeededEl.innerText = `فاضل ${xpStep - progress} 🌟 للمستوى ${level + 1}`;
+                if (xpNeededEl) xpNeededEl.innerHTML = `فاضل ${xpStep - progress} ${shineIcon('star')} للمستوى ${level + 1}`;
             }
         }, () => {})
     );
@@ -3500,7 +3534,7 @@ notifBtn.addEventListener('click', async () => {
         const snapshot = await getDocs(q);
         let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
         notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد! 🦌") : "";
+        notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد!", "bell") : "";
         notifs.forEach(n => {
             const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
             div.innerHTML = `<p>${escapeHtml(n.message)}</p><small>${getDateStr(n.timestamp)}</small>`;
@@ -3510,7 +3544,7 @@ notifBtn.addEventListener('click', async () => {
         snapshot.forEach(doc => { if (!doc.data().read) { batch.update(doc.ref, { read: true }); } });
         await batch.commit().catch(() => {}); notifBadge.style.display = 'none';
     } catch (e) {
-        notifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
+        notifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى", "refresh");
     }
 });
 closeNotifBtn.addEventListener('click', () => closeShineModal(notifModal));
@@ -3574,16 +3608,16 @@ async function loadChildTasks() {
             hasTasks = true;
             const submissionStatus = completedToday[data.name]; const isCompleted = !!submissionStatus; 
             const card = document.createElement('div'); card.className = 'task-card';
-            let buttonHtml = `<button class="task-btn">🎁 خلصتها</button>`;
+            let buttonHtml = `<button class="task-btn">${shineIcon('gift')} خلصتها</button>`;
             
             if (isCompleted) {
-                if (submissionStatus === 'pending') buttonHtml = `<button class="task-btn" disabled style="background:#f39c12; cursor:not-allowed;">⏳ تحت المراجعة</button>`;
-                else if (submissionStatus === 'approved') buttonHtml = `<button class="task-btn" disabled style="background:#2ed573; cursor:not-allowed;">✅ تم القبول</button>`;
-                else if (submissionStatus === 'rejected') buttonHtml = `<button class="task-btn" style="background:#ff4757; cursor:pointer;">🔄 مرفوضة، ارفع تاني</button>`;
+                if (submissionStatus === 'pending') buttonHtml = `<button class="task-btn" disabled style="background:#f39c12; cursor:not-allowed;">${shineIcon('clock')} تحت المراجعة</button>`;
+                else if (submissionStatus === 'approved') buttonHtml = `<button class="task-btn" disabled style="background:#2ed573; cursor:not-allowed;">${shineIcon('check')} تم القبول</button>`;
+                else if (submissionStatus === 'rejected') buttonHtml = `<button class="task-btn" style="background:#ff4757; cursor:pointer;">${shineIcon('refresh')} مرفوضة، ارفع تاني</button>`;
             }
             const taskXpVal = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const taskCoinsVal = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
-            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} نجوم 🌟 | +${taskCoinsVal} شوكولاتة 🍫</small></div>${buttonHtml}`;
+            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} نجوم ${shineIcon('star')} | +${taskCoinsVal} شوكولاتة ${shineIcon('chocolate')}</small></div>${buttonHtml}`;
             
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
@@ -3597,9 +3631,9 @@ async function loadChildTasks() {
             tasksContainer.appendChild(card);
         }
     });
-    if (!hasTasks) tasksContainer.innerHTML = emptyStateHtml("خلصت كل مهامك النهاردة! استريح يا بطل 🌟");
+    if (!hasTasks) tasksContainer.innerHTML = emptyStateHtml("خلصت كل مهامك النهاردة! استريح يا بطل", "star");
     } catch (e) {
-        tasksContainer.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً، تأكد من الاتصال بالإنترنت وحاول مرة أخرى 🔄");
+        tasksContainer.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً، تأكد من الاتصال بالإنترنت وحاول مرة أخرى", "refresh");
     }
 }
 
@@ -3642,7 +3676,7 @@ if (photoInput) {
 
         if (scannerStatus && scannerSizeInfo) {
             scannerStatus.style.display = 'block';
-            scannerSizeInfo.innerText = "جاري تفعيل الماسح الذكي وتوضيح الخط... ⚡";
+            scannerSizeInfo.innerHTML = `جاري تفعيل الماسح الذكي وتوضيح الخط... ${shineIcon('bolt')}`;
         }
 
         try {
@@ -3658,11 +3692,11 @@ if (photoInput) {
                 scannerPreviewImg.style.display = 'block';
             }
             if (scannerSizeInfo) {
-                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ✅ • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
+                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
             }
             triggerHaptic('scan');
         } catch {
-            if (scannerSizeInfo) scannerSizeInfo.innerText = "جاهز للرفع ✅";
+            if (scannerSizeInfo) scannerSizeInfo.innerHTML = `جاهز للرفع ${shineIcon('check')}`;
         }
     });
 }
@@ -3679,7 +3713,7 @@ async function refreshProofUploadBanner() {
         const configured = Boolean(res.ok && res.data?.configured);
         if (!configured) {
             if (banner) {
-                banner.innerText = '⚠️ التخزين الخاص لإثباتات المهام غير مهيأ حالياً على الخادم، لذلك تم تعطيل رفع الصور مؤقتاً لحين إعداد التخزين الخاص.';
+                banner.innerHTML = `${shineIcon('warning')} التخزين الخاص لإثباتات المهام غير مهيأ حالياً على الخادم، لذلك تم تعطيل رفع الصور مؤقتاً لحين إعداد التخزين الخاص.`;
                 banner.style.display = 'block';
             }
             if (photoInput) photoInput.disabled = true;
@@ -3688,7 +3722,7 @@ async function refreshProofUploadBanner() {
         return configured;
     } catch {
         if (banner) {
-            banner.innerText = '⚠️ تعذر التحقق من حالة التخزين الخاص على الخادم حالياً.';
+            banner.innerHTML = `${shineIcon('warning')} تعذر التحقق من حالة التخزين الخاص على الخادم حالياً.`;
             banner.style.display = 'block';
         }
         if (photoInput) photoInput.disabled = true;
@@ -3784,17 +3818,17 @@ storeBtn.addEventListener('click', async () => {
     const teamStoreItemsEl = document.getElementById('team-store-items');
 
     const renderStoreLists = (personalItems, teamItems) => {
-        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع شوكولاتة! 🍫") : "";
+        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع شوكولاتة!", "chocolate") : "";
         personalItems.forEach(item => {
             const div = document.createElement('div'); div.className = 'store-card';
-            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
+            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة ${shineIcon('chocolate')}</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
             storeItemsContainer.appendChild(div);
         });
         if (teamStoreItemsEl) {
-            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا شوكولاتة! 🍫") : "";
+            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا شوكولاتة!", "chocolate") : "";
             teamItems.forEach(item => {
                 const div = document.createElement('div'); div.className = 'store-card';
-                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة 🍫</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
+                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة ${shineIcon('chocolate')}</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
                 teamStoreItemsEl.appendChild(div);
             });
         }
@@ -3896,7 +3930,7 @@ donateBtn.addEventListener('click', async () => {
         donateInput.value = "";
         ShineAudio.playTaskSuccess();
         triggerHaptic('coin');
-        alert("عاش! شكراً لتبرعك للفريق. ❤️");
+        alert("عاش! شكراً لتبرعك للفريق.");
     } catch (error) { triggerHaptic('error'); ShineAudio.playErrorTone(); alert("خطأ: " + escapeHtml(error.message)); }
     finally { setButtonLoading(donateBtn, false); }
 });
@@ -3974,9 +4008,9 @@ myInventoryBtn.addEventListener('click', async () => {
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق! 🎁") : "";
+        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق!", "gift") : "";
         purchases.forEach(p => {
-            let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمك هديتك";
+            let statusText = p.delivered ? `${shineIcon('check')} تم التسليم` : `${shineIcon('warning')} تواصل مع القائد بسرعة خليه يسلمك هديتك`;
             myInventoryList.innerHTML += `
                 <div class="inventory-item">
                     <h4>${escapeHtml(p.itemName)}</h4>
@@ -3991,9 +4025,9 @@ myInventoryBtn.addEventListener('click', async () => {
             let tpurchases = []; tsnap.forEach(d => tpurchases.push(d.data()));
             tpurchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-            teamInvEl.innerHTML = tpurchases.length === 0 ? emptyStateHtml("مخزن الفرقة لسه فاضي.. اتبرعوا لحصالة الفريق واشتروا هدايا جماعية! 🎁") : "";
+            teamInvEl.innerHTML = tpurchases.length === 0 ? emptyStateHtml("مخزن الفرقة لسه فاضي.. اتبرعوا لحصالة الفريق واشتروا هدايا جماعية!", "gift") : "";
             tpurchases.forEach(p => {
-                let statusText = p.delivered ? "✅ تم التسليم" : "⚠️ تواصل مع القائد بسرعة خليه يسلمكم هديتكم";
+                let statusText = p.delivered ? `${shineIcon('check')} تم التسليم` : `${shineIcon('warning')} تواصل مع القائد بسرعة خليه يسلمكم هديتكم`;
                 teamInvEl.innerHTML += `
                     <div class="inventory-item">
                         <h4>${escapeHtml(p.itemName)}</h4>
@@ -4007,8 +4041,8 @@ myInventoryBtn.addEventListener('click', async () => {
 
         resetModalScroll(myInventoryModal);
     } catch (e) {
-        myInventoryList.innerHTML = emptyStateHtml("تعذر تحميل المستودع حالياً، حاول مرة أخرى 🔄");
-        if (teamInvEl) teamInvEl.innerHTML = emptyStateHtml("تعذر تحميل مستودع الفرقة حالياً 🔄");
+        myInventoryList.innerHTML = emptyStateHtml("تعذر تحميل المستودع حالياً، حاول مرة أخرى", "refresh");
+        if (teamInvEl) teamInvEl.innerHTML = emptyStateHtml("تعذر تحميل مستودع الفرقة حالياً", "refresh");
     }
 });
 closeMyInventoryBtn.addEventListener('click', () => closeShineModal(myInventoryModal));
@@ -4053,13 +4087,13 @@ leaderboardBtn.addEventListener('click', async () => {
     myTeamName.innerText = currentChildTeam;
 
     const renderLb = (children, teams) => {
-        childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه 🌟") : "";
+        childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه", "star") : "";
         children.slice(0, 10).forEach((c, i) => {
-            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(c.name)}</span><strong>${Number(c.xp)||0} نجوم 🌟</strong></div>`;
+            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(c.name)}</span><strong>${Number(c.xp)||0} نجوم ${shineIcon('star')}</strong></div>`;
         });
-        teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه 🎄") : "";
+        teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه", "tree") : "";
         teams.forEach((t, i) => {
-            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(t.name)}</span><strong>${Number(t.totalXP)||0} نجوم 🌟</strong></div>`;
+            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(t.name)}</span><strong>${Number(t.totalXP)||0} نجوم ${shineIcon('star')}</strong></div>`;
         });
     };
 
@@ -4086,7 +4120,7 @@ leaderboardBtn.addEventListener('click', async () => {
         renderLb(children, teams);
         resetModalScroll(leaderboardModal);
     } catch(e) {
-        childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً 🔄");
+        childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh");
     }
 });
 closeLeaderboardBtn.addEventListener('click', () => closeShineModal(leaderboardModal));
@@ -4140,15 +4174,15 @@ async function loadTeamZoneData() {
                 votesHtml += `
                     <div class="mini-task" style="flex-direction:column; align-items:stretch; gap:6px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <strong>${escapeHtml(vData.itemName)} (${Number(vData.price) || 0} 🍫)</strong>
+                            <strong>${escapeHtml(vData.itemName)} (${Number(vData.price) || 0} ${shineIcon('chocolate')})</strong>
                             <small style="color:var(--xmas-gold-text);">${votesArr.length} / ${totalTeamMembers}</small>
                         </div>
                         <small style="color:var(--text-soft);">طلبها: ${escapeHtml(vData.boughtBy || 'عضو')}</small>
                         ${alreadyVoted
-                            ? `<small style="color:var(--xmas-success); font-weight:bold;">✅ تم تسجيل موافقتك — بانتظار باقي الفريق</small>`
+                            ? `<small style="color:var(--xmas-success); font-weight:bold;">${shineIcon('check')} تم تسجيل موافقتك — بانتظار باقي الفريق</small>`
                             : `<div style="display:flex; gap:6px; margin-top:2px;">
-                                <button type="button" class="approve-btn" style="padding:7px;" onclick="voteTeamPurchase('${escapeJsStr(vDoc.id)}', true, this)">موافق ✅</button>
-                                <button type="button" class="reject-btn" style="padding:7px;" onclick="voteTeamPurchase('${escapeJsStr(vDoc.id)}', false, this)">رفض ❌</button>
+                                <button type="button" class="approve-btn" style="padding:7px;" onclick="voteTeamPurchase('${escapeJsStr(vDoc.id)}', true, this)">موافق ${shineIcon('check')}</button>
+                                <button type="button" class="reject-btn" style="padding:7px;" onclick="voteTeamPurchase('${escapeJsStr(vDoc.id)}', false, this)">رفض ${shineIcon('close')}</button>
                                </div>`}
                     </div>`;
             });
@@ -4165,7 +4199,7 @@ async function loadTeamZoneData() {
             membersHtml += `
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-subtle); font-size:13px;">
                     <span style="font-weight:bold; color:${isMe ? 'var(--xmas-gold-text)' : 'var(--text-main)'};">${escapeHtml(mData.name)} ${isMe ? '(أنت)' : ''}</span>
-                    <span style="font-family:'Montserrat',sans-serif; color:var(--xmas-success);">ليفل ${mLevel} (${mXp} 🌟)</span>
+                    <span style="font-family:'Montserrat',sans-serif; color:var(--xmas-success);">ليفل ${mLevel} (${mXp} ${shineIcon('star')})</span>
                 </div>`;
         });
         if (teamMembersList) teamMembersList.innerHTML = membersHtml || emptyStateHtml("مفيش أعضاء في الفريق لسه");
@@ -4174,7 +4208,7 @@ async function loadTeamZoneData() {
     } catch(e) {
         if (teamLeaderDisplay) teamLeaderDisplay.innerText = "غير محدد";
         if (teamCoinsValue) teamCoinsValue.innerText = "0";
-        if (teamMembersList) teamMembersList.innerHTML = emptyStateHtml("تعذر تحميل بيانات الفريق حالياً 🔄");
+        if (teamMembersList) teamMembersList.innerHTML = emptyStateHtml("تعذر تحميل بيانات الفريق حالياً", "refresh");
     }
 }
 
@@ -4287,7 +4321,7 @@ async function loadLeaderEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} 🍫)`;
+                    opt.innerText = `${s.name} (${s.price || 0} شوكولاتة)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -4312,18 +4346,18 @@ async function loadLeaderEnvelopesHistory() {
         });
         envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
         if (envs.length === 0) {
-            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً ✉️");
+            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً", "envelope");
             return;
         }
         container.innerHTML = envs.slice(0, 15).map(env => {
-            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} 🏰` : `طفل: ${escapeHtml(env.childName || '')} 👤`;
-            const rewardLabel = env.type === 'item' ? `🎁 ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}`;
+            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`}`;
             const senderLabel = env.senderRole === 'super'
-                ? 'القائد الأعلى 👑'
-                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) 🛡️` : 'القائد 🛡️');
+                ? `القائد الأعلى ${shineIcon('shield')}`
+                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
             const statusLabel = env.target === 'team' 
                 ? `فتحها: ${(env.openedBy || []).length} أبطال` 
-                : (env.read ? '✅ تم الفتح والاستلام' : '⏳ مستني فتح الطفل');
+                : (env.read ? `${shineIcon('check')} تم الفتح والاستلام` : `${shineIcon('clock')} مستني فتح الطفل`);
             return `
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
                     <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
@@ -4340,7 +4374,7 @@ async function loadLeaderEnvelopesHistory() {
             `;
         }).join('');
     } catch (e) {
-        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف 🔄");
+        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف", "refresh");
     }
 }
 
@@ -4363,7 +4397,7 @@ window.sendEnvelopeFromLeaderSection = async function(btn) {
         target: targetType,
         senderRole: 'leader',
         senderName: currentLeaderName || 'القائد',
-        message: message || "مفاجأة خاصة وهدية من القائد! 🎄🎁",
+        message: message || "مفاجأة خاصة وهدية من القائد!",
         read: false,
         claimed: false,
         timestamp: new Date()
@@ -4395,7 +4429,7 @@ window.sendEnvelopeFromLeaderSection = async function(btn) {
         envData.amount = currentLeaderEnvMode === 'sub' ? -rawAmount : rawAmount;
     }
 
-    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? 'لفرقة بالكامل' : `للبطل ${childName}`}؟ 🎁`))) return;
+    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? 'لفرقة بالكامل' : `للبطل ${childName}`}؟`))) return;
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -4405,7 +4439,7 @@ window.sendEnvelopeFromLeaderSection = async function(btn) {
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
         triggerConfetti();
-        alert("تم إرسال الظرف الاحتفالي بنجاح! 🎄🎁 سيظهر للطفل عند فتح التطبيق فوراً.");
+        alert("تم إرسال الظرف الاحتفالي بنجاح! سيظهر للطفل عند فتح التطبيق فوراً.");
         
         if (document.getElementById('leader-env-amount')) document.getElementById('leader-env-amount').value = '';
         if (document.getElementById('leader-env-message')) document.getElementById('leader-env-message').value = '';
@@ -4474,7 +4508,7 @@ leaderNotifBtn.addEventListener('click', async () => {
             if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
         });
         notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي 🦌") : "";
+        leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي", "bell") : "";
         notifs.forEach(n => {
             const div = document.createElement('div'); div.className = `notif-item ${n.read ? 'read' : 'unread'}`;
             div.innerHTML = `<p>${escapeHtml(n.message)}</p><small>${getDateStr(n.timestamp)}</small>`;
@@ -4484,7 +4518,7 @@ leaderNotifBtn.addEventListener('click', async () => {
         snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
         await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none';
     } catch (e) {
-        leaderNotifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى 🔄");
+        leaderNotifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى", "refresh");
     }
 });
 closeLeaderNotifBtn.addEventListener('click', () => closeShineModal(leaderNotifModal));
@@ -4501,12 +4535,12 @@ async function loadLeaderArchive() {
             if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
         });
         arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
+        leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
         arch.forEach(a => {
             leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${escapeHtml(a.action)}</strong><small>${escapeHtml(a.details)}</small><small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small></div>`;
         });
     } catch (e) {
-        leaderArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً 🔄");
+        leaderArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
     }
 }
 
@@ -4531,7 +4565,7 @@ async function loadLeaderPurchases() {
         }
         all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
+        leaderPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي", "gift") : "";
         all.forEach(item => {
             let title = item.type === 'personal'
                 ? `${escapeHtml(item.childName)} اشترى: ${escapeHtml(item.itemName)}`
@@ -4551,7 +4585,7 @@ async function loadLeaderPurchases() {
                 </div>`;
         });
     } catch (e) {
-        leaderPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً 🔄");
+        leaderPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً", "refresh");
     }
 }
 
@@ -4594,7 +4628,7 @@ window.openProofImageLightbox = async function (srcOrProofKey, isProofKey = fals
         overlay.id = 'proof-lightbox';
         overlay.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(0,0,0,0.96); display:none; align-items:center; justify-content:center; overflow:hidden; touch-action:none;';
         overlay.innerHTML = '<img id="proof-lightbox-img" alt="إثبات المهمة" style="max-width:100%; max-height:100%; object-fit:contain; transform-origin:center center; will-change:transform; user-select:none; -webkit-user-drag:none;">' +
-            '<button id="proof-lightbox-close" type="button" aria-label="إغلاق" style="position:absolute; top:16px; left:16px; width:48px; height:48px; border-radius:50%; border:none; background:rgba(255,255,255,0.18); color:#fff; font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; z-index:2;">✕</button>';
+            '<button id="proof-lightbox-close" type="button" aria-label="إغلاق" style="position:absolute; top:16px; left:16px; width:48px; height:48px; border-radius:50%; border:none; background:rgba(255,255,255,0.18); color:#fff; font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; z-index:2;">' + shineIcon('close') + '</button>';
         document.body.appendChild(overlay);
         overlay._scale = 1; overlay._tx = 0; overlay._ty = 0;
         overlay._startDist = 0; overlay._startScale = 1;
@@ -4707,13 +4741,13 @@ async function loadPendingTasks() {
                     <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                     ${proofImgHtml}
                     <div class="action-btns">
-                        <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
-                        <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
+                        <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ${shineIcon('check')}</button>
+                        <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ${shineIcon('close')}</button>
                     </div>`;
                 pendingList.appendChild(card);
             }
         });
-        if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+        if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
         else hydrateProofImages(pendingList).catch(() => {});
         const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
         if (leaderHubBadge) {
@@ -4721,7 +4755,7 @@ async function loadPendingTasks() {
             leaderHubBadge.style.display = count > 0 ? 'inline-block' : 'none';
         }
     } catch (e) {
-        pendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
+        pendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً", "refresh");
     }
 }
 
@@ -4802,16 +4836,16 @@ async function loadChildrenList() {
                 card.innerHTML = `
                     <div style="display:flex; justify-content:space-between; align-items:center;">
                         <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
-                        <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
+                        <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                     </div>
                     <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
                 `;
                 childrenList.appendChild(card);
             }
         });
-        if (count === 0) childrenList.innerHTML = emptyStateHtml("مفيش أطفال مسجلين في الفريق حالياً 👧👦");
+        if (count === 0) childrenList.innerHTML = emptyStateHtml("مفيش أطفال مسجلين في الفريق حالياً", "users");
     } catch (e) {
-        childrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً 🔄");
+        childrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً", "refresh");
     }
 }
 
@@ -4937,7 +4971,7 @@ async function loadSuperEnvelopeFormData() {
                 if (t.name) {
                     const opt = document.createElement('option');
                     opt.value = t.name;
-                    opt.innerText = `🏰 فرقة: ${t.name}`;
+                    opt.innerText = `فرقة: ${t.name}`;
                     teamSelect.appendChild(opt);
                 }
             });
@@ -4953,7 +4987,7 @@ async function loadSuperEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} 🍫)`;
+                    opt.innerText = `${s.name} (${s.price || 0} شوكولاتة)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -4973,18 +5007,18 @@ async function loadSuperEnvelopesHistory() {
         });
         envs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
         if (envs.length === 0) {
-            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً ✉️");
+            container.innerHTML = emptyStateHtml("مفيش ظروف مرسلة مؤخراً", "envelope");
             return;
         }
         container.innerHTML = envs.slice(0, 20).map(env => {
-            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} 🏰` : `طفل: ${escapeHtml(env.childName || '')} 👤`;
-            const rewardLabel = env.type === 'item' ? `🎁 ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}`;
+            const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`}`;
             const senderLabel = env.senderRole === 'super'
-                ? 'القائد الأعلى 👑'
-                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) 🛡️` : 'القائد 🛡️');
+                ? `القائد الأعلى ${shineIcon('shield')}`
+                : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
             const statusLabel = env.target === 'team' 
                 ? `فتحها: ${(env.openedBy || []).length} أبطال` 
-                : (env.read ? '✅ تم الفتح والاستلام' : '⏳ مستني فتح الطفل');
+                : (env.read ? `${shineIcon('check')} تم الفتح والاستلام` : `${shineIcon('clock')} مستني فتح الطفل`);
             return `
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
                     <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
@@ -5001,7 +5035,7 @@ async function loadSuperEnvelopesHistory() {
             `;
         }).join('');
     } catch (e) {
-        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف 🔄");
+        container.innerHTML = emptyStateHtml("تعذر تحميل سجل الظروف", "refresh");
     }
 }
 
@@ -5030,7 +5064,7 @@ window.sendEnvelopeFromSuperSection = async function(btn) {
         target: targetType,
         senderRole: 'super',
         senderName: 'القائد الأعلى',
-        message: message || "مفاجأة خاصة وهدية من القائد الأعلى! 🎄🎁",
+        message: message || "مفاجأة خاصة وهدية من القائد الأعلى!",
         read: false,
         claimed: false,
         timestamp: new Date()
@@ -5062,7 +5096,7 @@ window.sendEnvelopeFromSuperSection = async function(btn) {
         envData.amount = currentSuperEnvMode === 'sub' ? -rawAmount : rawAmount;
     }
 
-    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? `لفرقة ${teamName} بالكامل` : `للبطل ${childName}`}؟ 🎁`))) return;
+    if (!(await shineConfirm(`تأكيد إرسال ظرف الكريسماس الاحتفالي ${targetType === 'team' ? `لفرقة ${teamName} بالكامل` : `للبطل ${childName}`}؟`))) return;
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -5072,7 +5106,7 @@ window.sendEnvelopeFromSuperSection = async function(btn) {
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
         triggerConfetti();
-        alert("تم إرسال الظرف الاحتفالي بنجاح! 🎄🎁 سيظهر للطفل عند فتح التطبيق فوراً.");
+        alert("تم إرسال الظرف الاحتفالي بنجاح! سيظهر للطفل عند فتح التطبيق فوراً.");
         
         if (document.getElementById('super-env-amount')) document.getElementById('super-env-amount').value = '';
         if (document.getElementById('super-env-message')) document.getElementById('super-env-message').value = '';
@@ -5137,8 +5171,8 @@ async function loadPushComposerFormData(scope) {
                 opt.value = d.id;
                 opt.dataset.childName = c.name || '';
                 opt.dataset.childTeam = c.team || '';
-                const devBadge = c.fcmToken ? '📲' : '🔕';
-                opt.innerText = `${devBadge} ${c.name || 'بدون اسم'} (${c.team || 'بدون فريق'})`;
+                const devBadge = c.fcmToken ? 'مفعل' : 'غير مفعل';
+                opt.innerText = `${c.name || 'بدون اسم'} (${c.team || 'بدون فريق'} • ${devBadge})`;
                 childSelect.appendChild(opt);
             });
         } catch {}
@@ -5152,7 +5186,7 @@ async function loadPushComposerFormData(scope) {
                 if (t.name) {
                     const opt = document.createElement('option');
                     opt.value = t.name;
-                    opt.innerText = `🏰 فرقة: ${t.name}`;
+                    opt.innerText = `فرقة: ${t.name}`;
                     teamSelect.appendChild(opt);
                 }
             });
@@ -5167,7 +5201,7 @@ window.sendPushNotificationSection = async function(scope, btn) {
         if (!feedbackEl) return;
         feedbackEl.style.display = 'block';
         feedbackEl.style.color = ok ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
-        feedbackEl.innerText = msg;
+        feedbackEl.innerHTML = msg;
     };
 
     const targetType = document.getElementById(`${scope}-push-target`)?.value || (scope === 'super' ? 'all' : 'child');
@@ -5216,7 +5250,7 @@ window.sendPushNotificationSection = async function(scope, btn) {
     }
 
     const targetSummary = targetType === 'all' ? 'جميع الأبطال' : (targetType === 'team' ? `فرقة ${teamName}` : `البطل ${childName}`);
-    if (!(await shineConfirm(`تأكيد إرسال إشعار Push فوري إلى ${targetSummary}؟ 📢`))) return;
+    if (!(await shineConfirm(`تأكيد إرسال إشعار Push فوري إلى ${targetSummary}؟`))) return;
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -5232,13 +5266,13 @@ window.sendPushNotificationSection = async function(scope, btn) {
         }
 
         if (json.configured === false) {
-            showFb(`⚠️ ${json.reason || 'أضف مفتاح FIREBASE_SERVICE_ACCOUNT_JSON في السيرفر لتفعيل إشعارات النظام.'}`);
+            showFb(`${shineIcon('warning')} ${escapeHtml(json.reason || 'أضف مفتاح FIREBASE_SERVICE_ACCOUNT_JSON في السيرفر لتفعيل إشعارات النظام.')}`);
             triggerHaptic('warning');
             return;
         }
 
         if (json.noDeviceToken) {
-            showFb(`ℹ️ ${json.reason}`);
+            showFb(`${shineIcon('info')} ${escapeHtml(json.reason)}`);
             triggerHaptic('tap');
             return;
         }
@@ -5265,7 +5299,7 @@ window.sendPushNotificationSection = async function(scope, btn) {
 
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
-        showFb(`✅ تم إرسال إشعار النظام الفوري بنجاح إلى ${targetSummary}!`, true);
+        showFb(`${shineIcon('check')} تم إرسال إشعار النظام الفوري بنجاح إلى ${escapeHtml(targetSummary)}!`, true);
         if (document.getElementById(`${scope}-push-title`)) document.getElementById(`${scope}-push-title`).value = '';
         if (document.getElementById(`${scope}-push-body`)) document.getElementById(`${scope}-push-body`).value = '';
     } catch (e) {
@@ -5328,13 +5362,13 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
             snap.forEach(d => reqs.push({ id: d.id, ...d.data() }));
             reqs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
             if (reqs.length === 0) {
-                listEl.innerHTML = emptyStateHtml("مفيش طلبات تغيير جهاز معلقة دلوقتي 🔒✅");
+                listEl.innerHTML = emptyStateHtml("مفيش طلبات تغيير جهاز معلقة دلوقتي", "lock");
                 return;
             }
             listEl.innerHTML = reqs.map(r => `
                 <div class="security-req-card">
                     <div class="req-header">
-                        <strong style="color:var(--xmas-gold-text); font-size:14px;">📱 ${escapeHtml(r.childName || 'بطل')} (${escapeHtml(r.team || 'بدون فريق')})</strong>
+                        <strong style="color:var(--xmas-gold-text); font-size:14px;">${shineIcon('phone')} ${escapeHtml(r.childName || 'بطل')} (${escapeHtml(r.team || 'بدون فريق')})</strong>
                         <small style="color:var(--text-soft);">${getRelativeTimeStr(r.timestamp)}</small>
                     </div>
                     <div class="security-req-meta">
@@ -5343,13 +5377,13 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
                         <div>السبب: <em>${escapeHtml(r.reason || 'بدون سبب')}</em></div>
                     </div>
                     <div class="action-btns">
-                        <button class="approve-btn" onclick="approveDeviceRequest('${escapeJsStr(r.id)}', '${escapeJsStr(r.childId)}', '${escapeJsStr(r.childName || '')}', this)">فك القفل وقبول 🔓✅</button>
-                        <button class="reject-btn" onclick="rejectDeviceRequest('${escapeJsStr(r.id)}', this)">رفض ❌</button>
+                        <button class="approve-btn" onclick="approveDeviceRequest('${escapeJsStr(r.id)}', '${escapeJsStr(r.childId)}', '${escapeJsStr(r.childName || '')}', this)">فك القفل وقبول ${shineIcon('unlock')} ${shineIcon('check')}</button>
+                        <button class="reject-btn" onclick="rejectDeviceRequest('${escapeJsStr(r.id)}', this)">رفض ${shineIcon('close')}</button>
                     </div>
                 </div>
             `).join('');
         } catch {
-            listEl.innerHTML = emptyStateHtml("تعذر تحميل طلبات الأجهزة 🔄");
+            listEl.innerHTML = emptyStateHtml("تعذر تحميل طلبات الأجهزة", "refresh");
         }
     } else {
         const listEl = document.getElementById('super-audit-logs-list');
@@ -5359,7 +5393,7 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
             const res = await shineApiRequest('/api/admin/audit-logs', { method: 'GET' });
             const logs = Array.isArray(res.data?.logs) ? res.data.logs : [];
             if (!res.ok || logs.length === 0) {
-                listEl.innerHTML = emptyStateHtml("لا توجد سجلات تدقيق أمني بعد 📜");
+                listEl.innerHTML = emptyStateHtml("لا توجد سجلات تدقيق أمني بعد", "shield");
                 return;
             }
             listEl.innerHTML = logs.map(l => {
@@ -5370,7 +5404,7 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
                 return `
                     <div class="security-req-card">
                         <div class="req-header">
-                            <strong style="color:var(--xmas-sky); font-size:13.5px;">🛡️ ${escapeHtml(l.event || 'event')}</strong>
+                            <strong style="color:var(--xmas-sky); font-size:13.5px;">${shineIcon('shield')} ${escapeHtml(l.event || 'event')}</strong>
                             <small style="color:var(--text-soft);">${getRelativeTimeStr(l.timestamp)}</small>
                         </div>
                         ${detailsEntries ? `<div class="security-req-meta" dir="ltr" style="text-align:left; font-size:11.5px; word-break:break-word;">${detailsEntries}</div>` : ''}
@@ -5378,14 +5412,14 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
                 `;
             }).join('');
         } catch {
-            listEl.innerHTML = emptyStateHtml("تعذر تحميل سجل التدقيق الأمني 🔄");
+            listEl.innerHTML = emptyStateHtml("تعذر تحميل سجل التدقيق الأمني", "refresh");
         }
     }
 }
 
 window.approveDeviceRequest = async (reqId, childId, childName, btn) => {
     if (btn && btn.disabled) return;
-    if (!(await shineConfirm(`فك قفل الجهاز القديم للبطل (${childName}) ليتمكن من الدخول من جهازه الجديد؟ 🔓`))) return;
+    if (!(await shineConfirm(`فك قفل الجهاز القديم للبطل (${childName}) ليتمكن من الدخول من جهازه الجديد؟`))) return;
     setButtonLoading(btn, true, "جاري فك القفل...");
     try {
         const res = await shineApiRequest('/api/admin/device-requests/resolve', {
@@ -5477,12 +5511,12 @@ async function loadSuperPendingTasks() {
                 <p style="font-size:12px; color:var(--text-soft); margin:0 0 5px 0;">وقت الرفع: ${dateStr}</p>
                 ${proofImgHtml}
                 <div class="action-btns">
-                    <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ✅</button>
-                    <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ❌</button>
+                    <button class="approve-btn" onclick="approveTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', ${xpVal}, ${coinsVal}, '${escapeJsStr(data.taskName)}', this)">موافقة ${shineIcon('check')}</button>
+                    <button class="reject-btn" onclick="rejectTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.childId)}', '${escapeJsStr(data.taskName)}', this)">رفض ${shineIcon('close')}</button>
                 </div>`;
             superPendingList.appendChild(card);
         });
-        if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي ✅");
+        if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
         else hydrateProofImages(superPendingList).catch(() => {});
         const superHubBadge = document.getElementById('super-pending-hub-badge');
         if (superHubBadge) {
@@ -5490,7 +5524,7 @@ async function loadSuperPendingTasks() {
             superHubBadge.style.display = count > 0 ? 'inline-block' : 'none';
         }
     } catch (e) {
-        superPendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً 🔄");
+        superPendingList.innerHTML = emptyStateHtml("تعذر تحميل المهام المعلقة حالياً", "refresh");
     }
 }
 
@@ -5501,7 +5535,7 @@ async function loadSuperChildrenList() {
     superChildrenList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "Children"));
-        superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه 👧👦") : "";
+        superChildrenList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش أطفال مسجلين لسه", "users") : "";
         cachedChildrenForPicker = [];
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
@@ -5511,14 +5545,14 @@ async function loadSuperChildrenList() {
             card.innerHTML = `
                 <div style="display:flex; justify-content:space-between; align-items:center;">
                     <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
-                    <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ⬅️</span>
+                    <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                 </div>
                 <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
             `;
             superChildrenList.appendChild(card);
         });
     } catch (e) {
-        superChildrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً 🔄");
+        superChildrenList.innerHTML = emptyStateHtml("تعذر تحميل قائمة الأطفال حالياً", "refresh");
     }
 }
 
@@ -5536,7 +5570,7 @@ async function loadSuperPurchases() {
         let all = [...purchases, ...teamPurchases];
         all.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي 🎁") : "";
+        superPurchasesList.innerHTML = all.length === 0 ? emptyStateHtml("مفيش مشتريات محتاجة تسليم دلوقتي", "gift") : "";
         all.forEach(item => {
             let title = item.type === 'personal'
                 ? `${escapeHtml(item.childName)} اشترى: ${escapeHtml(item.itemName)}`
@@ -5556,7 +5590,7 @@ async function loadSuperPurchases() {
                 </div>`;
         });
     } catch (e) {
-        superPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً 🔄");
+        superPurchasesList.innerHTML = emptyStateHtml("تعذر تحميل المشتريات حالياً", "refresh");
     }
 }
 
@@ -5568,7 +5602,7 @@ async function loadSuperArchive() {
         snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
         arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً 🗂️") : "";
+        superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
         arch.forEach(a => {
             superArchiveList.innerHTML += `
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
@@ -5576,12 +5610,12 @@ async function loadSuperArchive() {
                     <small>${escapeHtml(a.details)}</small>
                     <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px;">
                         <small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small>
-                        <button onclick="deleteArchiveItem('${escapeJsStr(a.id)}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ❌</button>
+                        <button onclick="deleteArchiveItem('${escapeJsStr(a.id)}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ${shineIcon('trash')}</button>
                     </div>
                 </div>`;
         });
     } catch (e) {
-        superArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً 🔄");
+        superArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
     }
 }
 
@@ -5595,7 +5629,7 @@ window.deleteArchiveItem = async (id) => {
 
 async function loadImagesToDelete() {
     if (!superDeleteImagesList) return;
-    superDeleteImagesList.innerHTML = emptyStateHtml("تم نقل تخزين صور الإثباتات إلى التخزين الخاص المؤمّن (استخدم فحص الاحتفاظ Dry-Run أعلاه) 🔒✨");
+    superDeleteImagesList.innerHTML = emptyStateHtml("تم نقل تخزين صور الإثباتات إلى التخزين الخاص المؤمّن (استخدم فحص الاحتفاظ Dry-Run أعلاه)", "lock");
 }
 
 document.getElementById('run-retention-dryrun-btn')?.addEventListener('click', async () => {
@@ -5624,8 +5658,8 @@ document.getElementById('run-retention-dryrun-btn')?.addEventListener('click', a
             resultEl.innerHTML = `
                 <div class="usage-card" style="text-align:right;">
                     <div class="usage-card-header">
-                        <h4>نتائج الفحص التجريبي (Dry-Run) 🧪</h4>
-                        <span class="usage-badge">لم يتم حذف أي ملف ✅</span>
+                        <h4>${shineIcon('search')} نتائج الفحص التجريبي (Dry-Run)</h4>
+                        <span class="usage-badge">لم يتم حذف أي ملف ${shineIcon('check')}</span>
                     </div>
                     <p class="usage-sub" style="margin:6px 0;">
                         المدة: أقدم من <strong>${d.retentionDays}</strong> يوم • عدد الملفات المرشحة: <strong>${d.candidatesCount}</strong> • الحجم الإجمالي: <strong>${formatBytes(d.totalBytes || 0)}</strong>
@@ -5634,7 +5668,7 @@ document.getElementById('run-retention-dryrun-btn')?.addEventListener('click', a
                 </div>`;
         }
     } catch (e) {
-        if (resultEl) resultEl.innerHTML = emptyStateHtml(e?.message || "تعذر تشغيل فحص الاحتفاظ 🔄");
+        if (resultEl) resultEl.innerHTML = emptyStateHtml(e?.message ? escapeHtml(e.message) : "تعذر تشغيل فحص الاحتفاظ", "refresh");
     } finally {
         setButtonLoading(btn, false);
     }
@@ -5667,7 +5701,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
         currentViewingChildActive = child.active !== false;
 
         if (deleteChildBtn) {
-            deleteChildBtn.innerText = currentViewingChildActive ? 'تعطيل حساب الطفل 🚫' : 'إعادة تفعيل حساب الطفل ✅';
+            delete deleteChildBtn.dataset.origHtml; deleteChildBtn.innerHTML = currentViewingChildActive ? `تعطيل حساب الطفل ${shineIcon('ban')}` : `إعادة تفعيل حساب الطفل ${shineIcon('check')}`;
             deleteChildBtn.style.background = currentViewingChildActive ? '#e63946' : 'var(--xmas-green)';
             deleteChildBtn.style.display = (currentViewingChildMode === 'super' && currentViewingChildUsername) ? 'block' : 'none';
         }
@@ -5682,7 +5716,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             let subs = []; subSnap.forEach(d => subs.push(d.data()));
             subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
             subs.forEach(s => {
-                let status = s.status === 'approved' ? "✅ مقبولة" : (s.status === 'rejected' ? "❌ مرفوضة" : "⏳ معلقة");
+                let status = s.status === 'approved' ? `${shineIcon('check')} مقبولة` : (s.status === 'rejected' ? `${shineIcon('close')} مرفوضة` : `${shineIcon('clock')} معلقة`);
                 tasksHtml += `<div style="font-size:12px; border-bottom:1px solid var(--border-subtle); padding:5px 0;">${escapeHtml(s.taskName)} - ${status} <small style="color:var(--text-soft);">(${getDateStr(s.timestamp)})</small></div>`;
             });
         }
@@ -5691,15 +5725,15 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
         const superSecurityBoxHtml = isSuperView ? `
             <div style="background:rgba(255,183,3,0.12); border:1px solid rgba(255,183,3,0.45); border-radius:10px; padding:10px; margin:8px 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-                    <span style="font-size:13px;">👤 <b>اسم المستخدم:</b> <strong dir="ltr" style="font-family:'Montserrat',sans-serif; color:var(--xmas-sky);">${escapeHtml(currentViewingChildUsername || 'غير مضبوط')}</strong></span>
-                    <span style="font-size:12px; font-weight:bold; color:${currentViewingChildActive ? 'var(--xmas-success)' : 'var(--xmas-danger)'};">${currentViewingChildActive ? 'حساب مفعّل ✅' : 'حساب معطّل 🚫'}</span>
+                    <span style="font-size:13px;">${shineIcon('user')} <b>اسم المستخدم:</b> <strong dir="ltr" style="font-family:'Montserrat',sans-serif; color:var(--xmas-sky);">${escapeHtml(currentViewingChildUsername || 'غير مضبوط')}</strong></span>
+                    <span style="font-size:12px; font-weight:bold; color:${currentViewingChildActive ? 'var(--xmas-success)' : 'var(--xmas-danger)'};">${currentViewingChildActive ? `حساب مفعّل ${shineIcon('check')}` : `حساب معطّل ${shineIcon('ban')}`}</span>
                 </div>
                 ${currentViewingChildUsername ? `
                 <div style="border-top:1px solid var(--border-subtle); padding-top:8px; margin-bottom:8px;">
-                    <div style="font-size:12px; color:var(--xmas-gold-text); font-weight:bold; margin-bottom:5px;">🔑 استرجاع الحساب وتعيين كلمة مرور مؤقتة:</div>
+                    <div style="font-size:12px; color:var(--xmas-gold-text); font-weight:bold; margin-bottom:5px;">${shineIcon('key')} استرجاع الحساب وتعيين كلمة مرور مؤقتة:</div>
                     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
                         <input type="password" id="quick-recover-child-pwd" autocomplete="new-password" placeholder="كلمة مرور مؤقتة (8 أحرف فأكثر)" style="flex:1; margin:0; padding:7px 9px; border-radius:7px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); font-size:12.5px;">
-                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#fff; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">استرجاع 🔄</button>
+                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#fff; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">استرجاع ${shineIcon('refresh')}</button>
                     </div>
                     <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
                         <input type="checkbox" id="quick-recover-unlock-cb" style="width:auto; margin:0;">
@@ -5707,8 +5741,8 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     </label>
                 </div>` : ''}
                 <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <span>📱 <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) 🔒</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
-                    ${child.deviceId ? `<button type="button" onclick="unlockChildDeviceDirectly('${escapeJsStr(childId)}', '${escapeJsStr(child.name || '')}', this)" style="width:auto; margin:0; background:var(--xmas-red); color:#fff; border:none; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">فك قفل الجهاز 🔓</button>` : ''}
+                    <span>${shineIcon('phone')} <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) ${shineIcon('lock')}</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
+                    ${child.deviceId ? `<button type="button" onclick="unlockChildDeviceDirectly('${escapeJsStr(childId)}', '${escapeJsStr(child.name || '')}', this)" style="width:auto; margin:0; background:var(--xmas-red); color:#fff; border:none; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">فك قفل الجهاز ${shineIcon('unlock')}</button>` : ''}
                 </div>
             </div>` : '';
 
@@ -5716,7 +5750,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             <div style="text-align:right;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h3 style="color:var(--xmas-sky); margin:0;">${escapeHtml(child.name)}</h3>
-                    <button onclick="toggleChildEditForm(true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ✏️</button>
+                    <button onclick="toggleChildEditForm(true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ${shineIcon('edit')}</button>
                 </div>
 
                 <div id="child-info-view">
@@ -5748,11 +5782,11 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 <div style="max-height:100px; overflow-y:auto; background:var(--surface-subtle); padding:10px; border-radius:8px; border:1px solid var(--border-subtle);">${tasksHtml}</div>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
-                <h4 style="margin-bottom:6px; color:var(--xmas-gold-text);">🎁 إرسال ظرف أو هدية للطفل:</h4>
+                <h4 style="margin-bottom:6px; color:var(--xmas-gold-text);">${shineIcon('gift')} إرسال ظرف أو هدية للطفل:</h4>
                 <div style="display:flex; gap:4px; margin-bottom:8px;">
-                    <button type="button" class="env-mode-btn active" onclick="switchEnvSendMode('add', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
-                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('sub', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
-                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('item', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                    <button type="button" class="env-mode-btn active" onclick="switchEnvSendMode('add', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--xmas-green); color:#fff; cursor:pointer;">${shineIcon('plus')} زيادة نقاط</button>
+                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('sub', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">${shineIcon('minus')} خصم نقاط</button>
+                    <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('item', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">${shineIcon('gift')} هدية متجر</button>
                 </div>
 
                 <div id="env-send-mode-points" style="display:block;">
@@ -5767,7 +5801,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
 
                 <input type="text" id="env-message" placeholder="رسالة للطفل مع الظرف (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
-                <button onclick="sendEnhancedEnvelope('${escapeJsStr(childId)}', this)" style="background:var(--xmas-red); color:white; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
+                <button onclick="sendEnhancedEnvelope('${escapeJsStr(childId)}', this)" style="background:var(--xmas-red); color:white; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer;">إرسال الظرف الاحتفالي ${shineIcon('envelope')} ${shineIcon('gift')}</button>
             </div>
         `;
         setTimeout(async () => {
@@ -5815,7 +5849,7 @@ window.recoverChildAccount = async (childId, username, btn) => {
             return alert(res.data?.error || "تعذر استرجاع الحساب.");
         }
         triggerHaptic('celebration');
-        alert("تم تحديث كلمة المرور واسترجاع الحساب بنجاح! 🔑✅");
+        alert("تم تحديث كلمة المرور واسترجاع الحساب بنجاح!");
         openChildProfile(childId, currentViewingChildMode);
     } catch (e) {
         triggerHaptic('error');
@@ -5827,7 +5861,7 @@ window.recoverChildAccount = async (childId, username, btn) => {
 
 window.unlockChildDeviceDirectly = async (childId, childName, btn) => {
     if (btn && btn.disabled) return;
-    if (!(await shineConfirm(`هل تريد فك ربط الجهاز المسجل للطفل (${childName}) ليتمكن من الدخول من جهاز جديد؟ 🔓`))) return;
+    if (!(await shineConfirm(`هل تريد فك ربط الجهاز المسجل للطفل (${childName}) ليتمكن من الدخول من جهاز جديد؟`))) return;
     setButtonLoading(btn, true, "فك القفل...");
     try {
         const res = await shineApiRequest('/api/admin/device-requests/resolve', {
@@ -5952,7 +5986,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
                 type: 'item',
                 amount: 1,
                 itemName: itemName,
-                message: message || `هدية خاصة لك من ${senderName} 🎄🎁`,
+                message: message || `هدية خاصة لك من ${senderName}`,
                 read: false,
                 claimed: false,
                 timestamp: new Date()
@@ -5961,7 +5995,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
             triggerHaptic('celebration');
             ShineAudio.playTaskSuccess(true);
             triggerConfetti();
-            alert("تم إرسال هدية المتجر للطفل في الظرف بنجاح! 🎁 سيفتحها عند الدخول.");
+            alert("تم إرسال هدية المتجر للطفل في الظرف بنجاح! سيفتحها عند الدخول.");
         } else {
             const pointType = document.getElementById('env-point-type').value;
             const rawAmount = parseInt(document.getElementById('env-point-amount').value, 10);
@@ -5977,7 +6011,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
                 senderName,
                 type: pointType,
                 amount: finalAmount,
-                message: message || (finalAmount > 0 ? `مفاجأة احتفالية من ${senderName} 🎄🎁` : `ملاحظة خصم من ${senderName}`),
+                message: message || (finalAmount > 0 ? `مفاجأة احتفالية من ${senderName}` : `ملاحظة خصم من ${senderName}`),
                 read: false,
                 claimed: false,
                 timestamp: new Date()
@@ -5985,7 +6019,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
             await logToArchive("إرسال ظرف", `تم إرسال ظرف (${finalAmount > 0 ? '+' : ''}${finalAmount} ${pointType}) بواسطة ${senderName} للطفل ${childData.name || ''}`, childData.team || "All");
             triggerHaptic(finalAmount > 0 ? 'celebration' : 'warning');
             ShineAudio.playTaskSuccess(true);
-            alert("تم إرسال الظرف الاحتفالي للطفل بنجاح! ✉️ سيطبق عند فتحه للظرف.");
+            alert("تم إرسال الظرف الاحتفالي للطفل بنجاح! سيطبق عند فتحه للظرف.");
         }
         openChildProfile(childId, currentViewingChildMode);
     } catch(e) { triggerHaptic('error'); alert("خطأ: " + e.message); }
@@ -6042,7 +6076,7 @@ window.toggleLevelTargetInputs = () => {
     if (wrap) wrap.style.display = t === 'all' ? 'none' : 'flex';
     if (valInput) {
         valInput.value = '';
-        valInput.placeholder = t === 'team' ? 'اضغط لاختيار الفرقة 🏰' : 'اضغط لاختيار الطفل 👤';
+        valInput.placeholder = t === 'team' ? 'اضغط لاختيار الفرقة' : 'اضغط لاختيار الطفل';
     }
 };
 
@@ -6069,7 +6103,7 @@ function renderPickerItems() {
         !term || normalizeText(item.name).includes(term) || normalizeText(item.sub).includes(term)
     );
     if (filtered.length === 0) {
-        pickerItemsList.innerHTML = emptyStateHtml("مفيش نتائج مطابقة 🔍");
+        pickerItemsList.innerHTML = emptyStateHtml("مفيش نتائج مطابقة", "search");
         return;
     }
     pickerItemsList.innerHTML = '';
@@ -6082,7 +6116,7 @@ function renderPickerItems() {
                 <span class="picker-row-name">${escapeHtml(item.name)}</span>
                 ${item.sub ? `<span class="picker-row-sub">${escapeHtml(item.sub)}</span>` : ''}
             </div>
-            <span class="picker-check">${isSel ? '✅' : (currentPickerMulti ? '⬜' : '⚪')}</span>
+            <span class="picker-check">${isSel ? shineIcon('check') : shineIcon('plus')}</span>
         `;
         row.onclick = () => {
             if (currentPickerMulti) {
@@ -6110,9 +6144,9 @@ window.openSelectionModal = async (mode) => {
 
     if (pickerQuickActions) pickerQuickActions.style.display = currentPickerMulti ? 'flex' : 'none';
     if (pickerModalTitle) {
-        if (isTeamPick) pickerModalTitle.innerText = 'اختر الفرقة 🏰';
-        else if (currentPickerMulti) pickerModalTitle.innerText = 'اختر الأطفال 👥';
-        else pickerModalTitle.innerText = 'اختر الطفل 👤';
+        if (isTeamPick) pickerModalTitle.innerHTML = `${shineIcon('castle')} اختر الفرقة`;
+        else if (currentPickerMulti) pickerModalTitle.innerHTML = `${shineIcon('users')} اختر الأطفال`;
+        else pickerModalTitle.innerHTML = `${shineIcon('user')} اختر الطفل`;
     }
 
     try {
@@ -6147,7 +6181,7 @@ window.openSelectionModal = async (mode) => {
         existingVal.split(',').map(s => s.trim()).filter(Boolean).forEach(v => currentPickerSelected.add(v));
         renderPickerItems();
     } catch (e) {
-        pickerItemsList.innerHTML = emptyStateHtml("تعذر تحميل القائمة حالياً 🔄");
+        pickerItemsList.innerHTML = emptyStateHtml("تعذر تحميل القائمة حالياً", "refresh");
     }
 };
 
@@ -6192,8 +6226,8 @@ async function loadLevelConfigsList() {
     container.innerHTML = cachedLevelConfigs.map(c => {
         const label = c.targetType === 'all' ? 'الكل (افتراضي عام)' : (c.targetType === 'team' ? `فرقة: ${escapeHtml(c.targetVal)}` : `أطفال: ${escapeHtml(c.targetVal)}`);
         return `<div class="mini-task" style="padding:8px 10px; font-size:12px;">
-            <span>${label} ⬅️ <strong>${Number(c.xpStep) || 100} 🌟</strong> لكل مستوى</span>
-            <button onclick="deleteLevelConfig('${escapeJsStr(c.id)}')" style="color:var(--xmas-danger); background:none; border:none; width:auto; padding:0 4px; cursor:pointer;">❌</button>
+            <span>${label} ${shineIcon('back')} <strong>${Number(c.xpStep) || 100} ${shineIcon('star')}</strong> لكل مستوى</span>
+            <button onclick="deleteLevelConfig('${escapeJsStr(c.id)}')" style="color:var(--xmas-danger); background:none; border:none; width:auto; padding:0 4px; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
         </div>`;
     }).join('');
 }
@@ -6219,7 +6253,7 @@ window.saveLevelConfig = async () => {
     }
     try {
         await addDoc(collection(db, "LevelConfigs"), { targetType, targetVal, xpStep, timestamp: new Date() });
-        alert("تم حفظ إعداد المستوى بنجاح! ⭐");
+        alert("تم حفظ إعداد المستوى بنجاح!");
         document.getElementById('level-target-val').value = "";
         await loadLevelConfigsList();
     } catch (e) {
@@ -6271,7 +6305,7 @@ window.editTask = (id, name, xp, coins, type, recurring, taskDate, dayOfWeek, ta
     toggleTaskFields();
     toggleTaskTargetInputs();
     delete addTaskBtn.dataset.origHtml;
-    addTaskBtn.innerText = "حفظ التعديلات ✅";
+    addTaskBtn.innerHTML = `حفظ التعديلات ${shineIcon('check')}`;
     document.getElementById('cancel-task-edit').style.display = 'block';
     window.scrollTo(0, 0); 
 };
@@ -6306,24 +6340,24 @@ async function loadAvailableTasks() {
     availableTasksList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "Tasks"));
-        availableTasksList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش مهام مضافة لسه 📝") : "";
+        availableTasksList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش مهام مضافة لسه", "tasks") : "";
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             let typeTxt = data.type === 'daily' ? 'يومية' : (data.type === 'weekly' ? 'أسبوعية' : 'لمرة واحدة');
             const div = document.createElement('div'); div.className = "mini-task";
             const childrenStr = Array.isArray(data.targetChildren) ? data.targetChildren.join(', ') : (data.targetChildren || '');
-            let targetBadge = data.targetType === 'team' ? `🏰 فرقة: ${data.targetTeam}` : (data.targetType === 'children' ? `👤 ${childrenStr}` : '🌟 للكل');
+            let targetBadgeHtml = data.targetType === 'team' ? `${shineIcon('castle')} فرقة: ${escapeHtml(data.targetTeam)}` : (data.targetType === 'children' ? `${shineIcon('user')} ${escapeHtml(childrenStr)}` : `${shineIcon('star')} للكل`);
             const xpNum = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const coinsNum = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
-            div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (🌟:${xpNum} | 🍫:${coinsNum}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${escapeHtml(targetBadge)}</small></span>
+            div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (${shineIcon('star')}:${xpNum} | ${shineIcon('chocolate')}:${coinsNum}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${targetBadgeHtml}</small></span>
                              <div>
-                                <button onclick="editTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${xpNum}, ${coinsNum}, '${escapeJsStr(data.type)}', '${escapeJsStr(data.recurring || 'no')}', '${escapeJsStr(data.taskDate||'')}', '${escapeJsStr(data.dayOfWeek||0)}', '${escapeJsStr(data.targetType||'all')}', '${escapeJsStr(data.targetTeam||'')}', '${escapeJsStr(childrenStr)}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
-                                <button onclick="deleteTask('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                                <button onclick="editTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${xpNum}, ${coinsNum}, '${escapeJsStr(data.type)}', '${escapeJsStr(data.recurring || 'no')}', '${escapeJsStr(data.taskDate||'')}', '${escapeJsStr(data.dayOfWeek||0)}', '${escapeJsStr(data.targetType||'all')}', '${escapeJsStr(data.targetTeam||'')}', '${escapeJsStr(childrenStr)}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
+                                <button onclick="deleteTask('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
                              </div>`;
             availableTasksList.appendChild(div);
         });
     } catch (e) {
-        availableTasksList.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً 🔄");
+        availableTasksList.innerHTML = emptyStateHtml("تعذر تحميل المهام حالياً", "refresh");
     }
 }
 window.deleteTask = async (id) => {
@@ -6355,7 +6389,7 @@ window.editTeam = (id, name, leaderName) => {
     document.getElementById('new-team-name').value = name;
     document.getElementById('new-team-leader').value = leaderName;
     delete addTeamBtn.dataset.origHtml;
-    addTeamBtn.innerText = "حفظ التعديلات ✅";
+    addTeamBtn.innerHTML = `حفظ التعديلات ${shineIcon('check')}`;
     document.getElementById('cancel-team-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -6373,7 +6407,7 @@ async function loadAdminTeams() {
     adminTeamsList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "Teams"));
-        adminTeamsList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش فرق مضافة لسه 🏰") : "";
+        adminTeamsList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش فرق مضافة لسه", "castle") : "";
         let options = `<option value="">بدون فريق</option>`;
         cachedTeamsForPicker = [];
         querySnapshot.forEach((docSnap) => {
@@ -6386,15 +6420,15 @@ async function loadAdminTeams() {
             const div = document.createElement('div'); div.className = "mini-task";
             div.innerHTML = `<span>${escapeHtml(data.name)} (القائد: ${escapeHtml(data.leaderName || 'غير محدد')})</span>
                              <div>
-                                <button onclick="editTeam('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.leaderName||'')}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
-                                <button onclick="deleteTeam('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                                <button onclick="editTeam('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', '${escapeJsStr(data.leaderName||'')}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
+                                <button onclick="deleteTeam('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
                              </div>`;
             adminTeamsList.appendChild(div);
         });
         const select = document.getElementById('new-child-team');
         if (select) select.innerHTML = options;
     } catch (e) {
-        adminTeamsList.innerHTML = emptyStateHtml("تعذر تحميل الفرق حالياً 🔄");
+        adminTeamsList.innerHTML = emptyStateHtml("تعذر تحميل الفرق حالياً", "refresh");
     }
 }
 window.deleteTeam = async (id) => {
@@ -6547,7 +6581,7 @@ window.editLeader = (id, name, username, team, active = true) => {
     if (document.getElementById('new-leader-team')) document.getElementById('new-leader-team').value = team || '';
     if (document.getElementById('new-leader-active')) document.getElementById('new-leader-active').checked = active !== false;
     delete addLeaderBtn.dataset.origHtml;
-    addLeaderBtn.innerText = "حفظ التعديلات ✅";
+    addLeaderBtn.innerHTML = `حفظ التعديلات ${shineIcon('check')}`;
     const cancelBtn = document.getElementById('cancel-leader-edit');
     if (cancelBtn) cancelBtn.style.display = 'block';
     window.scrollTo(0, 0);
@@ -6598,21 +6632,21 @@ async function loadAdminLeaders() {
     adminLeadersList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "Leaders"));
-        adminLeadersList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش قادة مسجلين لسه 🛡️") : "";
+        adminLeadersList.innerHTML = querySnapshot.empty ? emptyStateHtml("مفيش قادة مسجلين لسه", "shield") : "";
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const isActive = data.active !== false;
             const uname = data.username || '';
             const div = document.createElement('div'); div.className = "mini-task";
-            div.innerHTML = `<span>${escapeHtml(data.name)} (${uname ? `@${escapeHtml(uname)} | ` : ''}فريق: ${escapeHtml(data.team || 'عام')} | ${isActive ? '✅ مفعّل' : '🚫 معطّل'})</span>
+            div.innerHTML = `<span>${escapeHtml(data.name)} (${uname ? `@${escapeHtml(uname)} | ` : ''}فريق: ${escapeHtml(data.team || 'عام')} | ${isActive ? `${shineIcon('check')} مفعّل` : `${shineIcon('ban')} معطّل`})</span>
                              <div>
-                                <button onclick="editLeader('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name || '')}', '${escapeJsStr(uname)}', '${escapeJsStr(data.team || '')}', ${isActive})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
-                                ${uname ? `<button onclick="toggleLeaderActive('${escapeJsStr(uname)}', ${!isActive}, this)" style="color:${isActive ? 'var(--xmas-danger)' : 'var(--xmas-success)'}; border:none; background:none; cursor:pointer;">${isActive ? '🚫' : '✅'}</button>` : ''}
+                                <button onclick="editLeader('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name || '')}', '${escapeJsStr(uname)}', '${escapeJsStr(data.team || '')}', ${isActive})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
+                                ${uname ? `<button onclick="toggleLeaderActive('${escapeJsStr(uname)}', ${!isActive}, this)" style="color:${isActive ? 'var(--xmas-danger)' : 'var(--xmas-success)'}; border:none; background:none; cursor:pointer;" aria-label="${isActive ? 'تعطيل' : 'تفعيل'}">${isActive ? shineIcon('ban') : shineIcon('check')}</button>` : ''}
                              </div>`;
             adminLeadersList.appendChild(div);
         });
     } catch (e) {
-        adminLeadersList.innerHTML = emptyStateHtml("تعذر تحميل القادة حالياً 🔄");
+        adminLeadersList.innerHTML = emptyStateHtml("تعذر تحميل القادة حالياً", "refresh");
     }
 }
 
@@ -6638,7 +6672,7 @@ window.editStoreItem = (id, name, price) => {
     document.getElementById('new-item-name').value = name;
     document.getElementById('new-item-price').value = price;
     delete addStoreItemBtn.dataset.origHtml;
-    addStoreItemBtn.innerText = "حفظ التعديلات ✅";
+    addStoreItemBtn.innerHTML = `حفظ التعديلات ${shineIcon('check')}`;
     document.getElementById('cancel-store-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -6656,19 +6690,19 @@ async function loadAdminStore() {
     adminStoreList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "StoreItems"));
-        adminStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("السوق الشخصي فاضي حالياً 🛷") : "";
+        adminStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("السوق الشخصي فاضي حالياً", "store") : "";
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
             div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
                              <div>
-                                <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
-                                <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                                <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
+                                <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
                              </div>`;
             adminStoreList.appendChild(div);
         });
     } catch (e) {
-        adminStoreList.innerHTML = emptyStateHtml("تعذر تحميل منتجات السوق حالياً 🔄");
+        adminStoreList.innerHTML = emptyStateHtml("تعذر تحميل منتجات السوق حالياً", "refresh");
     }
 }
 window.deleteStoreItem = async (id) => {
@@ -6703,7 +6737,7 @@ window.editTeamStoreItem = (id, name, price) => {
     document.getElementById('new-team-item-name').value = name;
     document.getElementById('new-team-item-price').value = price;
     delete addTeamStoreItemBtn.dataset.origHtml;
-    addTeamStoreItemBtn.innerText = "حفظ التعديلات ✅";
+    addTeamStoreItemBtn.innerHTML = `حفظ التعديلات ${shineIcon('check')}`;
     document.getElementById('cancel-team-store-edit').style.display = 'block';
     window.scrollTo(0, 0);
 };
@@ -6721,19 +6755,19 @@ async function loadAdminTeamStore() {
     adminTeamStoreList.innerHTML = SPINNER_HTML;
     try {
         const querySnapshot = await getDocs(collection(db, "TeamStoreItems"));
-        adminTeamStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("سوق الفرقة فاضي حالياً 🛷") : "";
+        adminTeamStoreList.innerHTML = querySnapshot.empty ? emptyStateHtml("سوق الفرقة فاضي حالياً", "store") : "";
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
             div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
                              <div>
-                                <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;">✏️</button>
-                                <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;">❌</button>
+                                <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
+                                <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
                              </div>`;
             adminTeamStoreList.appendChild(div);
         });
     } catch (e) {
-        adminTeamStoreList.innerHTML = emptyStateHtml("تعذر تحميل سوق الفرقة حالياً 🔄");
+        adminTeamStoreList.innerHTML = emptyStateHtml("تعذر تحميل سوق الفرقة حالياً", "refresh");
     }
 }
 window.deleteTeamStoreItem = async (id) => {
@@ -6917,9 +6951,9 @@ function initPortalLinks() {
                 document.execCommand('copy');
                 document.body.removeChild(ta);
             }
-            const orig = btn.innerText;
-            btn.innerText = "تم النسخ! ✅";
-            setTimeout(() => { btn.innerText = orig; }, 2000);
+            const orig = btn.innerHTML;
+            btn.innerHTML = `تم النسخ! ${shineIcon('check')}`;
+            setTimeout(() => { btn.innerHTML = orig; }, 2000);
         } catch {
             window.prompt("انسخ الرابط من هنا:", url);
         }
@@ -7103,7 +7137,7 @@ if (saveSiteConfigBtn) {
                 else localStorage.removeItem('shine_api_base_url');
                 localStorage.removeItem('shine_site_config_cache');
             } catch {}
-            alert("تم حفظ البيانات في وضع التجربة للقادة فقط! 🧪 الشباب لن يروا هذا التحديث إلا بعد الضغط على (اعتماد ونشر لكل الشباب).");
+            alert("تم حفظ البيانات في وضع التجربة للقادة فقط! الشباب لن يروا هذا التحديث إلا بعد الضغط على (اعتماد ونشر لكل الشباب).");
         } catch (e) {
             alert("خطأ أثناء الحفظ: " + e.message);
         } finally {
@@ -7137,13 +7171,14 @@ if (publishLiveReleaseBtn) {
 
         if (publishLiveReleaseBtn.dataset.armed !== "1") {
             publishLiveReleaseBtn.dataset.armed = "1";
-            publishLiveReleaseBtn.dataset.origText = publishLiveReleaseBtn.innerText;
-            publishLiveReleaseBtn.innerText = "اضغط مرة تانية للتأكيد: نشر " + liveVersion + " لكل الشباب الآن 🚀";
+            publishLiveReleaseBtn.dataset.origArmHtml = publishLiveReleaseBtn.innerHTML;
+            delete publishLiveReleaseBtn.dataset.origHtml;
+            publishLiveReleaseBtn.innerHTML = `${shineIcon('rocket')} اضغط مرة تانية للتأكيد: نشر ${escapeHtml(liveVersion)} لكل الشباب الآن`;
             publishLiveReleaseBtn.style.background = "#2ed573";
             clearTimeout(publishArmedTimer);
             publishArmedTimer = setTimeout(() => {
                 publishLiveReleaseBtn.dataset.armed = "0";
-                publishLiveReleaseBtn.innerText = publishLiveReleaseBtn.dataset.origText || "اعتماد ونشر هذا الإصدار لكل الشباب الآن 🚀";
+                publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml || `${shineIcon('rocket')} اعتماد ونشر هذا الإصدار لكل الشباب الآن`;
                 publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
             }, 5000);
             return;
@@ -7152,8 +7187,9 @@ if (publishLiveReleaseBtn) {
         clearTimeout(publishArmedTimer);
         publishLiveReleaseBtn.dataset.armed = "0";
         publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
-        if (publishLiveReleaseBtn.dataset.origText) {
-            publishLiveReleaseBtn.innerText = publishLiveReleaseBtn.dataset.origText;
+        if (publishLiveReleaseBtn.dataset.origArmHtml) {
+            delete publishLiveReleaseBtn.dataset.origHtml;
+            publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml;
         }
 
         setButtonLoading(publishLiveReleaseBtn, true, "جاري النشر لكل الشباب...");
@@ -7187,7 +7223,7 @@ if (publishLiveReleaseBtn) {
                 localStorage.removeItem('shine_site_config_cache');
                 localStorage.removeItem('shine_github_release_cache');
             } catch {}
-            alert(`تم اعتماد ونشر الإصدار ${liveVersion} لكل الشباب بنجاح! 🚀 أصبح الآن متاحاً على صفحة التحميل الرسمية.`);
+            alert(`تم اعتماد ونشر الإصدار ${liveVersion} لكل الشباب بنجاح! أصبح الآن متاحاً على صفحة التحميل الرسمية.`);
         } catch (e) {
             alert("خطأ أثناء النشر: " + e.message);
         } finally {
@@ -7285,7 +7321,7 @@ async function loadSuperUsage() {
         html += `
             <div class="usage-card">
                 <div class="usage-card-header">
-                    <h4>🔥 Firebase (Firestore)</h4>
+                    <h4>${shineIcon('fire')} Firebase (Firestore)</h4>
                     <span class="usage-badge warn">خطأ في القياس</span>
                 </div>
                 <p class="usage-sub">تعذر قراءة بيانات Firestore: ${escapeHtml(firebaseError)}</p>
@@ -7301,7 +7337,7 @@ async function loadSuperUsage() {
         html += `
             <div class="usage-card">
                 <div class="usage-card-header">
-                    <h4>🔥 Firebase (Firestore - Spark)</h4>
+                    <h4>${shineIcon('fire')} Firebase (Firestore - Spark)</h4>
                     <span class="usage-badge">قياس فعلي للمساحة</span>
                 </div>
                 <div class="usage-metric">
@@ -7329,7 +7365,7 @@ async function loadSuperUsage() {
                         (هذا الفحص استهلك ${scanReadsUsed} قراءة. طلبات الأجهزة المعلقة الآن: <strong>${pendingSecurityCount}</strong>).
                     </div>
                 </div>
-                <a class="usage-link" href="https://console.firebase.google.com/project/${encodeURIComponent(pushServerInfo?.projectId || firebaseConfig.projectId || 'e3dadi-e3dadi')}/usage" target="_blank" rel="noopener noreferrer">فتح تقرير استهلاك Firebase الرسمي ↗</a>
+                <a class="usage-link" href="https://console.firebase.google.com/project/${encodeURIComponent(pushServerInfo?.projectId || firebaseConfig.projectId || 'e3dadi-e3dadi')}/usage" target="_blank" rel="noopener noreferrer">فتح تقرير استهلاك Firebase الرسمي ${shineIcon('external')}</a>
             </div>`;
     }
 
@@ -7347,8 +7383,8 @@ async function loadSuperUsage() {
     html += `
         <div class="usage-card">
             <div class="usage-card-header">
-                <h4>📢 استهلاك الإشعارات (Notifications Usage)</h4>
-                <span class="usage-badge ${fcmReady ? '' : 'warn'}">${fcmReady ? 'FCM مجاني متصل ✅' : 'بانتظار مفتاح FCM'}</span>
+                <h4>${shineIcon('megaphone')} استهلاك الإشعارات (Notifications Usage)</h4>
+                <span class="usage-badge ${fcmReady ? '' : 'warn'}">${fcmReady ? `FCM مجاني متصل ${shineIcon('check')}` : 'بانتظار مفتاح FCM'}</span>
             </div>
             <div class="usage-metric">
                 <div class="usage-metric-top">
@@ -7359,7 +7395,7 @@ async function loadSuperUsage() {
                     <div class="usage-bar-fill" style="width: ${Math.max(registeredFcmDevices > 0 ? 4 : 0, deviceCoveragePct).toFixed(1)}%;"></div>
                 </div>
                 <div class="usage-sub">
-                    الحسابات المربوطة بجهاز واحد: <strong>${lockedDevicesCount} / ${totalChildrenCount}</strong> 🔒 • نسبة تغطية الإشعارات: <strong>${deviceCoveragePct.toFixed(0)}%</strong>
+                    الحسابات المربوطة بجهاز واحد: <strong>${lockedDevicesCount} / ${totalChildrenCount}</strong> ${shineIcon('lock')} • نسبة تغطية الإشعارات: <strong>${deviceCoveragePct.toFixed(0)}%</strong>
                 </div>
             </div>
             <div class="usage-metric" style="margin-bottom:4px;">
@@ -7368,9 +7404,9 @@ async function loadSuperUsage() {
                     <strong>${totalPushSent} إشعار</strong>
                 </div>
                 <div class="usage-sub" style="line-height:1.8;">
-                    👤 فردية: <strong>${individualSent}</strong> • 🏰 جماعية (Topics مجانية): <strong>${groupSent}</strong><br>
-                    🎁 هدايا: <strong>${giftCount}</strong> • ⚠️ خصومات: <strong>${deductionCount}</strong> • 📢 عامة: <strong>${generalCount}</strong><br>
-                    ⚡ استهلاك قاعدة البيانات المرتبط بالإشعارات: <strong>${notifDbOps} عملية</strong> فقط (التذكير الأسبوعي المحلي يستهلك <strong>0</strong> عمليات ✅)${notifStats.lastSentAt ? `<br>آخر إشعار: "${escapeHtml(notifStats.lastSentTitle || '')}" (${getRelativeTimeStr(notifStats.lastSentAt)})` : ''}
+                    ${shineIcon('user')} فردية: <strong>${individualSent}</strong> • ${shineIcon('castle')} جماعية (Topics مجانية): <strong>${groupSent}</strong><br>
+                    ${shineIcon('gift')} هدايا: <strong>${giftCount}</strong> • ${shineIcon('warning')} خصومات: <strong>${deductionCount}</strong> • ${shineIcon('megaphone')} عامة: <strong>${generalCount}</strong><br>
+                    ${shineIcon('bolt')} استهلاك قاعدة البيانات المرتبط بالإشعارات: <strong>${notifDbOps} عملية</strong> فقط (التذكير الأسبوعي المحلي يستهلك <strong>0</strong> عمليات ${shineIcon('check')})${notifStats.lastSentAt ? `<br>آخر إشعار: "${escapeHtml(notifStats.lastSentTitle || '')}" (${getRelativeTimeStr(notifStats.lastSentAt)})` : ''}
                 </div>
             </div>
         </div>`;
@@ -7384,8 +7420,8 @@ async function loadSuperUsage() {
     html += `
         <div class="usage-card">
             <div class="usage-card-header">
-                <h4>🗄️ التخزين الخاص لإثباتات المهام</h4>
-                <span class="usage-badge ${proofConfigured ? '' : 'warn'}">${proofConfigured ? 'مفعل ومؤمّن ✅' : (usageFetchError ? 'تعذر الاتصال' : 'غير مهيأ ⚠️')}</span>
+                <h4>${shineIcon('server')} التخزين الخاص لإثباتات المهام</h4>
+                <span class="usage-badge ${proofConfigured ? '' : 'warn'}">${proofConfigured ? `مفعل ومؤمّن ${shineIcon('check')}` : (usageFetchError ? 'تعذر الاتصال' : `غير مهيأ ${shineIcon('warning')}`)}</span>
             </div>
             <div class="usage-metric" style="margin-bottom:4px;">
                 <div class="usage-metric-top">
@@ -7497,7 +7533,7 @@ const prefsLogoutBtn = document.getElementById('prefs-logout-btn');
 function setToggleBtnState(btn, isOn) {
     if (!btn) return;
     btn.classList.toggle('on', !!isOn);
-    btn.innerText = isOn ? 'شغال ✅' : 'متوقف 🔇';
+    btn.innerHTML = isOn ? `شغال ${shineIcon('check')}` : `متوقف ${shineIcon('minus')}`;
 }
 
 function syncPrefsUI() {
@@ -7507,12 +7543,12 @@ function syncPrefsUI() {
     setToggleBtnState(prefFxToggle, shinePrefs.fxEnabled);
     if (prefSnowToggle) {
         prefSnowToggle.classList.toggle('on', !!shinePrefs.snowEnabled);
-        prefSnowToggle.innerText = shinePrefs.snowEnabled ? 'شغال ❄️' : 'متوقف';
+        prefSnowToggle.innerHTML = shinePrefs.snowEnabled ? `شغال ${shineIcon('snowflake')}` : 'متوقف';
     }
     if (prefVibrationToggle) {
         const vibOn = shinePrefs.vibrationEnabled !== false;
         prefVibrationToggle.classList.toggle('on', vibOn);
-        prefVibrationToggle.innerText = vibOn ? 'شغال 📳' : 'متوقف';
+        prefVibrationToggle.innerHTML = vibOn ? `شغال ${shineIcon('vibrate')}` : 'متوقف';
     }
     const btnFull = document.getElementById('anim-mode-full');
     const btnMed = document.getElementById('anim-mode-med');
@@ -7613,7 +7649,7 @@ async function loadChildAccountPrefsUI() {
 
     const devId = await getOrCreateDeviceId();
     if (devIdEl) devIdEl.innerText = devId.slice(0, 14) + '...';
-    if (lockEl) lockEl.innerText = currentChildDataCache?.deviceId ? 'مربوط بهذا الجهاز 🔒' : 'سيتم الربط تلقائياً ✅';
+    if (lockEl) lockEl.innerHTML = currentChildDataCache?.deviceId ? `مربوط بهذا الجهاز ${shineIcon('lock')}` : `سيتم الربط تلقائياً ${shineIcon('check')}`;
     refreshChildPushStatusUI();
 }
 
@@ -7631,10 +7667,10 @@ document.getElementById('pref-recheck-push-btn')?.addEventListener('click', asyn
         if (pushDiagnosticState.status === 'active') {
             triggerHaptic('celebration');
             ShineAudio.playTaskSuccess(true);
-            alert("✅ ممتاز! تم ربط هذا الجهاز بإشعارات القادة الفورية بنجاح.");
+            alert("ممتاز! تم ربط هذا الجهاز بإشعارات القادة الفورية بنجاح.");
         } else {
             triggerHaptic('warning');
-            alert(`ℹ️ الحالة الحالية:\n${pushDiagnosticState.reason || 'تعذر تسجيل الجهاز للإشعارات.'}`);
+            alert(`الحالة الحالية:\n${pushDiagnosticState.reason || 'تعذر تسجيل الجهاز للإشعارات.'}`);
         }
     } finally {
         setButtonLoading(btn, false);
@@ -7682,10 +7718,10 @@ document.getElementById('pref-change-pwd-btn')?.addEventListener('click', async 
         if (document.getElementById('pref-new-pwd-input')) document.getElementById('pref-new-pwd-input').value = '';
         if (document.getElementById('pref-confirm-pwd-input')) document.getElementById('pref-confirm-pwd-input').value = '';
         if (statusEl) {
-            statusEl.innerText = "✅ تم تغيير كلمة المرور بنجاح! سيعاد تسجيل الدخول...";
+            statusEl.innerHTML = `${shineIcon('check')} تم تغيير كلمة المرور بنجاح! سيعاد تسجيل الدخول...`;
             statusEl.style.display = 'block';
         }
-        alert("✅ تم تغيير كلمة المرور بنجاح! من فضلك سجل الدخول بكلمة المرور الجديدة.");
+        alert("تم تغيير كلمة المرور بنجاح! من فضلك سجل الدخول بكلمة المرور الجديدة.");
         if (preferencesModal && preferencesModal.style.display === 'flex') {
             closeShineModal(preferencesModal, () => logoutUser());
         } else {
@@ -8004,6 +8040,8 @@ document.addEventListener('visibilitychange', () => {
 });
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    const proofLb = document.getElementById('proof-lightbox');
+    if (proofLb && proofLb.style.display === 'flex') { closeProofImageLightbox(); return; }
     if (customAlertModal && customAlertModal.style.display === 'flex') {
         const cancelBtn = document.getElementById('custom-alert-cancel-btn');
         if (cancelBtn && cancelBtn.style.display !== 'none') cancelBtn.click();
@@ -8015,6 +8053,7 @@ document.addEventListener('keydown', (e) => {
     const weeklyModal = document.getElementById('weekly-reminder-modal');
     if (weeklyModal && weeklyModal.style.display === 'flex') return;
     const closableModalIds = [
+        'step-up-2fa-modal',
         'picker-modal',
         'device-lock-modal',
         'child-profile-modal',
@@ -8025,12 +8064,15 @@ document.addEventListener('keydown', (e) => {
         'team-zone-modal',
         'leaderboard-modal',
         'notif-modal',
-        'leader-notif-modal'
+        'leader-notif-modal',
+        'env-modal'
     ];
     for (const id of closableModalIds) {
         const el = document.getElementById(id);
         if (el && el.style.display === 'flex') {
-            if (id === 'preferences-modal') {
+            if (id === 'task-modal') {
+                closeTaskModalCleanly();
+            } else if (id === 'preferences-modal') {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(el));
             } else {
                 closeShineModal(el);
@@ -8053,7 +8095,16 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 return;
             }
             const envPopup = document.getElementById('envelope-popup-modal');
-            if (envPopup && envPopup.style.display === 'flex') return;
+            if (envPopup && envPopup.style.display === 'flex') {
+                triggerHaptic('envelopeShake', true);
+                const envCard = document.getElementById('env-modal-card');
+                if (envCard) {
+                    envCard.classList.remove('env-attention-shake');
+                    void envCard.offsetWidth;
+                    envCard.classList.add('env-attention-shake');
+                }
+                return;
+            }
             const weeklyModal = document.getElementById('weekly-reminder-modal');
             if (weeklyModal && weeklyModal.style.display === 'flex') {
                 triggerHaptic('envelopeShake', true);
@@ -8081,7 +8132,7 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                     window.showPrefsHub();
                     return;
                 }
-                closeShineModal(preferencesModal);
+                ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
             const otherModalIds = ['picker-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];

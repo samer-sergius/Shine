@@ -25,7 +25,7 @@ self.addEventListener('push', (event) => {
     payload = { notification: { title: 'SHINE', body: event.data ? event.data.text() : 'رسالة جديدة' } };
   }
   const notif = payload.notification || payload.data || {};
-  const title = notif.title || 'SHINE 🎄';
+  const title = notif.title || 'SHINE';
   const body = notif.body || 'لديك إشعار جديد في SHINE!';
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -74,7 +74,7 @@ self.addEventListener('fetch', (event) => {
   // Strictly NEVER cache API responses, private proof images, Firebase calls, or cross-origin requests
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/') || url.pathname.includes('/proofs/')) return;
-  if (!SHELL_ALLOWLIST.has(url.pathname)) return;
+  if (!SHELL_ALLOWLIST.has(url.pathname) && !(url.pathname.startsWith('/icons/') && url.pathname.endsWith('.svg'))) return;
 
   event.respondWith(
     fetch(req).then((res) => {

@@ -20,23 +20,83 @@
             } catch (e) {}
         })();
     </script>
-    <link rel="stylesheet" href="style.css?v=25">
+    <link rel="stylesheet" href="style.css?v=26">
 </head>
 <body>
+    <svg id="shine-svg-sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden;">
+<symbol id="shine-ico-archive" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="4" rx="1.2" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.5"/><path d="M5 8.5h14v10a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5z" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.5"/><line x1="9.5" y1="13" x2="14.5" y2="13" stroke="#fbbf24" stroke-width="1.9" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-back" viewBox="0 0 24 24"><path d="M10 6l6 6-6 6" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><line x1="15" y1="12" x2="5" y2="12" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-backpack" viewBox="0 0 24 24"><path d="M8.5 6.5V5a3.5 3.5 0 0 1 7 0v1.5" fill="none" stroke="#fbbf24" stroke-width="1.7"/><rect x="5" y="6.5" width="14" height="14" rx="4" fill="#10b981" stroke="#34d399" stroke-width="1.5"/><rect x="7.5" y="12.5" width="9" height="5.5" rx="1.6" fill="#065f46" stroke="#fbbf24" stroke-width="1.3"/><line x1="12" y1="10.2" x2="12" y2="12.5" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-bag" viewBox="0 0 24 24"><path d="M8.5 8V6.5a3.5 3.5 0 0 1 7 0V8" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round"/><path d="M5 8h14l1 12.2a1.5 1.5 0 0 1-1.5 1.6h-13A1.5 1.5 0 0 1 4 20.2z" fill="#ec4899" stroke="#fbcfe8" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9.2" cy="11.5" r="1" fill="#fef3c7"/><circle cx="14.8" cy="11.5" r="1" fill="#fef3c7"/></symbol>
+<symbol id="shine-ico-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ef4444" fill-opacity="0.18" stroke="#ef4444" stroke-width="1.8"/><line x1="5.8" y1="5.8" x2="18.2" y2="18.2" stroke="#f87171" stroke-width="1.9" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-bell" viewBox="0 0 24 24"><path d="M18 15.5H6c1.2-1.4 1.8-3.4 1.8-5.5a4.2 4.2 0 0 1 8.4 0c0 2.1.6 4.1 1.8 5.5z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round"/><path d="M4.5 16.5h15" stroke="#fef3c7" stroke-width="1.8" stroke-linecap="round"/><path d="M10 18.2a2 2 0 0 0 4 0" fill="#ef4444"/><circle cx="12" cy="4.2" r="1.3" fill="#fef3c7"/></symbol>
+<symbol id="shine-ico-bolt" viewBox="0 0 24 24"><path d="M13.2 2.8L5.5 13h5.8l-1.5 8.2L18.5 11h-5.8z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-camera" viewBox="0 0 24 24"><path d="M4 8.5a2 2 0 0 1 2-2h2.2l1.4-2h4.8l1.4 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.6"/><circle cx="12" cy="13" r="3.4" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.6"/></symbol>
+<symbol id="shine-ico-castle" viewBox="0 0 24 24"><path d="M4.5 20V8.5h3v2.2h3V6.5h3v4.2h3V8.5h3V20z" fill="#1e3a44" stroke="#fbbf24" stroke-width="1.5" stroke-linejoin="round"/><path d="M4.5 8.5V6h2v2.5M10.5 6.5V4h3v2.5M17.5 8.5V6h2v2.5" stroke="#ef4444" stroke-width="1.4" stroke-linecap="round"/><path d="M10.2 20v-4.2a1.8 1.8 0 0 1 3.6 0V20" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-chart" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.2" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.5"/><line x1="8" y1="16.5" x2="8" y2="12" stroke="#34d399" stroke-width="2.2" stroke-linecap="round"/><line x1="12" y1="16.5" x2="12" y2="8.5" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/><line x1="16" y1="16.5" x2="16" y2="10.5" stroke="#f87171" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="#10b981" fill-opacity="0.22" stroke="#34d399" stroke-width="1.5"/><path d="M8 12.2l2.7 2.8 5.5-5.8" fill="none" stroke="#34d399" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-chocolate" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="2.5" fill="#78350f" stroke="#d97706" stroke-width="1.5"/><rect x="7.5" y="5.8" width="3.7" height="3.7" rx="0.7" fill="#b45309"/><rect x="12.8" y="5.8" width="3.7" height="3.7" rx="0.7" fill="#b45309"/><rect x="7.5" y="10.8" width="3.7" height="3.7" rx="0.7" fill="#b45309"/><rect x="12.8" y="10.8" width="3.7" height="3.7" rx="0.7" fill="#b45309"/><path d="M4.6 13.5h14.8v5a2 2 0 0 1-2 2H6.6a2 2 0 0 1-2-2z" fill="#ef4444" stroke="#f87171" stroke-width="1.2"/><path d="M4.6 13.5l3.2 2.1 2.8-2.1 2.9 2.1 2.9-2.1 3 1.8" fill="none" stroke="#fef3c7" stroke-width="1.3" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#f59e0b" fill-opacity="0.18" stroke="#fbbf24" stroke-width="1.7"/><path d="M12 7v5.2l3.6 2.1" fill="none" stroke="#fef3c7" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-close" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ef4444" fill-opacity="0.2" stroke="#fca5a5" stroke-width="1.4"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7" stroke="#f87171" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-copy" viewBox="0 0 24 24"><rect x="9" y="8" width="11" height="12.5" rx="2" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.6"/><path d="M15 8V5.5A1.5 1.5 0 0 0 13.5 4H6A1.5 1.5 0 0 0 4.5 5.5v10A1.5 1.5 0 0 0 6 17h3" fill="none" stroke="#fbbf24" stroke-width="1.6"/></symbol>
+<symbol id="shine-ico-edit" viewBox="0 0 24 24"><path d="M14.5 4.5l5 5L8.5 20.5H3.5v-5z" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round"/><line x1="12.5" y1="6.5" x2="17.5" y2="11.5" stroke="#fbbf24" stroke-width="1.7"/></symbol>
+<symbol id="shine-ico-envelope" viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.6"/><path d="M3.8 7l8.2 6.2L20.2 7" fill="none" stroke="#dc2626" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12.5" r="2.2" fill="#ef4444" stroke="#fbbf24" stroke-width="1.1"/></symbol>
+<symbol id="shine-ico-exit" viewBox="0 0 24 24"><path d="M10 4.5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4" fill="none" stroke="#fca5a5" stroke-width="1.9" stroke-linecap="round"/><path d="M15.5 8l4.5 4-4.5 4M9.5 12H19.5" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-external" viewBox="0 0 24 24"><path d="M14 4.5h5.5V10M19.5 4.5l-8.5 8.5" fill="none" stroke="#fbbf24" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="M10.5 6H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4.5" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-width="1.7"/><circle cx="12" cy="12" r="2.8" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-eye-off" viewBox="0 0 24 24"><path d="M3 12s3.5-5.5 9-5.5c2 0 3.7.7 5.2 1.6M21 12s-3.5 5.5-9 5.5c-2 0-3.7-.7-5.2-1.6" fill="none" stroke="#94a3b8" stroke-width="1.7" stroke-linecap="round"/><line x1="4" y1="4" x2="20" y2="20" stroke="#f87171" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-fire" viewBox="0 0 24 24"><path d="M12.5 3c.6 3.2-1.8 4.9-2.2 7.2-.2 1 .4 2 1.4 2.3 1.3.4 2.4-.7 2.4-2.1 2.2 1.4 3.4 3.7 3.4 6.1a5.5 5.5 0 0 1-11 0c0-3.7 2.5-6.8 6-13.5z" fill="#f97316" stroke="#fbbf24" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-gift" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="10.5" rx="2" fill="#ef4444" stroke="#fca5a5" stroke-width="1.4"/><rect x="3" y="7" width="18" height="3.8" rx="1.2" fill="#dc2626" stroke="#fbbf24" stroke-width="1.3"/><rect x="10.6" y="7" width="2.8" height="13.5" fill="#fbbf24"/><path d="M12 7C9.6 7 7.6 5.6 7.8 4c.2-1.2 1.8-1.5 3.1-.3L12 5l1.1-1.3c1.3-1.2 2.9-.9 3.1.3.2 1.6-1.8 3-4.2 3z" fill="#fbbf24" stroke="#fef3c7" stroke-width="1.1"/></symbol>
+<symbol id="shine-ico-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.7-7.5-10a4.4 4.4 0 0 1 7.5-3 4.4 4.4 0 0 1 7.5 3c0 5.3-7.5 10-7.5 10z" fill="#ef4444" stroke="#fca5a5" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-home" viewBox="0 0 24 24"><path d="M3.5 11.2L12 4l8.5 7.2" fill="none" stroke="#ef4444" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 10.2V19.5a1.2 1.2 0 0 0 1.2 1.2h10.6a1.2 1.2 0 0 0 1.2-1.2v-9.3L12 4.8z" fill="#1e3a44" stroke="#fbbf24" stroke-width="1.5"/><rect x="9.8" y="14" width="4.4" height="6.7" rx="0.8" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.6"/><circle cx="8.5" cy="9.5" r="1.6" fill="#fbbf24"/><path d="M4.5 17.5l4.8-4.8 3.2 3.2 2.8-2.8 4.2 4.4" fill="none" stroke="#34d399" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.2" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.7"/><line x1="12" y1="10.8" x2="12" y2="16.5" stroke="#e0f2fe" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.5" r="1.1" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-key" viewBox="0 0 24 24"><circle cx="8.2" cy="12" r="4.2" fill="#fbbf24" fill-opacity="0.24" stroke="#fbbf24" stroke-width="1.7"/><path d="M12.4 12H20.5M17.5 12v3M20 12v2.4" fill="none" stroke="#fbbf24" stroke-width="1.9" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-list" viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.3" fill="#fbbf24"/><circle cx="6" cy="12" r="1.3" fill="#34d399"/><circle cx="6" cy="17" r="1.3" fill="#38bdf8"/><line x1="9.5" y1="7" x2="19.5" y2="7" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/><line x1="9.5" y1="12" x2="19.5" y2="12" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/><line x1="9.5" y1="17" x2="19.5" y2="17" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="#f59e0b" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.7"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15.4" r="1.4" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-megaphone" viewBox="0 0 24 24"><path d="M4 10.5h3.5l8.5-4.5v12L7.5 13.5H4z" fill="#f59e0b" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.5 13.5l1.3 5h2.2l-1.1-4.3M19 8.5a4.5 4.5 0 0 1 0 7" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-minus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#ef4444" fill-opacity="0.2" stroke="#f87171" stroke-width="1.5"/><line x1="7.5" y1="12" x2="16.5" y2="12" stroke="#f87171" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-moon" viewBox="0 0 24 24"><path d="M19.2 14.6A7.6 7.6 0 0 1 9.4 4.8a7.8 7.8 0 1 0 9.8 9.8z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-music" viewBox="0 0 24 24"><path d="M9 17V6l10-2v11" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="17.5" r="2.5" fill="#fbbf24"/><circle cx="17" cy="15.5" r="2.5" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-palette" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2.2-.8 2.2-1.9 0-.6-.2-1.1-.5-1.5-.3-.4-.4-.9-.1-1.3.3-.4.9-.6 1.5-.6h1.6a3.8 3.8 0 0 0 3.8-3.8c0-4.4-3.8-7.9-8.5-7.9z" fill="#1e3a44" stroke="#fbbf24" stroke-width="1.5"/><circle cx="8" cy="10.2" r="1.2" fill="#ef4444"/><circle cx="11.5" cy="7.8" r="1.2" fill="#fbbf24"/><circle cx="15.4" cy="9.5" r="1.2" fill="#34d399"/><circle cx="8.2" cy="14.5" r="1.2" fill="#38bdf8"/></symbol>
+<symbol id="shine-ico-phone" viewBox="0 0 24 24"><rect x="6.5" y="2.8" width="11" height="18.4" rx="2.2" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.6"/><line x1="10.2" y1="5.5" x2="13.8" y2="5.5" stroke="#94a3b8" stroke-width="1.4" stroke-linecap="round"/><circle cx="12" cy="18" r="1.1" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-plus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#10b981" fill-opacity="0.22" stroke="#34d399" stroke-width="1.5"/><path d="M12 7.5v9M7.5 12h9" stroke="#34d399" stroke-width="2.1" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-refresh" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/><path d="M19.5 4.2v4.5H15" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-rocket" viewBox="0 0 24 24"><path d="M14.5 3.5c3.2 0 5.8 2.6 5.8 5.8-2.3 3.8-6.4 7.1-10.3 8.4l-3.7-3.7c1.3-3.9 4.6-8 8.2-10.5z" fill="#ef4444" fill-opacity="0.24" stroke="#fbbf24" stroke-width="1.6" stroke-linejoin="round"/><circle cx="14.2" cy="9.6" r="1.6" fill="#38bdf8"/><path d="M6.3 14L4 19.5l5.5-2.3" fill="#f59e0b"/></symbol>
+<symbol id="shine-ico-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-width="1.8"/><line x1="15.3" y1="15.3" x2="20" y2="20" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-server" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="6.5" rx="1.5" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.5"/><rect x="4" y="13.5" width="16" height="6.5" rx="1.5" fill="#1e3a44" stroke="#fbbf24" stroke-width="1.5"/><circle cx="7.5" cy="7.2" r="1" fill="#34d399"/><circle cx="7.5" cy="16.7" r="1" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-settings" viewBox="0 0 24 24"><path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" fill="#fbbf24"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" fill="none" stroke="#cbd5e1" stroke-width="1.6"/></symbol>
+<symbol id="shine-ico-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z" fill="#38bdf8" fill-opacity="0.2" stroke="#38bdf8" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.3 11.8l2 2 3.8-3.8" fill="none" stroke="#fbbf24" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-snowflake" viewBox="0 0 24 24"><g stroke="#7dd3fc" stroke-width="1.8" stroke-linecap="round"><line x1="12" y1="2.5" x2="12" y2="21.5"/><line x1="3.8" y1="7.2" x2="20.2" y2="16.8"/><line x1="20.2" y1="7.2" x2="3.8" y2="16.8"/><path d="M9.8 4.8L12 7l2.2-2.2M9.8 19.2L12 17l2.2 2.2M5.5 10.6L8 10l-.8-2.5M18.5 13.4L16 14l.8 2.5M16.8 7.5L16 10l2.5.6M7.2 16.5L8 14l-2.5-.6" fill="none"/></g><circle cx="12" cy="12" r="2.2" fill="#e0f2fe"/></symbol>
+<symbol id="shine-ico-sparkle" viewBox="0 0 24 24"><path d="M12 2.5l1.9 5.6L19.5 10l-5.6 1.9L12 17.5l-1.9-5.6L4.5 10l5.6-1.9z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.4" stroke-linejoin="round"/><path d="M18.5 3.5l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z" fill="#fef3c7"/><path d="M5.5 16l.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6z" fill="#38bdf8"/></symbol>
+<symbol id="shine-ico-star" viewBox="0 0 24 24"><path d="M12 2.4l2.9 6 6.6.9-4.8 4.6 1.2 6.6L12 17.3l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 5.2l1.6 3.5 3.8.5-2.8 2.7.7 3.7L12 13.8z" fill="#fef3c7" opacity="0.55"/></symbol>
+<symbol id="shine-ico-store" viewBox="0 0 24 24"><path d="M4 9l1.4-4.5h13.2L20 9v1.8a2.2 2.2 0 0 1-4 1.2 2.2 2.2 0 0 1-4 0 2.2 2.2 0 0 1-4 0 2.2 2.2 0 0 1-4-1.2z" fill="#ef4444" stroke="#fca5a5" stroke-width="1.3" stroke-linejoin="round"/><rect x="5" y="12.2" width="14" height="7.8" rx="1.5" fill="#1e3a44" stroke="#fbbf24" stroke-width="1.5"/><rect x="9.5" y="14.5" width="5" height="5.5" rx="0.8" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-tasks" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2.5" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.5"/><rect x="8.5" y="2.5" width="7" height="3" rx="1.2" fill="#fbbf24"/><path d="M8.2 10.5l1.5 1.5 2.8-2.8M8.2 15.5l1.5 1.5 2.8-2.8" fill="none" stroke="#10b981" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><line x1="14" y1="10.8" x2="16.5" y2="10.8" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/><line x1="14" y1="15.8" x2="16.5" y2="15.8" stroke="#e0f2fe" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-trash" viewBox="0 0 24 24"><path d="M4.5 6.5h15M9.5 4h5M7 6.5l1 13a1.5 1.5 0 0 0 1.5 1.4h5a1.5 1.5 0 0 0 1.5-1.4l1-13" fill="none" stroke="#f87171" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><line x1="10.2" y1="10" x2="10.5" y2="16.8" stroke="#fca5a5" stroke-width="1.5" stroke-linecap="round"/><line x1="13.8" y1="10" x2="13.5" y2="16.8" stroke="#fca5a5" stroke-width="1.5" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-tree" viewBox="0 0 24 24"><polygon points="12,2.8 6.5,10 9.2,10 5.2,16.5 18.8,16.5 14.8,10 17.5,10" fill="#10b981" stroke="#34d399" stroke-width="1.4" stroke-linejoin="round"/><rect x="10.5" y="16.5" width="3" height="4.2" rx="0.6" fill="#92400e"/><circle cx="12" cy="2.8" r="1.4" fill="#fbbf24"/></symbol>
+<symbol id="shine-ico-trophy" viewBox="0 0 24 24"><path d="M7 4.5h10v5a5 5 0 0 1-10 0z" fill="#fbbf24" stroke="#f59e0b" stroke-width="1.6"/><path d="M7 6H4.5a1.5 1.5 0 0 0 0 3.5c.8.6 1.8.8 2.5.8M17 6h2.5a1.5 1.5 0 0 1 0 3.5c-.8.6-1.8.8-2.5.8" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round"/><line x1="12" y1="14.5" x2="12" y2="18.5" stroke="#fbbf24" stroke-width="2"/><rect x="8" y="18.5" width="8" height="2.5" rx="1" fill="#d97706"/></symbol>
+<symbol id="shine-ico-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="#10b981" fill-opacity="0.22" stroke="#34d399" stroke-width="1.7"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.2-1.6" fill="none" stroke="#e0f2fe" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="15.4" r="1.4" fill="#34d399"/></symbol>
+<symbol id="shine-ico-user" viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.7"/><path d="M5 19.5c.8-3.4 3.5-5 7-5s6.2 1.6 7 5" fill="none" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-users" viewBox="0 0 24 24"><circle cx="9.2" cy="8.5" r="3.1" fill="#fbbf24" fill-opacity="0.28" stroke="#fbbf24" stroke-width="1.6"/><circle cx="16.2" cy="9.5" r="2.4" fill="#38bdf8" fill-opacity="0.25" stroke="#38bdf8" stroke-width="1.5"/><path d="M3.5 19.2c.6-3 2.8-4.5 5.7-4.5s5.1 1.5 5.7 4.5M14.8 14.8c2.2.2 4 1.5 4.7 4.4" fill="none" stroke="#38bdf8" stroke-width="1.7" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-vibrate" viewBox="0 0 24 24"><rect x="7.5" y="4" width="9" height="16" rx="2" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.6"/><path d="M4.2 8.2v7.6M2.2 10v4M19.8 8.2v7.6M21.8 10v4" fill="none" stroke="#fbbf24" stroke-width="1.6" stroke-linecap="round"/></symbol>
+<symbol id="shine-ico-vote" viewBox="0 0 24 24"><path d="M4.5 13h15l1 7h-17z" fill="#1e3a44" stroke="#38bdf8" stroke-width="1.5" stroke-linejoin="round"/><rect x="8.5" y="4.5" width="7" height="7" rx="1" fill="#10b981" stroke="#34d399" stroke-width="1.4"/><path d="M10.2 8l1.3 1.3 2.3-2.4" fill="none" stroke="#fef3c7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="shine-ico-warning" viewBox="0 0 24 24"><path d="M12 3.2L2.8 19.5a1.2 1.2 0 0 0 1 1.8h16.4a1.2 1.2 0 0 0 1-1.8z" fill="#f59e0b" fill-opacity="0.22" stroke="#fbbf24" stroke-width="1.7" stroke-linejoin="round"/><line x1="12" y1="9.2" x2="12" y2="14.2" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.1" fill="#fef3c7"/></symbol>
+    </svg>
     <!-- شاشة التحميل الأولية لتجنب الوميض عند تسجيل الدخول المسبق -->
     <div id="splash-screen" style="position: fixed; inset: 0; background: var(--bg-gradient); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 99999; color: var(--text-main); transition: opacity 0.4s ease;">
         <img src="./icon-512.png" alt="SHINE" style="width: 82px; height: 82px; border-radius: 20px; margin-bottom: 12px; box-shadow: 0 10px 26px rgba(0,0,0,0.45); border: 1px solid rgba(255,183,3,0.4);">
         <h1 style="font-size: 42px; font-weight: 900; color: var(--xmas-gold-text); margin-bottom: 10px; font-family: 'Montserrat', sans-serif;">SHINE</h1>
         <div style="width: 45px; height: 45px; border: 4px solid var(--border-subtle); border-top-color: var(--xmas-red); border-radius: 50%; animation: shine-spin 0.8s linear infinite; margin-bottom: 15px;"></div>
-        <p style="font-size: 15px; color: var(--text-muted); font-family: 'Cairo', sans-serif;">جاري تحضير هداياك ومهامك يا بطل... 🎁</p>
+        <div class="splash-star-badge" aria-hidden="true"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg></div>
+        <p style="font-size: 15px; color: var(--text-muted); font-family: 'Cairo', sans-serif;">نلمع سوياً 💫</p>
     </div>
     <div class="snowflakes" aria-hidden="true">
-        <div class="snowflake">❅</div><div class="snowflake">❆</div>
-        <div class="snowflake">❄</div><div class="snowflake">❅</div>
-        <div class="snowflake">❆</div><div class="snowflake">❄</div>
-        <div class="snowflake">❅</div><div class="snowflake">❆</div>
-        <div class="snowflake">❄</div><div class="snowflake">❅</div>
-        <div class="snowflake">❆</div><div class="snowflake">❄</div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
+        <div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div><div class="snowflake"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
     </div>
     <div class="container">
         <div class="fairy-lights" aria-hidden="true">
@@ -52,7 +112,8 @@
         </div>
         <!-- قسم تسجيل الدخول الموحد (طفل / قائد / قائد أعلى) -->
         <div id="login-section">
-            <button id="login-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر" style="position:absolute; top:0; left:0;">⚙️</button>
+            <button id="login-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر" style="position:absolute; top:0; left:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg></button>
+            <button id="login-exit-btn" type="button" class="icon-btn android-exit-btn" title="خروج من التطبيق" aria-label="خروج من التطبيق" style="position:absolute; top:0; right:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-exit"></use></svg></button>
             <img src="./icon-512.png" alt="SHINE" style="width: 72px; height: 72px; border-radius: 18px; margin: 0 auto 8px; display: block; box-shadow: 0 8px 20px rgba(0,0,0,0.35); border: 1px solid rgba(255,183,3,0.35);">
             <h1 class="main-logo">SHINE</h1>
             <h2>تسجيل الدخول</h2>
@@ -62,12 +123,12 @@
                 </div>
                 <div class="pin-input-wrap">
                     <input type="password" id="login-password" autocomplete="current-password" placeholder="كلمة المرور">
-                    <button type="button" id="password-peek-btn" class="pin-peek-btn" title="إظهار أو إخفاء كلمة المرور" aria-label="إظهار أو إخفاء كلمة المرور">👁️</button>
+                    <button type="button" id="password-peek-btn" class="pin-peek-btn" title="إظهار أو إخفاء كلمة المرور" aria-label="إظهار أو إخفاء كلمة المرور"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-eye"></use></svg></button>
                 </div>
                 <div id="login-totp-box" class="totp-challenge-box" style="display:none;">
                     <p style="margin:0 0 8px; font-size:12.5px; color:var(--xmas-gold-text); font-weight:700;">أدخل رمز التحقق الثنائي (6 أرقام من تطبيق المصادقة):</p>
                     <input type="text" id="login-totp-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="000000">
-                    <button type="button" id="login-back-2fa-btn" class="admin-login-btn" style="margin-top:8px; width:100%;">تغيير الحساب ↩️</button>
+                    <button type="button" id="login-back-2fa-btn" class="admin-login-btn" style="margin-top:8px; width:100%;">تغيير الحساب <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg></button>
                 </div>
                 <button type="submit" id="login-btn">دخول (Login)</button>
             </form>
@@ -82,19 +143,20 @@
                     <p class="english-subtitle">MERRY CHRISTMAS</p>
                 </div>
                 <div class="header-icons">
-                    <button id="notif-btn" class="icon-btn" data-own-sound="1" title="الإشعارات">🦌 <span id="notif-badge">0</span></button>
-                    <button id="child-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
+                    <button id="notif-btn" class="icon-btn" data-own-sound="1" title="الإشعارات"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> <span id="notif-badge">0</span></button>
+                    <button id="child-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg></button>
+                    <button id="child-exit-btn" type="button" class="icon-btn android-exit-btn" title="خروج من التطبيق" aria-label="خروج من التطبيق"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-exit"></use></svg></button>
                 </div>
             </div>
 
             <div id="app-update-banner" style="display:none; border-radius:12px; padding:10px 12px; margin-bottom:10px; align-items:center; justify-content:space-between; gap:10px;">
                 <div style="text-align:right; font-size:13px; color:var(--text-main); line-height:1.4; flex:1;">
-                    <strong style="color:var(--xmas-gold-text); display:block;">تحديث جديد متاح لـ SHINE (<span id="app-update-ver"></span>) 🎄</strong>
+                    <strong style="color:var(--xmas-gold-text); display:block;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg> تحديث جديد متاح لـ SHINE (<span id="app-update-ver"></span>)</strong>
                     <span style="font-size:11.5px; color:var(--text-muted);">اضغط لتحميل أحدث إصدار وتثبيته</span>
                 </div>
                 <div style="display:flex; gap:6px; align-items:center;">
-                    <a id="app-update-link" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="background:var(--xmas-green); color:#fff; text-decoration:none; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:bold; white-space:nowrap;">تحديث 📲</a>
-                    <button type="button" id="close-update-banner-btn" style="background:transparent; border:none; color:var(--text-soft); font-size:16px; cursor:pointer; padding:2px 6px; line-height:1;" title="إغلاق">✕</button>
+                    <a id="app-update-link" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="background:var(--xmas-green); color:#fff; text-decoration:none; padding:8px 12px; border-radius:9px; font-size:12px; font-weight:bold; white-space:nowrap;">تحديث <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-external"></use></svg></a>
+                    <button type="button" id="close-update-banner-btn" style="background:transparent; border:none; color:var(--text-soft); font-size:16px; cursor:pointer; padding:2px 6px; line-height:1;" title="إغلاق"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button>
                 </div>
             </div>
 
@@ -105,7 +167,7 @@
             
             <div class="stats-container">
                 <div class="stat-card xp-card">
-                    <span class="stat-icon">🌟</span>
+                    <span class="stat-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg></span>
                     <div class="stat-details">
                         <span class="stat-label">نجوم</span>
                         <span class="stat-sub">XP</span>
@@ -113,7 +175,7 @@
                     </div>
                 </div>
                 <div class="stat-card coin-card">
-                    <span class="stat-icon">🍫</span>
+                    <span class="stat-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chocolate"></use></svg></span>
                     <div class="stat-details">
                         <span class="stat-label">شوكولاتة</span>
                         <span class="stat-sub">COINS</span>
@@ -130,17 +192,17 @@
                     </div>
                 </div>
                 <div class="progress-bar-bg"><div class="progress-bar-fill" id="progress-bar"></div></div>
-                <div id="xp-needed" class="xp-needed-text">فاضل 100 🌟 للمستوى 2</div>
+                <div id="xp-needed" class="xp-needed-text">فاضل 100 <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg> للمستوى 2</div>
             </div>
 
-            <h3 class="section-title" style="text-align: center; font-size: 26px; margin-top: 10px;">⭐</h3>
+            <h3 class="section-title" style="text-align: center; font-size: 24px; margin-top: 10px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tasks"></use></svg> مهامك اليوم</h3>
             <div id="tasks-container" style="margin-bottom: 20px;"></div>
 
             <div class="festive-grid">
-                <button id="store-btn" class="festive-card" title="عجلة بابا نويل (الأسواق)">🛷</button>
-                <button id="leaderboard-btn" class="festive-card" title="مرتبة الشرف">🏆</button>
-                <button id="team-zone-btn" class="festive-card" title="بيت الفريق">🏡</button>
-                <button id="my-inventory-btn" class="festive-card" title="المستودعات">🎒</button>
+                <button id="store-btn" class="festive-card" title="عجلة بابا نويل (الأسواق)"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-store"></use></svg></button>
+                <button id="leaderboard-btn" class="festive-card" title="مرتبة الشرف"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-trophy"></use></svg></button>
+                <button id="team-zone-btn" class="festive-card" title="بيت الفريق"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-home"></use></svg></button>
+                <button id="my-inventory-btn" class="festive-card" title="المستودعات"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-backpack"></use></svg></button>
             </div>
         </div>
 
@@ -149,16 +211,17 @@
             <div class="header-bar">
                 <h1>لوحة القائد</h1>
                 <div class="header-icons">
-                    <button id="leader-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
-                    <button id="leader-notif-btn" class="icon-btn" data-own-sound="1">🦌 <span id="leader-notif-badge">0</span></button>
-                    <button id="leader-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
+                    <button id="leader-refresh-btn" class="icon-btn" title="تحديث البيانات"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-refresh"></use></svg></button>
+                    <button id="leader-notif-btn" class="icon-btn" data-own-sound="1"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> <span id="leader-notif-badge">0</span></button>
+                    <button id="leader-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg></button>
+                    <button id="leader-exit-btn" type="button" class="icon-btn android-exit-btn" title="خروج من التطبيق" aria-label="خروج من التطبيق"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-exit"></use></svg></button>
                 </div>
             </div>
 
             <!-- شبكة بطاقات القائد (Hub) -->
             <div id="leader-hub" class="admin-hub-grid">
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-pending')">
-                    <span class="hub-card-icon">⏳</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>موافقات المهام المعلقة</h4>
                         <p>مراجعة إثباتات مهام أبطال الفرقة واعتمادها</p>
@@ -167,7 +230,7 @@
                 </div>
 
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-children')">
-                    <span class="hub-card-icon">👧</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-users"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>أطفال الفرقة والبيانات</h4>
                         <p>قائمة الأبطال ومتابعة التقدم</p>
@@ -175,15 +238,15 @@
                 </div>
 
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-envelopes')">
-                    <span class="hub-card-icon">✉️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg></span>
                     <div class="hub-card-info">
-                        <h4>إرسال الظروف والهدايا 🎁</h4>
+                        <h4>إرسال الظروف والهدايا <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></h4>
                         <p>إرسال ظرف مفاجأة لطفل معين أو للفرقة كاملة</p>
                     </div>
                 </div>
 
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-push-notifs')">
-                    <span class="hub-card-icon">📢</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إرسال إشعارات للأبطال (Push)</h4>
                         <p>إشعار نظام فوري على موبايل الطفل (هدية، خصم، أو رسالة)</p>
@@ -191,7 +254,7 @@
                 </div>
 
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-purchases')">
-                    <span class="hub-card-icon">🛍️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bag"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>طلبات المشتريات والتسليم</h4>
                         <p>متابعة هدايا المتجر ومستودع الفرقة للتسليم</p>
@@ -199,7 +262,7 @@
                 </div>
 
                 <div class="admin-hub-card" onclick="openLeaderSubView('tab-archive')">
-                    <span class="hub-card-icon">🗂️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-archive"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>الأرشيف وتقارير CSV</h4>
                         <p>سجل العمليات وتصدير تقرير إكسل للفرقة</p>
@@ -210,32 +273,32 @@
             <!-- أقسام القائد كصفحات منفصلة واضحة -->
             <div id="tab-pending" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>موافقات المهام المعلقة ⏳</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg> موافقات المهام المعلقة</h3>
                 </div>
                 <div id="pending-list"></div>
             </div>
 
             <div id="tab-children" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>أطفال الفرقة 👧</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-users"></use></svg> أطفال الفرقة</h3>
                 </div>
                 <div id="children-list"></div>
             </div>
 
             <div id="tab-envelopes" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>إرسال الظروف والهدايا ✉️🎁</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg> إرسال الظروف والهدايا <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></h3>
                 </div>
                 <div class="admin-section">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">ابعت ظرف مفاجأة لطالب معين أو لفرقتك بالكامل (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! 🎄</p>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">ابعت ظرف مفاجأة لطالب معين أو لفرقتك بالكامل (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg></p>
                     
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
                     <select id="leader-env-target" onchange="toggleLeaderEnvTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                        <option value="child">طفل محدد من الفرقة 👤</option>
-                        <option value="team">الفرقة كاملة (ظرف جماعي) 🏰</option>
+                        <option value="child">طفل محدد من الفرقة</option>
+                        <option value="team">الفرقة كاملة (ظرف جماعي)</option>
                     </select>
 
                     <div id="leader-env-child-wrapper" style="margin-bottom:10px;">
@@ -246,15 +309,15 @@
 
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الهدية داخل الظرف:</label>
                     <div style="display:flex; gap:6px; margin-bottom:10px;">
-                        <button type="button" class="leader-env-type-btn active" onclick="switchLeaderEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
-                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
-                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                        <button type="button" class="leader-env-type-btn active" onclick="switchLeaderEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> زيادة نقاط</button>
+                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-minus"></use></svg> خصم نقاط</button>
+                        <button type="button" class="leader-env-type-btn" onclick="switchLeaderEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg> هدية متجر</button>
                     </div>
 
                     <div id="leader-env-points-box" style="display:block;">
                         <select id="leader-env-currency" style="width:100%; padding:10px; margin-bottom:8px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                            <option value="xp">نجوم 🌟 (XP)</option>
-                            <option value="coins">شوكولاتة 🍫 (Coins)</option>
+                            <option value="xp">نجوم (XP)</option>
+                            <option value="coins">شوكولاتة (Coins)</option>
                         </select>
                         <input type="number" id="leader-env-amount" placeholder="العدد (مثال: 15)" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); box-sizing:border-box;">
                     </div>
@@ -265,10 +328,10 @@
                         </select>
                     </div>
 
-                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد المكتوبة داخل الظرف 💌:</label>
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد المكتوبة داخل الظرف <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg>:</label>
                     <textarea id="leader-env-message" rows="3" placeholder="اكتب هنا رسالة التشجيع أو التهنئة التي ستظهر للطفل عند فتح الظرف..."></textarea>
 
-                    <button type="button" id="leader-env-send-btn" onclick="sendEnvelopeFromLeaderSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
+                    <button type="button" id="leader-env-send-btn" onclick="sendEnvelopeFromLeaderSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg> إرسال الظرف الاحتفالي <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></button>
 
                     <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-subtle);">
                     <h4 style="margin:0 0 10px 0;">سجل الظروف المرسلة مؤخراً:</h4>
@@ -278,15 +341,15 @@
 
             <div id="tab-push-notifs" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>إرسال إشعارات (Push) 📢</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> إرسال إشعارات (Push)</h3>
                 </div>
                 <div class="admin-section">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام يصل لموبايل الطفل حتى والتطبيق مغلق (طالما متصل بالإنترنت). إشعار الفرقة يستخدم القناة المجانية (Topic) بدون أي استهلاك إضافي! ⚡</p>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام يصل لموبايل الطفل حتى والتطبيق مغلق (طالما متصل بالإنترنت). إشعار الفرقة يستخدم القناة المجانية (Topic) بدون أي استهلاك إضافي! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bolt"></use></svg></p>
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
                     <select id="leader-push-target" onchange="toggleLeaderPushTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                        <option value="child">طفل محدد من الفرقة 👤</option>
-                        <option value="team">الفرقة كاملة (Topic مجاني) 🏰</option>
+                        <option value="child">طفل محدد من الفرقة</option>
+                        <option value="team">الفرقة كاملة (Topic مجاني)</option>
                     </select>
 
                     <div id="leader-push-child-wrapper" style="margin-bottom:10px;">
@@ -297,23 +360,23 @@
 
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الإشعار:</label>
                     <div style="display:flex; gap:6px; margin-bottom:10px;">
-                        <button type="button" class="leader-push-cat-btn active" onclick="switchPushCategory('leader', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">🎁 هدية / مكافأة</button>
-                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">⚠️ خصم / تنبيه</button>
-                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">📢 رسالة عامة</button>
+                        <button type="button" class="leader-push-cat-btn active" onclick="switchPushCategory('leader', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg> هدية / مكافأة</button>
+                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-warning"></use></svg> خصم / تنبيه</button>
+                        <button type="button" class="leader-push-cat-btn" onclick="switchPushCategory('leader', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> رسالة عامة</button>
                     </div>
 
-                    <input type="text" id="leader-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: 🎁 مبروك! جالك ظرف هدية جديدة)">
+                    <input type="text" id="leader-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: مبروك! جالك ظرف هدية جديدة)">
                     <textarea id="leader-push-body" rows="3" maxlength="350" placeholder="نص الإشعار الذي سيظهر على شاشة الطفل..."></textarea>
 
-                    <button type="button" id="leader-push-send-btn" onclick="sendPushNotificationSection('leader', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;">إرسال الإشعار الآن 📢🚀</button>
+                    <button type="button" id="leader-push-send-btn" onclick="sendPushNotificationSection('leader', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> إرسال الإشعار الآن <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-rocket"></use></svg></button>
                     <div id="leader-push-feedback" style="margin-top:10px; font-size:12.5px; display:none;"></div>
                 </div>
             </div>
 
             <div id="tab-purchases" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>سجل المشتريات والتسليم 🛍️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bag"></use></svg> سجل المشتريات والتسليم</h3>
                 </div>
                 <h4>سجل المشتريات (للتسليم):</h4>
                 <div id="leader-purchases-list"></div>
@@ -321,12 +384,12 @@
 
             <div id="tab-archive" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()">⬅️ لوحة القائد</button>
-                    <h3>الأرشيف والتقارير 🗂️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showLeaderHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-archive"></use></svg> الأرشيف والتقارير</h3>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h4 style="margin:0;">سجل الأرشيف (آخر أسبوع):</h4>
-                    <button id="leader-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
+                    <button id="leader-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg> تصدير تقارير CSV</button>
                 </div>
                 <div id="leader-archive-list"></div>
             </div>
@@ -337,16 +400,17 @@
             <div class="header-bar">
                 <h1>لوحة القائد الأعلى</h1>
                 <div class="header-icons">
-                    <button id="super-refresh-btn" class="icon-btn" title="تحديث البيانات">🔄</button>
-                    <button id="super-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر">⚙️</button>
+                    <button id="super-refresh-btn" class="icon-btn" title="تحديث البيانات"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-refresh"></use></svg></button>
+                    <button id="super-prefs-btn" class="icon-btn prefs-trigger-btn" title="تفضيلات الصوت والمظهر"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg></button>
+                    <button id="super-exit-btn" type="button" class="icon-btn android-exit-btn" title="خروج من التطبيق" aria-label="خروج من التطبيق"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-exit"></use></svg></button>
                 </div>
             </div>
 
             <!-- شبكة بطاقات القائد الأعلى (Super Hub) -->
             <div id="super-hub" class="admin-hub-grid">
-                <div class="hub-category-title">⚡ المتابعة اليومية والتسليم</div>
+                <div class="hub-category-title"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bolt"></use></svg> المتابعة اليومية والتسليم</div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-pending')">
-                    <span class="hub-card-icon">⏳</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>موافقات المهام المعلقة</h4>
                         <p>مراجعة واعتماد مهام جميع الأبطال والفرق</p>
@@ -354,14 +418,14 @@
                     <span id="super-pending-hub-badge" class="hub-badge" style="display:none;">0</span>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-purchases')">
-                    <span class="hub-card-icon">🛍️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bag"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>سجل المشتريات والتسليم</h4>
                         <p>تسليم طلبات السوق الشخصي وسوق الفرق للأبطال</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-security-requests')">
-                    <span class="hub-card-icon">🔐</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>طلبات الأجهزة وسجل التدقيق</h4>
                         <p>مراجعة طلبات تغيير الجهاز وفك الارتباط وسجل التدقيق الأمني</p>
@@ -369,90 +433,90 @@
                     <span id="super-security-requests-badge" class="hub-badge" style="display:none;">0</span>
                 </div>
 
-                <div class="hub-category-title">👥 الأبطال والفرق والقادة</div>
+                <div class="hub-category-title"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-users"></use></svg> الأبطال والفرق والقادة</div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-children')">
-                    <span class="hub-card-icon">👧</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-users"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إدارة الأبطال</h4>
                         <p>إضافة طفل، استرجاع الحساب، وتعديل البيانات وحالة الجهاز</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-envelopes')">
-                    <span class="hub-card-icon">✉️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg></span>
                     <div class="hub-card-info">
-                        <h4>إرسال الظروف والهدايا 🎁</h4>
+                        <h4>إرسال الظروف والهدايا <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></h4>
                         <p>إرسال ظرف خاص لطفل أو لفرقة كاملة مع فتح جماعي</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-push-notifs')">
-                    <span class="hub-card-icon">📢</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إرسال إشعارات النظام (Push)</h4>
                         <p>إشعار فوري للجميع أو لفرقة أو لطفل عبر Firebase Messaging</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-teams')">
-                    <span class="hub-card-icon">🏰</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-castle"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إدارة الفرق والمجموعات</h4>
                         <p>إنشاء وتعديل الفرق والقادة المسؤولين عنها</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-leaders')">
-                    <span class="hub-card-icon">🛡️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-shield"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إدارة القادة والمشرفين</h4>
                         <p>إضافة وتعديل حسابات القادة وتعيين الفرق</p>
                     </div>
                 </div>
 
-                <div class="hub-category-title">📝 المهام والمتجر والمستويات</div>
+                <div class="hub-category-title"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tasks"></use></svg> المهام والمتجر والمستويات</div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-tasks')">
-                    <span class="hub-card-icon">📝</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tasks"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إدارة المهام والواجبات</h4>
                         <p>إضافة وتعديل واستهداف المهام اليومية والأسبوعية</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-store')">
-                    <span class="hub-card-icon">🛷</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-store"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>متجر الهدايا (السوق)</h4>
                         <p>إدارة منتجات وأسعار السوق الشخصي وسوق الفرق</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-levels')">
-                    <span class="hub-card-icon">📈</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>المستويات والرتب (XP per Level)</h4>
                         <p>تحديد عدد النجوم المطلوبة لكل مستوى للفرق أو الأطفال</p>
                     </div>
                 </div>
 
-                <div class="hub-category-title">⚙️ الأرشيف والبيانات والنظام</div>
+                <div class="hub-category-title"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg> الأرشيف والبيانات والنظام</div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-archive')">
-                    <span class="hub-card-icon">🗂️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-archive"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>الأرشيف وسجل العمليات</h4>
                         <p>تصدير تقارير CSV ومتابعة كل أنشطة التطبيق</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-images')">
-                    <span class="hub-card-icon">🖼️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-image"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>التخزين الخاص وصلاحية الصور</h4>
                         <p>فحص التنظيف التجريبي (Dry-Run) ومراجعة استهلاك التخزين</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-usage')">
-                    <span class="hub-card-icon">📊</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>رصيد واستهلاك السيرفر</h4>
                         <p>متابعة استهلاك Firebase والتخزين الخاص وحدود التكلفة</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-settings')">
-                    <span class="hub-card-icon">⚙️</span>
+                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>إعدادات النظام وإصدار الـ APK</h4>
                         <p>تغيير كلمة المرور ونشر تحديثات التطبيق</p>
@@ -463,19 +527,19 @@
             <!-- أقسام القائد الأعلى المنفصلة الواضحة -->
             <div id="super-tab-pending" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>موافقات المهام المعلقة ⏳</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg> موافقات المهام المعلقة</h3>
                 </div>
                 <div id="super-pending-list"></div>
             </div>
             
             <div id="super-tab-children" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إدارة الأبطال 👧</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-users"></use></svg> إدارة الأبطال</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة طفل جديد ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة طفل جديد</h3>
                     <input type="text" id="new-child-name" placeholder="اسم الطفل">
                     <input type="text" id="new-child-username" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم للدخول (إنجليزي بدون مسافات)">
                     <input type="password" id="new-child-password" autocomplete="new-password" placeholder="كلمة المرور الابتدائية (8 أحرف على الأقل)">
@@ -490,15 +554,15 @@
 
             <div id="super-tab-envelopes" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إرسال الظروف والهدايا ✉️🎁</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg> إرسال الظروف والهدايا <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></h3>
                 </div>
                 <div class="admin-section">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل ظرف مفاجأة لطفل أو لفرقة كاملة (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! 🎄</p>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل ظرف مفاجأة لطفل أو لفرقة كاملة (ظرف الفرقة يتطلب فتح جميع الأعضاء للظرف)! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg></p>
                     
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
                     <select id="super-env-target" onchange="toggleSuperEnvTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                        <option value="child">طفل محدد 👤</option>
+                        <option value="child">طفل محدد</option>
                         <option value="team">فرقة كاملة (ظرف جماعي)</option>
                     </select>
 
@@ -516,15 +580,15 @@
 
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الهدية داخل الظرف:</label>
                     <div style="display:flex; gap:6px; margin-bottom:10px;">
-                        <button type="button" class="super-env-type-btn active" onclick="switchSuperEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">➕ زيادة نقاط</button>
-                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">➖ خصم نقاط</button>
-                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">🎁 هدية متجر</button>
+                        <button type="button" class="super-env-type-btn active" onclick="switchSuperEnvType('add', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> زيادة نقاط</button>
+                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('sub', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-minus"></use></svg> خصم نقاط</button>
+                        <button type="button" class="super-env-type-btn" onclick="switchSuperEnvType('item', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg> هدية متجر</button>
                     </div>
 
                     <div id="super-env-points-box" style="display:block;">
                         <select id="super-env-currency" style="width:100%; padding:10px; margin-bottom:8px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                            <option value="xp">نجوم 🌟 (XP)</option>
-                            <option value="coins">شوكولاتة 🍫 (Coins)</option>
+                            <option value="xp">نجوم (XP)</option>
+                            <option value="coins">شوكولاتة (Coins)</option>
                         </select>
                         <input type="number" id="super-env-amount" placeholder="العدد (مثال: 20)" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); box-sizing:border-box;">
                     </div>
@@ -535,10 +599,10 @@
                         </select>
                     </div>
 
-                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد الأعلى داخل الظرف 💌:</label>
+                    <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">رسالة القائد الأعلى داخل الظرف <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg>:</label>
                     <textarea id="super-env-message" rows="3" placeholder="اكتب هنا رسالة التشجيع أو المناسبة التي ستظهر للطفل عند فتح الظرف..."></textarea>
 
-                    <button type="button" id="super-env-send-btn" onclick="sendEnvelopeFromSuperSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;">إرسال الظرف الاحتفالي ✉️🎁</button>
+                    <button type="button" id="super-env-send-btn" onclick="sendEnvelopeFromSuperSection(this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:8px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg> إرسال الظرف الاحتفالي <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></button>
 
                     <hr style="margin: 18px 0; border: 0; border-top: 1px solid var(--border-subtle);">
                     <h4 style="margin:0 0 10px 0;">سجل الظروف المرسلة مؤخراً:</h4>
@@ -548,17 +612,17 @@
 
             <div id="super-tab-push-notifs" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إرسال إشعارات (Push) 📢</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> إرسال إشعارات (Push)</h3>
                 </div>
                 <div class="admin-section">
-                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام فوري لهواتف الأبطال (يعمل حتى والتطبيق مقفول طالما الإنترنت مفتوح). الرسائل الجماعية تستخدم Topics مجانية بأقل استهلاك لقاعدة البيانات! ⚡</p>
+                    <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">أرسل إشعار نظام فوري لهواتف الأبطال (يعمل حتى والتطبيق مقفول طالما الإنترنت مفتوح). الرسائل الجماعية تستخدم Topics مجانية بأقل استهلاك لقاعدة البيانات! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bolt"></use></svg></p>
 
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">الجهة المستهدفة:</label>
                     <select id="super-push-target" onchange="toggleSuperPushTarget()" style="width:100%; padding:10px; margin-bottom:10px; border-radius:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input);">
-                        <option value="all">جميع الأبطال (Topic عام موفّر) 🌟</option>
-                        <option value="team">فرقة معينة (Topic فرقة) 🏰</option>
-                        <option value="child">طفل محدد (جهاز واحد) 👤</option>
+                        <option value="all">جميع الأبطال (Topic عام موفّر)</option>
+                        <option value="team">فرقة معينة (Topic فرقة)</option>
+                        <option value="child">طفل محدد (جهاز واحد)</option>
                     </select>
 
                     <div id="super-push-team-wrapper" style="display:none; margin-bottom:10px;">
@@ -575,27 +639,27 @@
 
                     <label style="display:block; font-size:13px; margin-bottom:4px; font-weight:bold;">نوع الإشعار:</label>
                     <div style="display:flex; gap:6px; margin-bottom:10px;">
-                        <button type="button" class="super-push-cat-btn active" onclick="switchPushCategory('super', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;">🎁 هدية / مكافأة</button>
-                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">⚠️ خصم / تنبيه</button>
-                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">📢 رسالة عامة</button>
+                        <button type="button" class="super-push-cat-btn active" onclick="switchPushCategory('super', 'gift', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--xmas-green); color:#fff; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg> هدية / مكافأة</button>
+                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'deduction', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-warning"></use></svg> خصم / تنبيه</button>
+                        <button type="button" class="super-push-cat-btn" onclick="switchPushCategory('super', 'general', this)" style="flex:1; padding:8px; font-size:12px; font-weight:bold; border-radius:8px; border:none; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> رسالة عامة</button>
                     </div>
 
-                    <input type="text" id="super-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: 🎁 مفاجأة من القائد الأعلى!)">
+                    <input type="text" id="super-push-title" maxlength="90" placeholder="عنوان الإشعار (مثال: مفاجأة من القائد الأعلى!)">
                     <textarea id="super-push-body" rows="3" maxlength="350" placeholder="نص الإشعار الذي سيظهر على موبايل الطفل..."></textarea>
 
-                    <button type="button" id="super-push-send-btn" onclick="sendPushNotificationSection('super', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;">إرسال الإشعار الفوري 📢🚀</button>
+                    <button type="button" id="super-push-send-btn" onclick="sendPushNotificationSection('super', this)" style="background:var(--xmas-red); color:#fff; font-weight:900; padding:12px; border-radius:10px; width:100%; font-size:15px; margin-top:6px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-megaphone"></use></svg> إرسال الإشعار الفوري <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-rocket"></use></svg></button>
                     <div id="super-push-feedback" style="margin-top:10px; font-size:12.5px; display:none;"></div>
                 </div>
             </div>
 
             <div id="super-tab-security-requests" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>طلبات الأجهزة وسجل التدقيق 🔐</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg> طلبات الأجهزة وسجل التدقيق</h3>
                 </div>
                 <div style="display:flex; gap:6px; margin-bottom:12px;">
-                    <button type="button" id="sec-tab-devices-btn" class="store-tab-btn active" onclick="switchSecurityRequestsTab('devices', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">📱 طلبات تغيير الجهاز <span id="sec-dev-count-pill"></span></button>
-                    <button type="button" id="sec-tab-audit-btn" class="store-tab-btn" onclick="switchSecurityRequestsTab('audit', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">📜 سجل التدقيق الأمني</button>
+                    <button type="button" id="sec-tab-devices-btn" class="store-tab-btn active" onclick="switchSecurityRequestsTab('devices', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-phone"></use></svg> طلبات تغيير الجهاز <span id="sec-dev-count-pill"></span></button>
+                    <button type="button" id="sec-tab-audit-btn" class="store-tab-btn" onclick="switchSecurityRequestsTab('audit', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-shield"></use></svg> سجل التدقيق الأمني</button>
                 </div>
                 <div id="super-device-requests-wrap">
                     <div id="super-device-requests-list"></div>
@@ -607,8 +671,8 @@
 
             <div id="super-tab-purchases" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>سجل المشتريات والتسليم 🛍️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bag"></use></svg> سجل المشتريات والتسليم</h3>
                 </div>
                 <h4>سجل المشتريات:</h4>
                 <div id="super-purchases-list"></div>
@@ -616,11 +680,11 @@
 
             <div id="super-tab-tasks" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إدارة المهام والواجبات 📝</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tasks"></use></svg> إدارة المهام والواجبات</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة / تعديل مهمة ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة / تعديل مهمة</h3>
                     <input type="text" id="new-task-name" placeholder="اسم المهمة">
                     <input type="number" id="new-task-xp" placeholder="نجوم (XP)" value="10">
                     <input type="number" id="new-task-coins" placeholder="شوكولاتة (Coins)" value="10">
@@ -642,17 +706,17 @@
 
                     <label style="display:block; text-align:right; font-size:13px; margin:8px 0 3px 0; color:var(--text-muted);">استهداف المهمة:</label>
                     <select id="new-task-target-type" onchange="toggleTaskTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
-                        <option value="all">كل الأطفال 🌟</option>
-                        <option value="team">فرقة معينة 🏰</option>
-                        <option value="children">أطفال معينين (بالاسم) 👤</option>
+                        <option value="all">كل الأطفال</option>
+                        <option value="team">فرقة معينة</option>
+                        <option value="children">أطفال معينين (بالاسم)</option>
                     </select>
                     <div id="task-target-team-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
                         <input type="text" id="new-task-target-team" readonly onclick="openSelectionModal('task-team')" placeholder="اضغط لاختيار الفرقة المستهدفة" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
-                        <button type="button" onclick="openSelectionModal('task-team')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                        <button type="button" onclick="openSelectionModal('task-team')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-list"></use></svg> اختر</button>
                     </div>
                     <div id="task-target-children-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
                         <input type="text" id="new-task-target-children" readonly onclick="openSelectionModal('task-children')" placeholder="اضغط لاختيار الأطفال" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
-                        <button type="button" onclick="openSelectionModal('task-children')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                        <button type="button" onclick="openSelectionModal('task-children')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-list"></use></svg> اختر</button>
                     </div>
 
                     <button id="add-task-btn" style="margin-top:10px;">إضافة المهمة</button>
@@ -664,11 +728,11 @@
 
             <div id="super-tab-levels" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>المستويات والرتب 📈</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg> المستويات والرتب</h3>
                 </div>
                 <div class="admin-section">
-                    <h3 style="margin-top:0;">تخصيص نقاط المستوى التالي (XP per Level) ⚙️</h3>
+                    <h3 style="margin-top:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg> تخصيص نقاط المستوى التالي (XP per Level)</h3>
                     <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:12px;">حدد عدد النجوم المطلوبة للصعود لمستوى جديد سواء عامة، لفرقة، أو لطفل محدد.</p>
                     <select id="level-target-type" onchange="toggleLevelTargetInputs()" style="width:100%; padding:10px; margin-bottom:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
                         <option value="all">كل الأبطال (افتراضي عام)</option>
@@ -677,10 +741,10 @@
                     </select>
                     <div id="level-target-wrapper" style="display:none; gap:6px; margin-bottom:8px; align-items:center;">
                         <input type="text" id="level-target-val" readonly onclick="openSelectionModal('level-target')" placeholder="اضغط للاختيار من القائمة" style="flex:1; margin-bottom:0; padding:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box; cursor:pointer;">
-                        <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;">اختر 📋</button>
+                        <button type="button" onclick="openSelectionModal('level-target')" style="width:auto; padding:10px 14px; background:var(--xmas-gold); color:#000; border:none; border-radius:8px; font-weight:bold; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-list"></use></svg> اختر</button>
                     </div>
                     <input type="number" id="level-xp-step" placeholder="النجوم المطلوبة لكل مستوى (مثال: 100)" value="100" style="width:100%; padding:10px; margin-bottom:10px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px; box-sizing:border-box;">
-                    <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:12px; border:none; border-radius:10px; font-weight:bold; cursor:pointer; color:#fff;">حفظ إعداد المستوى ✅</button>
+                    <button id="save-level-config-btn" onclick="saveLevelConfig()" style="background:var(--xmas-green); width:100%; padding:12px; border:none; border-radius:10px; font-weight:bold; cursor:pointer; color:#fff;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> حفظ إعداد المستوى</button>
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;">
                     <h4>الإعدادات الحالية للمستويات:</h4>
                     <div id="level-configs-list" style="margin-top:10px;"></div>
@@ -689,11 +753,11 @@
 
             <div id="super-tab-teams" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إدارة الفرق والمجموعات 🏰</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-castle"></use></svg> إدارة الفرق والمجموعات</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة / تعديل فرقة ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة / تعديل فرقة</h3>
                     <input type="text" id="new-team-name" placeholder="اسم الفرقة">
                     <input type="text" id="new-team-leader" placeholder="اسم القائد المسؤول">
                     <button id="add-team-btn">إضافة الفرقة</button>
@@ -704,11 +768,11 @@
 
             <div id="super-tab-leaders" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إدارة القادة والمشرفين 🛡️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-shield"></use></svg> إدارة القادة والمشرفين</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة / تعديل قائد ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة / تعديل قائد</h3>
                     <input type="text" id="new-leader-name" placeholder="اسم القائد">
                     <input type="text" id="new-leader-username" dir="ltr" autocapitalize="none" spellcheck="false" placeholder="اسم المستخدم للقائد (إنجليزي بدون مسافات)">
                     <input type="password" id="new-leader-password" autocomplete="new-password" placeholder="كلمة المرور (8 أحرف على الأقل للإنشاء)">
@@ -725,11 +789,11 @@
 
             <div id="super-tab-store" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إدارة متجر الهدايا (السوق) 🛷</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-store"></use></svg> إدارة متجر الهدايا (السوق)</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة / تعديل منتج للسوق الشخصي ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة / تعديل منتج للسوق الشخصي</h3>
                     <input type="text" id="new-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-store-item-btn">إضافة المنتج</button>
@@ -737,7 +801,7 @@
                     <hr style="margin: 15px 0; border: 0; border-top: 1px solid #ddd;"><h4>منتجات السوق:</h4><div id="admin-store-list"></div>
                 </div>
                 <div class="admin-section">
-                    <h3>إضافة / تعديل منتج لسوق الفريق ➕</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-plus"></use></svg> إضافة / تعديل منتج لسوق الفريق</h3>
                     <input type="text" id="new-team-item-name" placeholder="اسم المنتج">
                     <input type="number" id="new-team-item-price" placeholder="السعر (شوكولاتة)">
                     <button id="add-team-store-item-btn">إضافة المنتج</button>
@@ -748,26 +812,26 @@
 
             <div id="super-tab-archive" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>الأرشيف وسجل العمليات 🗂️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-archive"></use></svg> الأرشيف وسجل العمليات</h3>
                 </div>
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h4 style="margin:0;">الأرشيف:</h4>
-                    <button id="super-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;">تصدير تقارير CSV 📊</button>
+                    <button id="super-export-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-green); color:#fff; border:none; border-radius:8px; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg> تصدير تقارير CSV</button>
                 </div>
                 <div id="super-archive-list"></div>
             </div>
 
             <div id="super-tab-images" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>التخزين الخاص وصلاحية الصور 🖼️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-image"></use></svg> التخزين الخاص وصلاحية الصور</h3>
                 </div>
                 <div class="admin-section">
-                    <h4 style="margin-top:0;">فحص الاحتفاظ بالصور (Dry-Run بدون حذف تلقائي) 🧪</h4>
+                    <h4 style="margin-top:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-search"></use></svg> فحص الاحتفاظ بالصور (Dry-Run بدون حذف تلقائي)</h4>
                     <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">يُظهر عدد وحجم ملفات الإثبات الأقدم من عدد الأيام المحدد دون حذف أي ملف فعلياً.</p>
                     <input type="number" id="retention-days-input" value="14" min="1" max="90" placeholder="الأقدم من (أيام)">
-                    <button type="button" id="run-retention-dryrun-btn" style="background:var(--xmas-green); color:#fff;">تشغيل فحص التنظيف التجريبي (Dry-Run) 🔍</button>
+                    <button type="button" id="run-retention-dryrun-btn" style="background:var(--xmas-green); color:#fff;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-search"></use></svg> تشغيل فحص التنظيف التجريبي (Dry-Run)</button>
                     <div id="retention-dryrun-result" style="margin-top:10px;"></div>
                 </div>
                 <div id="super-delete-images-list"></div>
@@ -775,13 +839,13 @@
 
             <div id="super-tab-usage" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>رصيد واستهلاك السيرفر 📊</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-server"></use></svg> رصيد واستهلاك السيرفر</h3>
                 </div>
                 <div class="admin-section">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-                        <h3 style="margin:0;">استهلاك Firebase والتخزين الخاص 📊</h3>
-                        <button id="refresh-usage-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-gold); color:#000;">تحديث 🔄</button>
+                        <h3 style="margin:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg> استهلاك Firebase والتخزين الخاص</h3>
+                        <button id="refresh-usage-btn" style="width:auto; padding:6px 12px; font-size:12px; background:var(--xmas-gold); color:#000;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-refresh"></use></svg> تحديث</button>
                     </div>
                     <div id="super-usage-container"><p>جاري حساب الاستهلاك...</p></div>
                 </div>
@@ -789,11 +853,11 @@
 
             <div id="super-tab-settings" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()">⬅️ لوحة القائد الأعلى</button>
-                    <h3>إعدادات النظام والـ APK ⚙️</h3>
+                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg> إعدادات النظام والـ APK</h3>
                 </div>
                 <div class="admin-section">
-                    <h3>تغيير كلمة مرور القائد الأعلى 🔐</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-key"></use></svg> تغيير كلمة مرور القائد الأعلى</h3>
                     <input type="password" id="super-current-pwd" autocomplete="current-password" placeholder="كلمة المرور الحالية">
                     <input type="password" id="super-new-pwd" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)">
                     <input type="password" id="super-confirm-pwd" autocomplete="new-password" placeholder="تأكيد كلمة المرور الجديدة">
@@ -802,17 +866,17 @@
 
                 <div class="admin-section">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
-                        <h3 style="margin:0;">إدارة صفحة التعريف وإصدارات الـ APK 🌐</h3>
+                        <h3 style="margin:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-rocket"></use></svg> إدارة صفحة التعريف وإصدارات الـ APK</h3>
                         <div style="display:flex; gap:6px; align-items:center;">
-                            <a id="open-live-site-btn" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold-text); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية ↗</a>
-                            <button type="button" id="copy-live-link-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط صفحة الشباب">📋 نسخ</button>
+                            <a id="open-live-site-btn" href="https://samer-sergius.github.io/Shine/download.html" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-gold-text); text-decoration:underline; white-space:nowrap;">صفحة الشباب الرسمية <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-external"></use></svg></a>
+                            <button type="button" id="copy-live-link-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط صفحة الشباب"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-copy"></use></svg> نسخ</button>
                         </div>
                     </div>
                     <div style="font-size:11px; color:var(--text-soft); direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html</div>
 
                     <div style="background:rgba(46,213,115,0.12); border:1px solid rgba(46,213,115,0.38); border-radius:10px; padding:10px 12px; margin-bottom:14px; text-align:right; font-size:12.5px;">
                         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-                            <strong style="color:var(--xmas-success);">الإصدار المعتمد والظاهر للشباب حالياً ✅</strong>
+                            <strong style="color:var(--xmas-success);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> الإصدار المعتمد والظاهر للشباب حالياً</strong>
                             <span id="live-status-version" style="font-family:'Montserrat',sans-serif; font-weight:bold; color:var(--xmas-gold-text);">لم يُنشر بعد</span>
                         </div>
                         <div id="live-status-url" style="color:var(--text-muted); font-size:11.5px; word-break:break-all;">لا يوجد رابط APK منشور للشباب حتى الآن.</div>
@@ -820,10 +884,10 @@
                     </div>
 
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:8px; flex-wrap:wrap;">
-                        <strong style="font-size:13px; color:var(--xmas-gold-text);">منطقة التجربة والتجهيز للقادة 🧪</strong>
+                        <strong style="font-size:13px; color:var(--xmas-gold-text);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-info"></use></svg> منطقة التجربة والتجهيز للقادة</strong>
                         <div style="display:flex; gap:6px; align-items:center;">
-                            <a id="open-preview-site-btn" href="https://samer-sergius.github.io/Shine/download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-sky); text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) ↗</a>
-                            <button type="button" id="copy-preview-link-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); color:var(--xmas-sky); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط التجربة للقادة">📋 نسخ</button>
+                            <a id="open-preview-site-btn" href="https://samer-sergius.github.io/Shine/download.html?preview=1" target="_blank" rel="noopener noreferrer" style="font-size:12px; color:var(--xmas-sky); text-decoration:underline; white-space:nowrap;">تجربة التحميل (للقادة فقط) <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-external"></use></svg></a>
+                            <button type="button" id="copy-preview-link-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.35); color:var(--xmas-sky); font-size:11px; padding:3px 8px; border-radius:6px; cursor:pointer; width:auto; margin:0;" title="نسخ رابط التجربة للقادة"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-copy"></use></svg> نسخ</button>
                         </div>
                     </div>
                     <div style="font-size:11px; color:var(--text-soft); direction:ltr; text-align:left; user-select:all; word-break:break-all; margin:0 0 10px;">https://samer-sergius.github.io/Shine/download.html?preview=1</div>
@@ -839,7 +903,7 @@
 
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px; gap:6px;">
                         <label style="font-size:12px; color:var(--text-muted);">رابط ملف الـ APK التجريبي من GitHub:</label>
-                        <button type="button" id="fetch-gh-release-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:var(--xmas-sky); padding:4px 9px; border-radius:7px; font-size:11.5px; width:auto; margin:0; cursor:pointer;">جلب آخر APK من GitHub 🔄</button>
+                        <button type="button" id="fetch-gh-release-btn" style="background:rgba(56,189,248,0.15); border:1px solid rgba(56,189,248,0.4); color:var(--xmas-sky); padding:4px 9px; border-radius:7px; font-size:11.5px; width:auto; margin:0; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-refresh"></use></svg> جلب آخر APK من GitHub</button>
                     </div>
                     <input type="text" id="site-apk-url-input" dir="ltr" placeholder="https://github.com/samer-sergius/Shine/releases/download/...">
 
@@ -850,8 +914,8 @@
                     <input type="text" id="site-api-base-input" dir="ltr" placeholder="https://your-shine-server.run.app">
 
                     <div style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
-                        <button type="button" id="save-site-config-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); margin:0;">حفظ للتجربة فقط (لا يظهر للشباب) 🧪</button>
-                        <button type="button" id="publish-live-release-btn" style="background:var(--xmas-gold); color:#000; font-weight:bold; margin:0;">اعتماد ونشر هذا الإصدار لكل الشباب الآن 🚀</button>
+                        <button type="button" id="save-site-config-btn" style="background:var(--btn-secondary-bg); border:1px solid var(--border-input); color:var(--btn-secondary-text); margin:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-info"></use></svg> حفظ للتجربة فقط (لا يظهر للشباب)</button>
+                        <button type="button" id="publish-live-release-btn" style="background:var(--xmas-gold); color:#000; font-weight:bold; margin:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-rocket"></use></svg> اعتماد ونشر هذا الإصدار لكل الشباب الآن</button>
                     </div>
                 </div>
             </div>
@@ -861,33 +925,33 @@
     <!-- مودال الظرف المفاجأة المنبثق للطفل (مربع وسط الشاشة غير قابل للتخطي) -->
     <div id="envelope-popup-modal" style="display:none;">
         <div class="modal-content envelope-modal-content" id="env-modal-card">
-            <div id="env-sender-badge" class="env-sender-pill">🎄 هدية كريسماس خاصة من سانتا القائد 🎁</div>
+            <div id="env-sender-badge" class="env-sender-pill"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg> هدية كريسماس خاصة من سانتا القائد <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></div>
             
             <div id="env-popup-sealed" class="xmas-physical-envelope" onclick="triggerEnvelopeUnwrap()">
                 <div class="xmas-env-flap" id="xmas-env-flap">
-                    <div class="xmas-env-seal" id="xmas-env-seal">🎅</div>
+                    <div class="xmas-env-seal" id="xmas-env-seal"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></div>
                 </div>
                 <div class="xmas-env-ribbon-v"></div>
-                <div class="xmas-env-holly-corner">🎄❄️</div>
+                <div class="xmas-env-holly-corner"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></div>
                 <div class="xmas-env-body">
                     <h3 id="env-sealed-title" style="margin: 6px 0 4px; color: var(--xmas-gold-text); font-size: 20px;">ظرف كريسماس سري!</h3>
-                    <p id="env-sealed-sub" style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px;">مختوم بختم بابا نويل خصيصاً ليك.. المس الظرف لفتحه! ✨</p>
+                    <p id="env-sealed-sub" style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 10px;">مختوم بختم بابا نويل خصيصاً ليك.. المس الظرف لفتحه! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></p>
                     <div class="env-from-tag" id="env-sender-label-preview">المرسل: القائد</div>
-                    <button type="button" id="env-open-trigger-btn" class="env-unwrap-btn">افتح الظرف الآن ✂️🎁</button>
+                    <button type="button" id="env-open-trigger-btn" class="env-unwrap-btn">افتح الظرف الآن <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></button>
                 </div>
             </div>
 
             <div id="env-popup-revealed" class="env-revealed-box" style="display: none;">
-                <div class="env-reward-banner" id="env-reward-banner">+20 نجوم 🌟</div>
+                <div class="env-reward-banner" id="env-reward-banner">+20 نجوم <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg></div>
                 <div class="env-message-scroll">
-                    <div style="font-size: 12px; color: var(--xmas-gold-text); font-weight: 800; margin-bottom: 4px;" id="env-message-title-label">💌 رسالة القائد:</div>
+                    <div style="font-size: 12px; color: var(--xmas-gold-text); font-weight: 800; margin-bottom: 4px;" id="env-message-title-label"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-envelope"></use></svg> رسالة القائد:</div>
                     <p id="env-message-text" style="font-size: 14.5px; margin: 0; line-height: 1.5; color: var(--text-main); font-weight: 600;"></p>
                 </div>
                 <div id="env-team-status-box" style="display: none; background: rgba(42,157,143,0.18); border: 1px dashed var(--xmas-green); border-radius: 10px; padding: 8px; margin: 10px 0; font-size: 12.5px;">
                     <span id="env-team-status-text"></span>
                 </div>
-                <div style="font-size: 11.5px; color: var(--text-soft); margin: 8px 0; font-style: italic;" id="env-santa-footer">موقع من ورشة بابا نويل وقائدك المميز 🎅✨</div>
-                <button type="button" id="env-claim-btn" class="env-claim-btn" onclick="claimEnvelopeReward()">استلام الهدية وتأكيد 🎁✨</button>
+                <div style="font-size: 11.5px; color: var(--text-soft); margin: 8px 0; font-style: italic;" id="env-santa-footer">موقع من ورشة بابا نويل وقائدك المميز <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></div>
+                <button type="button" id="env-claim-btn" class="env-claim-btn" onclick="claimEnvelopeReward()">استلام الهدية وتأكيد <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></button>
             </div>
         </div>
     </div>
@@ -897,45 +961,45 @@
         <div class="modal-content">
             <div class="fullpage-modal-header">
                 <h2>مهمة: <span id="modal-task-name"></span></h2>
-                <button type="button" id="close-modal" class="fullpage-close-pill">إغلاق ✕</button>
+                <button type="button" id="close-modal" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button>
             </div>
             <div class="fullpage-modal-body">
                 <div id="proof-storage-disabled-banner" style="display:none; background:rgba(230,57,70,0.16); border:1px solid #e63946; color:#ffb3c1; border-radius:12px; padding:12px; margin-bottom:14px; font-size:13px; line-height:1.5; text-align:right;"></div>
-                <p style="margin: 4px 0 12px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات 📸 (بحد أقصى 450 KB في التخزين الخاص)</p>
+                <p style="margin: 4px 0 12px; font-size: 14px; color: var(--text-muted);">ارفع صورة الإثبات <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-camera"></use></svg> (بحد أقصى 450 KB في التخزين الخاص)</p>
                 <div style="background: rgba(42, 157, 143, 0.14); border: 1px dashed var(--xmas-green); border-radius: 14px; padding: 16px; margin-bottom: 16px;">
                     <input type="file" id="photo-input" accept="image/*" style="width: 100%; box-sizing: border-box;">
                     <div id="scanner-status" style="display: none; margin-top: 12px; text-align: center;">
-                        <div style="font-size: 12.5px; color: var(--xmas-gold-text); font-weight: bold; margin-bottom: 4px;">✨ الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
+                        <div style="font-size: 12.5px; color: var(--xmas-gold-text); font-weight: bold; margin-bottom: 4px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg> الماسح الذكي مفعّل (توضيح خط اليد وتوفير المساحة)</div>
                         <img id="scanner-preview-img" style="max-width: 100%; max-height: 240px; border-radius: 8px; border: 1px solid var(--border-input); object-fit: contain; background: #000; margin: 6px auto; display: none;" alt="معاينة الماسح الذكي">
                         <div id="scanner-size-info" style="font-size: 11.5px; color: var(--xmas-success);"></div>
                     </div>
                 </div>
-                <button id="submit-task-btn" data-own-sound="1">إرسال للقائد 🚀</button>
+                <button id="submit-task-btn" data-own-sound="1">إرسال للقائد <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-rocket"></use></svg></button>
             </div>
         </div>
     </div>
-    <div id="notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>الإشعارات 🦌</h2><button type="button" id="close-notif-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="notif-list" class="fullpage-modal-body"></div></div></div>
-    <div id="env-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>هدايا القائد 🎁</h2><button type="button" id="close-env-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="env-list" class="fullpage-modal-body"></div></div></div>
-    <div id="store-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>عجلة بابا نويل 🛷</h2><button type="button" id="close-store-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 12px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة 🍫</strong></p><div id="store-items-wrapper"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div></div></div></div>
-    <div id="team-zone-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>بيت الفريق 🏡</h2><button type="button" id="close-team-zone-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div style="background:var(--surface-subtle); padding:14px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid var(--border-subtle);"><h3 id="team-zone-name" style="color:var(--xmas-gold-text); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:var(--text-muted);">القائد المسؤول: <strong id="team-leader-display" style="color:var(--xmas-sky);">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:var(--text-muted);">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة 🍫</strong></p></div><div id="team-votes-section" style="display:none; margin-bottom:12px; text-align:right;"><h4 style="margin:0 0 6px 0; font-size:14px; color:var(--xmas-gold-text);">طلبات شراء محتاجة تصويت الفريق 🗳️:</h4><div id="team-votes-list"></div></div><h4 style="text-align:right; margin:0 0 6px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="margin-bottom:14px; background:var(--surface-subtle); padding:10px; border-radius:10px; border:1px solid var(--border-subtle);"></div><div style="background:rgba(42,157,143,0.14); padding:12px; border-radius:12px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;">تبرع لحصالة الفريق 🍫❤️</button><div id="donate-box-area" style="display:none; margin-top:10px; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main);"><button id="donate-btn" data-own-sound="1">تأكيد التبرع</button></div></div></div></div></div>
-    <div id="my-inventory-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>المستودعات 🎒</h2><button type="button" id="close-my-inventory-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><div style="display:flex; gap:5px; margin-bottom:12px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div></div></div></div>
+    <div id="notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> الإشعارات</h2><button type="button" id="close-notif-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div id="notif-list" class="fullpage-modal-body"></div></div></div>
+    <div id="env-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg> هدايا القائد</h2><button type="button" id="close-env-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div id="env-list" class="fullpage-modal-body"></div></div></div>
+    <div id="store-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-store"></use></svg> عجلة بابا نويل</h2><button type="button" id="close-store-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div class="fullpage-modal-body"><div id="santa-store-tabs" style="display:flex; gap:5px; margin-bottom:10px;"><button class="store-tab-btn active" onclick="switchStoreTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-red); color:#fff; font-weight:bold; cursor:pointer;">السوق الشخصي</button><button class="store-tab-btn" onclick="switchStoreTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">سوق الفرقة</button></div><p style="margin:0 0 12px 0;">رصيدك الشخصي: <strong><span id="store-coins-value">0</span> شوكولاتة <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chocolate"></use></svg></strong></p><div id="store-items-wrapper"><div id="store-items"></div><div id="team-store-items" style="display:none;"></div></div></div></div></div>
+    <div id="team-zone-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-home"></use></svg> بيت الفريق</h2><button type="button" id="close-team-zone-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div class="fullpage-modal-body"><div style="background:var(--surface-subtle); padding:14px; border-radius:12px; margin-bottom:12px; text-align:right; border:1px solid var(--border-subtle);"><h3 id="team-zone-name" style="color:var(--xmas-gold-text); margin:0 0 5px 0; font-size:18px;">اسم الفريق</h3><p style="margin:0; font-size:14px; color:var(--text-muted);">القائد المسؤول: <strong id="team-leader-display" style="color:var(--xmas-sky);">غير محدد</strong></p><p style="margin:5px 0 0 0; font-size:14px; color:var(--text-muted);">حصالة الفريق: <strong><span id="team-coins-value">0</span> شوكولاتة <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chocolate"></use></svg></strong></p></div><div id="team-votes-section" style="display:none; margin-bottom:12px; text-align:right;"><h4 style="margin:0 0 6px 0; font-size:14px; color:var(--xmas-gold-text);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-vote"></use></svg> طلبات شراء محتاجة تصويت الفريق:</h4><div id="team-votes-list"></div></div><h4 style="text-align:right; margin:0 0 6px 0; font-size:14px;">أعضاء الفريق:</h4><div id="team-members-list" style="margin-bottom:14px; background:var(--surface-subtle); padding:10px; border-radius:10px; border:1px solid var(--border-subtle);"></div><div style="background:rgba(42,157,143,0.14); padding:12px; border-radius:12px; border:1px solid var(--xmas-green); text-align:right;"><button id="toggle-donate-box-btn" style="background:var(--xmas-green); color:white; border:none; padding:10px; border-radius:8px; font-weight:bold; width:100%; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-heart"></use></svg> تبرع لحصالة الفريق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chocolate"></use></svg></button><div id="donate-box-area" style="display:none; margin-top:10px; gap:5px;"><input type="number" id="donate-input" placeholder="عدد الشوكولاتة" style="flex:1; padding:8px; border-radius:6px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main);"><button id="donate-btn" data-own-sound="1">تأكيد التبرع</button></div></div></div></div></div>
+    <div id="my-inventory-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-backpack"></use></svg> المستودعات</h2><button type="button" id="close-my-inventory-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div class="fullpage-modal-body"><div style="display:flex; gap:5px; margin-bottom:12px;"><button class="inv-tab-btn active" onclick="switchInvTab('personal', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--xmas-gold); color:#000; font-weight:bold; cursor:pointer;">مستودعي الشخصي</button><button class="inv-tab-btn" onclick="switchInvTab('team', this)" style="flex:1; padding:10px; border:none; border-radius:10px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:bold; cursor:pointer;">مستودع الفرقة</button></div><div id="inv-wrapper"><div id="my-inventory-list"></div><div id="team-inventory-list" style="display:none;"></div></div></div></div></div>
     <div id="team-inventory-modal" style="display:none;"></div>
-    <div id="leaderboard-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>مرتبة الشرف 🏆</h2><button type="button" id="close-leaderboard-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div class="fullpage-modal-body"><p style="margin:0 0 12px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold-text);">-</strong></p><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:18px;"></div><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">ترتيب الفرق:</h3><div id="teams-lb-list"></div></div></div></div>
-    <div id="leader-notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2>إشعارات القائد 🦌</h2><button type="button" id="close-leader-notif-btn" class="fullpage-close-pill">إغلاق ✕</button></div><div id="leader-notif-list" class="fullpage-modal-body"></div></div></div>
+    <div id="leaderboard-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-trophy"></use></svg> مرتبة الشرف</h2><button type="button" id="close-leaderboard-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div class="fullpage-modal-body"><p style="margin:0 0 12px 0;">فريقك: <strong id="my-team-name" style="color:var(--xmas-gold-text);">-</strong></p><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">أفضل الأبطال (النجوم):</h3><div id="children-lb-list" style="margin-bottom:18px;"></div><h3 style="text-align:right; margin-bottom:6px; font-size:15px; color:var(--xmas-sky);">ترتيب الفرق:</h3><div id="teams-lb-list"></div></div></div></div>
+    <div id="leader-notif-modal"><div class="modal-content"><div class="fullpage-modal-header"><h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> إشعارات القائد</h2><button type="button" id="close-leader-notif-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button></div><div id="leader-notif-list" class="fullpage-modal-body"></div></div></div>
 
     <!-- مودال الإعدادات والتفضيلات (منظم بنظام بطاقات مثل لوحة القادة على صفحة كاملة) -->
     <div id="preferences-modal">
         <div class="modal-content">
             <div class="fullpage-modal-header">
-                <h2>إعدادات وتفضيلات SHINE ⚙️</h2>
-                <button type="button" id="close-prefs-btn" class="fullpage-close-pill">إغلاق ✕</button>
+                <h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-settings"></use></svg> إعدادات وتفضيلات SHINE</h2>
+                <button type="button" id="close-prefs-btn" class="fullpage-close-pill">إغلاق <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button>
             </div>
 
             <div class="fullpage-modal-body">
                 <!-- شاشة البطاقات الرئيسية للإعدادات (Prefs Hub) -->
                 <div id="prefs-hub" class="admin-hub-grid">
                     <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-sound')">
-                        <span class="hub-card-icon">🎶</span>
+                        <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-music"></use></svg></span>
                         <div class="hub-card-info">
                             <h4>الأصوات وموسيقى الخلفية</h4>
                             <p>اختيار المقطوعات الكاملة، مستوى الصوت، والأجراس</p>
@@ -943,7 +1007,7 @@
                     </div>
 
                     <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-theme')">
-                        <span class="hub-card-icon">🎨</span>
+                        <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-palette"></use></svg></span>
                         <div class="hub-card-info">
                             <h4>المظهر العام والثلوج</h4>
                             <p>التبديل بين الوضع الليلي والنهاري وتساقط الثلج</p>
@@ -951,7 +1015,7 @@
                     </div>
 
                     <div class="admin-hub-card" onclick="openPrefsSubView('prefs-sub-fx')">
-                        <span class="hub-card-icon">✨</span>
+                        <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></span>
                         <div class="hub-card-info">
                             <h4>الانيميشن وتأثير اللمس</h4>
                             <p>تحديد سرعة الحركة وشكل الثلج أو النجوم تحت إصبعك</p>
@@ -959,7 +1023,7 @@
                     </div>
 
                     <div class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-reminders')">
-                        <span class="hub-card-icon">⏰</span>
+                        <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg></span>
                         <div class="hub-card-info">
                             <h4>تذكير المهام الأسبوعي</h4>
                             <p>حدد وعدّل ميعاد كل يوم في الأسبوع على موبايلك بدون نت</p>
@@ -967,40 +1031,40 @@
                     </div>
 
                     <div id="prefs-account-hub-card" class="admin-hub-card child-only-pref-card" style="display:none;" onclick="openPrefsSubView('prefs-sub-account')">
-                        <span class="hub-card-icon">🔐</span>
+                        <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg></span>
                         <div class="hub-card-info">
                             <h4>الحساب وتغيير كلمة المرور</h4>
                             <p>بيانات الحساب وتغيير كلمة المرور وحالة ربط الجهاز</p>
                         </div>
                     </div>
 
-                    <button type="button" id="prefs-logout-btn" class="prefs-logout-btn" style="display:none; margin-top: 8px;">تسجيل الخروج 🚪</button>
+                    <button type="button" id="prefs-logout-btn" class="prefs-logout-btn" style="display:none; margin-top: 8px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-exit"></use></svg> تسجيل الخروج</button>
                 </div>
 
                 <!-- 1. صفحة الأصوات والموسيقى الكاملة -->
                 <div id="prefs-sub-sound" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
-                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
-                        <h3>الأصوات والموسيقى 🎶</h3>
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> الإعدادات</button>
+                        <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-music"></use></svg> الأصوات والموسيقى</h3>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">التشغيل العام للصوت 🔊</span>
+                                <span class="pref-label">التشغيل العام للصوت <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg></span>
                                 <span class="pref-sub">تحكم فوري في كل أصوات SHINE</span>
                             </div>
-                            <button type="button" id="pref-master-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-master-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">موسيقى الخلفية الكاملة 🎼</span>
+                                <span class="pref-label">موسيقى الخلفية الكاملة <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-music"></use></svg></span>
                                 <span class="pref-sub">توزيع كامل مع بيانو، أجراس، وأوتار دافئة</span>
                             </div>
-                            <button type="button" id="pref-bgm-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-bgm-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
                         <div class="pref-slider-wrap">
                             <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
@@ -1010,10 +1074,10 @@
                         <div style="margin-top:10px; border-top:1px solid var(--border-subtle); padding-top:10px;">
                             <div style="font-size:12.5px; font-weight:bold; color:var(--xmas-gold-text); margin-bottom:6px; text-align:right;">اختر المقطوعة الموسيقية الكاملة:</div>
                             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
-                                <button type="button" id="bgm-track-deck" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🎄 Deck the Halls & Wish You</button>
-                                <button type="button" id="bgm-track-jingle" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🔔 Jingle Bells كاملة</button>
-                                <button type="button" id="bgm-track-silent" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">❄️ Silent Night الدافئة</button>
-                                <button type="button" id="bgm-track-tree" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;">🌟 O Christmas Tree</button>
+                                <button type="button" id="bgm-track-deck" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-tree"></use></svg> Deck the Halls & Wish You</button>
+                                <button type="button" id="bgm-track-jingle" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> Jingle Bells كاملة</button>
+                                <button type="button" id="bgm-track-silent" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg> Silent Night الدافئة</button>
+                                <button type="button" id="bgm-track-tree" class="pref-toggle-btn" style="font-size:11px; padding:9px 6px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg> O Christmas Tree</button>
                             </div>
                         </div>
                     </div>
@@ -1021,46 +1085,46 @@
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">رنة جرس الكريسماس عند اللمس 🔔</span>
+                                <span class="pref-label">رنة جرس الكريسماس عند اللمس <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg></span>
                                 <span class="pref-sub">صوت جرس ناعم للأزرار العامة</span>
                             </div>
-                            <button type="button" id="pref-bell-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-bell-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
-                        <button type="button" id="test-bell-btn" data-own-sound="1" class="prefs-test-secondary-btn">جرب رنة الجرس 🔔</button>
+                        <button type="button" id="test-bell-btn" data-own-sound="1" class="prefs-test-secondary-btn">جرب رنة الجرس <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg></button>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">أصوات المهام والهدايا 🎁</span>
+                                <span class="pref-label">أصوات المهام والهدايا <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></span>
                                 <span class="pref-sub">نغمة مميزة لفتح المهام واستلام الظروف</span>
                             </div>
-                            <button type="button" id="pref-fx-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-fx-toggle" data-own-sound="1" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
                         <div class="pref-slider-wrap">
                             <span style="font-size:12px; color:var(--text-muted);">الصوت</span>
                             <input type="range" id="pref-fx-vol" class="pref-slider" min="0" max="100" value="75">
                             <span id="pref-fx-vol-val" class="pref-slider-val">75%</span>
                         </div>
-                        <button type="button" id="test-fx-btn" data-own-sound="1" class="prefs-test-primary-btn">جرب صوت المهمة والهدية 🎉</button>
+                        <button type="button" id="test-fx-btn" data-own-sound="1" class="prefs-test-primary-btn">جرب صوت المهمة والهدية <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-gift"></use></svg></button>
                     </div>
                 </div>
 
                 <!-- 2. صفحة المظهر والثلوج -->
                 <div id="prefs-sub-theme" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
-                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
-                        <h3>المظهر والثلوج 🎨</h3>
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> الإعدادات</button>
+                        <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-palette"></use></svg> المظهر والثلوج</h3>
                     </div>
 
                     <div class="theme-choice-grid">
                         <button type="button" id="theme-dark-btn" class="theme-choice-btn active">
-                            <span style="font-size:28px;">🌙</span>
+                            <svg class="shine-ico shine-ico-lg" aria-hidden="true"><use href="#shine-ico-moon"></use></svg>
                             <span>ليلي كريسماس</span>
                             <small style="font-size:11px; color:var(--text-soft); font-weight:500;">الوضع الدافئ</small>
                         </button>
                         <button type="button" id="theme-light-btn" class="theme-choice-btn">
-                            <span style="font-size:28px;">❄️</span>
+                            <svg class="shine-ico shine-ico-lg" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg>
                             <span>نهاري ثلجي</span>
                             <small style="font-size:11px; color:var(--text-soft); font-weight:500;">كريسماس فاتح</small>
                         </button>
@@ -1069,10 +1133,10 @@
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">تساقط الثلوج على الشاشة 🌨️</span>
+                                <span class="pref-label">تساقط الثلوج على الشاشة <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg></span>
                                 <span class="pref-sub">تأثير نديف الثلج المتحركة من أعلى الشاشة</span>
                             </div>
-                            <button type="button" id="pref-snow-toggle" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-snow-toggle" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
                     </div>
                 </div>
@@ -1080,46 +1144,46 @@
                 <!-- 3. صفحة الحركة وتأثير اللمس -->
                 <div id="prefs-sub-fx" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
-                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
-                        <h3>الحركة وتأثير اللمس ✨</h3>
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> الإعدادات</button>
+                        <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg> الحركة وتأثير اللمس</h3>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row" style="margin-bottom:8px;">
                             <div>
-                                <span class="pref-label">انيميشن فتح وقفل التابات والصفحات 🎭</span>
+                                <span class="pref-label">انيميشن فتح وقفل التابات والصفحات <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></span>
                                 <span class="pref-sub">اختر سرعة الانيميشن المناسبة لأداء هاتفك</span>
                             </div>
                         </div>
                         <div style="display:flex; gap:6px;">
-                            <button type="button" id="anim-mode-full" class="pref-toggle-btn" style="flex:1; font-size:11px;">كامل ونطاط ✨</button>
-                            <button type="button" id="anim-mode-med" class="pref-toggle-btn" style="flex:1; font-size:11px;">خفيف ومتوسط ⚖️</button>
-                            <button type="button" id="anim-mode-off" class="pref-toggle-btn" style="flex:1; font-size:11px;">بدون انيميشن 🚫</button>
+                            <button type="button" id="anim-mode-full" class="pref-toggle-btn" style="flex:1; font-size:11px;">كامل ونطاط <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></button>
+                            <button type="button" id="anim-mode-med" class="pref-toggle-btn" style="flex:1; font-size:11px;">خفيف ومتوسط</button>
+                            <button type="button" id="anim-mode-off" class="pref-toggle-btn" style="flex:1; font-size:11px;">بدون انيميشن <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-ban"></use></svg></button>
                         </div>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row" style="margin-bottom:8px;">
                             <div>
-                                <span class="pref-label">تأثير لمس الشاشة باليد والاستمرار 👆✨</span>
+                                <span class="pref-label">تأثير لمس الشاشة باليد والاستمرار <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg></span>
                                 <span class="pref-sub">اختر ما يتطاير من تحت إصبعك عند الضغط أو اللمس المطول</span>
                             </div>
                         </div>
                         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:6px;">
-                            <button type="button" id="touch-fx-snow" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">❄️ ثلج ناصع (زي الشاشة)</button>
-                            <button type="button" id="touch-fx-stars" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">✨ نجوم ذهبية</button>
-                            <button type="button" id="touch-fx-both" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">🎆 خليط ثلج ونجوم</button>
-                            <button type="button" id="touch-fx-off" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;">🚫 بدون تأثير لمس</button>
+                            <button type="button" id="touch-fx-snow" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-snowflake"></use></svg> ثلج ناصع (زي الشاشة)</button>
+                            <button type="button" id="touch-fx-stars" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg> نجوم ذهبية</button>
+                            <button type="button" id="touch-fx-both" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-sparkle"></use></svg> خليط ثلج ونجوم</button>
+                            <button type="button" id="touch-fx-off" class="pref-toggle-btn" style="font-size:11.5px; padding:9px 4px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-ban"></use></svg> بدون تأثير لمس</button>
                         </div>
                     </div>
 
                     <div class="pref-card">
                         <div class="pref-row">
                             <div>
-                                <span class="pref-label">الاهتزاز التفاعلي (Vibration) 📳</span>
+                                <span class="pref-label">الاهتزاز التفاعلي (Vibration) <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-vibrate"></use></svg></span>
                                 <span class="pref-sub">اهتزازات خفيفة وحيوية مع الأزرار، الهدايا، والخصومات</span>
                             </div>
-                            <button type="button" id="pref-vibration-toggle" class="pref-toggle-btn on">شغال ✅</button>
+                            <button type="button" id="pref-vibration-toggle" class="pref-toggle-btn on">شغال <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg></button>
                         </div>
                     </div>
                 </div>
@@ -1127,48 +1191,48 @@
                 <!-- 4. صفحة تذكير المهام الأسبوعي للطفل (ميعاد خاص لكل يوم، جدولة محلية بدون نت، ولا يمكن إلغاؤه) -->
                 <div id="prefs-sub-reminders" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
-                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
-                        <h3>تذكير المهام الأسبوعي ⏰</h3>
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> الإعدادات</button>
+                        <h3>تذكير المهام الأسبوعي <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg></h3>
                     </div>
 
                     <div class="pref-card">
                         <div id="pref-reminder-summary" style="font-size:12.5px; color:var(--xmas-gold-text); font-weight:700; margin-bottom:6px; line-height:1.6;">لم يتم تحديد مواعيد للأسبوع الحالي بعد</div>
-                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 8px 0; line-height:1.5;">حدد ميعاد خاص لكل يوم من أيام الأسبوع. تقدر تغيّر أي ميعاد في أي وقت براحتك، لكن مينفعش تلغي التذكير أو تخرج قبل تحديد الـ 7 أيام 📴🔔</p>
+                        <p style="font-size:12px; color:var(--text-soft); margin:0 0 8px 0; line-height:1.5;">حدد ميعاد خاص لكل يوم من أيام الأسبوع. تقدر تغيّر أي ميعاد في أي وقت براحتك، لكن مينفعش تلغي التذكير أو تخرج قبل تحديد الـ 7 أيام <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg></p>
 
                         <div id="pref-reminder-progress" class="day-times-progress">تم تحديد 0 من 7 أيام</div>
                         <div id="pref-reminder-days" class="day-time-rows-list"></div>
 
-                        <button type="button" id="pref-save-reminder-btn" class="prefs-test-primary-btn" style="margin-top:12px;">حفظ وتحديث مواعيد الأسبوع ✅</button>
-                        <button type="button" id="pref-test-reminder-btn" class="prefs-test-secondary-btn">تجربة إشعار التذكير الآن 🔔</button>
+                        <button type="button" id="pref-save-reminder-btn" class="prefs-test-primary-btn" style="margin-top:12px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> حفظ وتحديث مواعيد الأسبوع</button>
+                        <button type="button" id="pref-test-reminder-btn" class="prefs-test-secondary-btn"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg> تجربة إشعار التذكير الآن</button>
                     </div>
                 </div>
 
                 <!-- 5. صفحة الحساب وتغيير كلمة المرور -->
                 <div id="prefs-sub-account" class="prefs-subview tab-content" style="display:none;">
                     <div class="admin-subview-nav">
-                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()">⬅️ الإعدادات</button>
-                        <h3>الحساب وكلمة المرور 🔐</h3>
+                        <button type="button" class="admin-back-btn" onclick="showPrefsHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> الإعدادات</button>
+                        <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg> الحساب وكلمة المرور</h3>
                     </div>
 
                     <div id="pref-device-card" class="pref-card">
-                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:6px; color:var(--xmas-gold-text);">بيانات الحماية على الجهاز 📱</div>
+                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:6px; color:var(--xmas-gold-text);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-phone"></use></svg> بيانات الحماية على الجهاز</div>
                         <div style="font-size:12.5px; color:var(--text-main); line-height:1.7;">
                             <div>الاسم: <strong id="pref-account-name">-</strong> • الفريق: <strong id="pref-account-team">-</strong></div>
-                            <div>حالة قفل الجهاز: <strong id="pref-device-lock-status" style="color:var(--xmas-success);">مربوط بهذا الجهاز 🔒</strong></div>
+                            <div>حالة قفل الجهاز: <strong id="pref-device-lock-status" style="color:var(--xmas-success);">مربوط بهذا الجهاز <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg></strong></div>
                             <div>إشعارات القادة الفورية (Push): <strong id="pref-push-status">جاري الفحص...</strong></div>
                             <div id="pref-push-detail" style="font-size:11px; color:var(--text-soft); margin-top:2px; line-height:1.5;"></div>
                             <div style="font-size:11px; color:var(--text-soft); margin-top:2px;">معرّف الجهاز: <span id="pref-device-id-short" dir="ltr">-</span></div>
                         </div>
-                        <button type="button" id="pref-recheck-push-btn" class="prefs-test-secondary-btn" style="margin-top:10px;">فحص وتحديث ربط إشعارات الجهاز 🔔🔄</button>
+                        <button type="button" id="pref-recheck-push-btn" class="prefs-test-secondary-btn" style="margin-top:10px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-refresh"></use></svg> فحص وتحديث ربط إشعارات الجهاز</button>
                     </div>
 
                     <div class="pref-card">
-                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:4px; color:var(--xmas-sky);">تغيير كلمة المرور 🔑</div>
+                        <div style="font-size:13.5px; font-weight:bold; margin-bottom:4px; color:var(--xmas-sky);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-key"></use></svg> تغيير كلمة المرور</div>
                         <p style="font-size:12px; color:var(--text-soft); margin:0 0 10px 0;">غيّر كلمة مرور حسابك مباشرة عبر الخادم الموثوق (8 أحرف على الأقل).</p>
                         <input type="password" id="pref-current-pwd-input" autocomplete="current-password" placeholder="كلمة المرور الحالية" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
                         <input type="password" id="pref-new-pwd-input" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف على الأقل)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:8px; box-sizing:border-box;">
                         <input type="password" id="pref-confirm-pwd-input" autocomplete="new-password" placeholder="تأكيد كلمة المرور الجديدة" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
-                        <button type="button" id="pref-change-pwd-btn" class="prefs-test-primary-btn" style="margin-top:0;">حفظ كلمة المرور الجديدة 🔒</button>
+                        <button type="button" id="pref-change-pwd-btn" class="prefs-test-primary-btn" style="margin-top:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg> حفظ كلمة المرور الجديدة</button>
                         <div id="pref-pwd-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
                     </div>
                 </div>
@@ -1180,12 +1244,12 @@
     <div id="child-profile-modal">
         <div class="modal-content">
             <div class="fullpage-modal-header">
-                <h2>ملف الطفل 👤</h2>
-                <button type="button" id="close-child-profile-btn" class="fullpage-close-pill">رجوع ✕</button>
+                <h2><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-user"></use></svg> ملف الطفل</h2>
+                <button type="button" id="close-child-profile-btn" class="fullpage-close-pill">رجوع <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button>
             </div>
             <div class="fullpage-modal-body" style="display:flex; flex-direction:column;">
                 <div id="profile-content" style="flex: 1;"></div>
-                <button id="delete-child-btn" style="background:#e63946; color:#fff; display:none; margin-top:14px;">مسح الطفل نهائياً ❌</button>
+                <button id="delete-child-btn" style="background:#e63946; color:#fff; display:none; margin-top:14px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-trash"></use></svg> مسح الطفل نهائياً</button>
             </div>
         </div>
     </div>
@@ -1194,18 +1258,18 @@
     <div id="picker-modal">
         <div class="modal-content">
             <div class="fullpage-modal-header">
-                <h2 id="picker-modal-title" style="font-size:18px;">اختر من القائمة 📋</h2>
-                <button type="button" id="picker-cancel-btn" class="fullpage-close-pill">إلغاء ✕</button>
+                <h2 id="picker-modal-title" style="font-size:18px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-list"></use></svg> اختر من القائمة</h2>
+                <button type="button" id="picker-cancel-btn" class="fullpage-close-pill">إلغاء <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg></button>
             </div>
             <div class="fullpage-modal-body" style="display:flex; flex-direction:column;">
-                <input type="text" id="picker-search-input" placeholder="🔍 ابحث بالاسم...">
+                <input type="text" id="picker-search-input" placeholder="ابحث بالاسم...">
                 <div id="picker-quick-actions" style="display:none; gap:6px; margin-bottom:10px;">
-                    <button type="button" id="picker-select-all-btn" class="picker-quick-btn">تحديد الكل ✅</button>
-                    <button type="button" id="picker-clear-all-btn" class="picker-quick-btn">مسح الكل ❌</button>
+                    <button type="button" id="picker-select-all-btn" class="picker-quick-btn"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> تحديد الكل</button>
+                    <button type="button" id="picker-clear-all-btn" class="picker-quick-btn"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-close"></use></svg> مسح الكل</button>
                 </div>
                 <div id="picker-items-list" style="flex:1; text-align:right; overflow-y:auto;"></div>
                 <div style="margin-top:14px; padding-top:10px; border-top:1px solid var(--border-subtle);">
-                    <button type="button" id="picker-confirm-btn" style="width:100%;">تمام وتأكيد الاختيار ✅</button>
+                    <button type="button" id="picker-confirm-btn" style="width:100%;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> تمام وتأكيد الاختيار</button>
                 </div>
             </div>
         </div>
@@ -1214,21 +1278,21 @@
     <!-- مودال تذكير المهام الأسبوعي الإلزامي (ميعاد خاص لكل يوم ولا يُغلق إلا بعد تحديد الـ 7 أيام) -->
     <div id="weekly-reminder-modal" style="display:none;">
         <div class="modal-content envelope-modal-content" id="weekly-reminder-card">
-            <div class="env-sender-pill" style="background:rgba(42,157,143,0.22); border-color:var(--xmas-green); color:#a7f3d0;">⏰ تذكير المهام الأسبوعي الإلزامي</div>
-            <h3 style="margin:6px 0 6px; color:var(--xmas-gold-text); font-size:19px;">حدد ميعاد لكل يوم في الأسبوع! 🌟</h3>
-            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px; line-height:1.5;">اختار ميعاد مناسب لكل يوم على حدة — التنبيه يشتغل محلياً حتى بدون نت، وممكن تعدّله بعدين من الإعدادات لكن مينفعش تلغيه 📴</p>
+            <div class="env-sender-pill" style="background:rgba(42,157,143,0.22); border-color:var(--xmas-green); color:#a7f3d0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-clock"></use></svg> تذكير المهام الأسبوعي الإلزامي</div>
+            <h3 style="margin:6px 0 6px; color:var(--xmas-gold-text); font-size:19px;">حدد ميعاد لكل يوم في الأسبوع! <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-star"></use></svg></h3>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px; line-height:1.5;">اختار ميعاد مناسب لكل يوم على حدة — التنبيه يشتغل محلياً حتى بدون نت، وممكن تعدّله بعدين من الإعدادات لكن مينفعش تلغيه <svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-bell"></use></svg></p>
 
             <div id="weekly-modal-progress" class="day-times-progress">تم تحديد 0 من 7 أيام</div>
             <div id="weekly-modal-days" class="day-time-rows-list"></div>
 
-            <button type="button" id="weekly-modal-confirm-btn" class="env-claim-btn" style="margin-top:14px;">تأكيد وتفعيل مواعيد الأسبوع (7 أيام) ⏰✅</button>
+            <button type="button" id="weekly-modal-confirm-btn" class="env-claim-btn" style="margin-top:14px;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-check"></use></svg> تأكيد وتفعيل مواعيد الأسبوع (7 أيام)</button>
         </div>
     </div>
 
     <!-- مودال قفل الحساب وطلب فتح جهاز جديد -->
     <div id="device-lock-modal" style="display:none;">
         <div class="modal-content envelope-modal-content deduction-theme" style="max-width:390px;">
-            <div class="env-sender-pill" style="background:rgba(230,57,70,0.25); border-color:#e63946; color:#ffb3c1;">🔒 الحساب مربوط بجهاز آخر</div>
+            <div class="env-sender-pill" style="background:rgba(230,57,70,0.25); border-color:#e63946; color:#ffb3c1;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-lock"></use></svg> الحساب مربوط بجهاز آخر</div>
             <h3 style="margin:6px 0 6px; color:#ff8fa3; font-size:18px;">ممنوع الدخول من جهاز مختلف</h3>
             <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px; line-height:1.55;">لحماية حسابك، كل بطل مسموح له بفتح حسابه من جهاز واحد فقط. لو غيرت موبايلك، تقدر تبعت طلب للقائد الأعلى يفتحلك الجهاز الجديد.</p>
 
@@ -1239,7 +1303,7 @@
             </div>
 
             <input type="text" id="lock-request-reason" maxlength="150" placeholder="سبب تغيير الجهاز (مثال: غيرت موبايلي / بفتح من جهاز جديد)" class="themed-input" style="width:100%; padding:10px; border-radius:10px; border:1px solid var(--border-input); margin-bottom:10px; box-sizing:border-box;">
-            <button type="button" id="lock-request-submit-btn" style="background:var(--xmas-red); color:#fff; width:100%; padding:12px; border:none; border-radius:12px; font-weight:800; cursor:pointer;">إرسال طلب فتح الحساب على هذا الجهاز 📤</button>
+            <button type="button" id="lock-request-submit-btn" style="background:var(--xmas-red); color:#fff; width:100%; padding:12px; border:none; border-radius:12px; font-weight:800; cursor:pointer;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-phone"></use></svg> إرسال طلب فتح الحساب على هذا الجهاز</button>
             <div id="lock-request-status" style="margin-top:8px; font-size:12px; color:var(--xmas-gold-text); display:none;"></div>
             <button type="button" id="close-device-lock-btn" style="background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); width:100%; padding:10px; border-radius:10px; margin-top:8px; font-weight:700; cursor:pointer;">رجوع</button>
         </div>
@@ -1248,7 +1312,7 @@
     <!-- مودال إعادة التحقق الثنائي (Step-up 2FA) للعمليات الحساسة -->
     <div id="step-up-2fa-modal" style="display:none;">
         <div class="modal-content" style="max-width: 340px;">
-            <h3 style="margin:0 0 8px; color:var(--xmas-gold-text);">تأكيد التحقق الثنائي (2FA) 🛡️</h3>
+            <h3 style="margin:0 0 8px; color:var(--xmas-gold-text);"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-shield"></use></svg> تأكيد التحقق الثنائي (2FA)</h3>
             <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px; line-height:1.5;">هذه العملية الحساسة تتطلب إعادة إدخال رمز تطبيق المصادقة المكوّن من 6 أرقام.</p>
             <input type="text" id="step-up-totp-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="000000" style="width:100%; padding:12px; font-size:20px; letter-spacing:6px; text-align:center; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box; margin-bottom:8px;">
             <p id="step-up-error-msg" style="color:var(--xmas-danger); font-size:12px; min-height:18px; margin:0 0 8px;"></p>
@@ -1267,6 +1331,6 @@
         </div>
     </div>
 
-    <script type="module" src="app.js?v=25"></script>
+    <script type="module" src="app.js?v=26"></script>
 </body>
 </html>
