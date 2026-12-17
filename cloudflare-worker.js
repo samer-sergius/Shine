@@ -406,6 +406,52 @@ async function fsAdd(env, collectionName, data) {
   return { id, ...data };
 }
 
+function newDocId() {
+  return crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+}
+
+async function fsCommit(env, writes) {
+  if (!writes || !writes.length) return;
+  const token = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/datastore']);
+  const proj = getActiveProjectId(env);
+  const base = `projects/${proj}/databases/(default)/documents`;
+  const body = {
+    writes: writes.map(w => ({
+      update: { name: `${base}/${w.collection}/${w.docId}`, fields: toFirestoreFields(w.data) }
+    }))
+  };
+  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proj)}/databases/(default)/documents:commit`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) throw new Error(`Firestore COMMIT failed (${res.status})`);
+}
+
+async function subscribeTokensToTopic(env, topic, tokens) {
+  const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim()).map(t => t.trim()))];
+  if (!list.length) return { ok: true, count: 0, status: 0, error: null };
+  const accessToken = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/firebase.messaging']);
+  if (!accessToken) return { ok: false, count: 0, status: 0, error: 'no_access_token' };
+  let subscribed = 0;
+  let lastStatus = 0;
+  let lastError = null;
+  for (let i = 0; i < list.length; i += 1000) {
+    const chunk = list.slice(i, i + 1000);
+    const r = await fetch('https://iid.googleapis.com/iid/v1:batchAdd', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, access_token_auth: 'true' },
+      body: JSON.stringify({ to: `/topics/${topic}`, registration_tokens: chunk })
+    });
+    lastStatus = r.status;
+    if (!r.ok) { lastError = await r.text().catch(() => ''); continue; }
+    const out = await r.json().catch(() => ({}));
+    const failed = (out.results || []).filter(x => x && x.error).length;
+    subscribed += chunk.length - failed;
+  }
+  return { ok: !lastError, count: subscribed, status: lastStatus, error: lastError ? String(lastError).slice(0, 200) : null };
+}
+
 async function fsQuery(env, collectionName, filters = [], maxRows = 100) {
   const token = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/datastore']);
   const proj = getActiveProjectId(env);
@@ -1495,17 +1541,21 @@ export default {
           });
           return r.ok;
         };
-        const topics = ['shine_all'];
-        await subscribeTopic('shine_all', 'batchAdd');
+        const topics = [];
+        const results = [];
+        const rAll = await subscribeTopic('shine_all', 'batchAdd');
+        results.push({ topic: 'shine_all', ok: rAll });
+        if (rAll) topics.push('shine_all');
         if (hasValidTeam(childDoc.team)) {
           const tTopic = toFcmTopicName('team', childDoc.team);
-          await subscribeTopic(tTopic, 'batchAdd');
-          topics.push(tTopic);
+          const rTeam = await subscribeTopic(tTopic, 'batchAdd');
+          results.push({ topic: tTopic, ok: rTeam });
+          if (rTeam) topics.push(tTopic);
         }
         if (typeof oldTeamName === 'string' && oldTeamName.trim() && oldTeamName !== childDoc.team && hasValidTeam(oldTeamName)) {
           await subscribeTopic(toFcmTopicName('team', oldTeamName), 'batchRemove');
         }
-        return jsonResponse({ ok: true, configured: true, topics }, 200, request, env);
+        return jsonResponse({ ok: results.every(x => x.ok), configured: true, topics, results }, 200, request, env);
       }
 
       // Authenticated Push Send (Leader / Super Only)
@@ -1549,6 +1599,24 @@ export default {
           if (!childDoc.fcmToken) return jsonResponse({ ok: false, configured: true, noDeviceToken: true, reason: 'الطفل لم يفعل إشعارات الجهاز بعد.' }, 200, request, env);
           fcmMessage.token = childDoc.fcmToken;
         }
+        let targetChildren = [];
+        let topicSub = { ok: true, count: 0, status: 0, error: null };
+        if (body.targetType === 'all' || body.targetType === 'team') {
+          const teamFilter = String(body.teamName || '').trim();
+          const filters = body.targetType === 'team' ? [{ field: 'team', op: 'EQUAL', value: teamFilter }] : [];
+          const rows = await fsQuery(env, 'Children', filters, 500);
+          targetChildren = rows.filter(c => c.active !== false);
+          const tokens = targetChildren.map(c => c.fcmToken).filter(Boolean);
+          topicSub = await subscribeTokensToTopic(env, fcmMessage.topic, tokens);
+          const writes = targetChildren.map(c => ({
+            collection: 'Notifications',
+            docId: newDocId(),
+            data: { childId: c.id, message: `${cleanTitle}: ${cleanBody}`, read: false, timestamp: new Date() }
+          }));
+          for (let i = 0; i < writes.length; i += 400) {
+            await fsCommit(env, writes.slice(i, i + 400));
+          }
+        }
         const accessToken = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/firebase.messaging']);
         const fcmRes = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
           method: 'POST',
@@ -1557,8 +1625,20 @@ export default {
         });
         if (!fcmRes.ok) return jsonResponse({ ok: false, configured: true, error: `FCM error (${fcmRes.status})` }, 502, request, env);
         const fcmOut = await fcmRes.json();
-        await writeAuditLog(env, 'push_sent', { actorUid: caller.uid, targetType: body.targetType });
-        return jsonResponse({ ok: true, configured: true, messageId: fcmOut.name || null }, 200, request, env);
+        await writeAuditLog(env, 'push_sent', {
+          actorUid: caller.uid,
+          targetType: body.targetType,
+          childrenNotified: body.targetType === 'child' ? 1 : targetChildren.length,
+          devicesSubscribed: topicSub.count
+        });
+        return jsonResponse({
+          ok: true, configured: true, messageId: fcmOut.name || null,
+          targetType: body.targetType,
+          childrenNotified: body.targetType === 'child' ? 1 : targetChildren.length,
+          devicesSubscribed: topicSub.count,
+          topicSubscribed: topicSub.ok,
+          warning: topicSub.ok ? null : `تعذر ربط الأجهزة بالموضوع (كود ${topicSub.status}).`
+        }, 200, request, env);
       }
 
       // Usage (Authenticated Leader / Super Only)
