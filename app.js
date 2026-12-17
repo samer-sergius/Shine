@@ -5739,6 +5739,10 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                         <input type="checkbox" id="quick-recover-unlock-cb" style="width:auto; margin:0;">
                         <span>فك ربط الجهاز الحالي مع تغيير كلمة المرور</span>
                     </label>
+                </div>
+                <div style="border-top:1px solid var(--border-subtle); padding-top:8px; margin-bottom:8px;">
+                    <input type="text" id="quick-rename-child-username" placeholder="اسم المستخدم الجديد (إنجليزي)" dir="ltr" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
+                    <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#111; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
                 </div>` : ''}
                 <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span>${shineIcon('phone')} <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) ${shineIcon('lock')}</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
@@ -5857,6 +5861,25 @@ window.recoverChildAccount = async (childId, username, btn) => {
     } finally {
         setButtonLoading(btn, false);
     }
+};
+
+window.renameChildAccount = async (childId, username, btn) => {
+    const input = document.getElementById('quick-rename-child-username');
+    const newUsername = (input?.value || '').trim().toLowerCase();
+    if (!/^[a-z0-9._-]{3,40}$/.test(newUsername)) { triggerHaptic('error'); return alert("اسم المستخدم لازم حروف إنجليزي صغيرة أو أرقام أو . _ - ومن 3 لـ40 حرف."); }
+    if (newUsername === username) return alert("الاسم الجديد هو نفسه الحالي.");
+    if (!(await shineConfirm(`تأكيد تغيير اسم المستخدم من @${username} إلى @${newUsername}؟ الطفل هيلزمه يسجل دخول تاني.`))) return;
+    setButtonLoading(btn, true, "جاري التغيير...");
+    try {
+        const res = await shineApiRequest('/api/admin/users/rename', { method: 'POST', requireStepUp: true, body: { oldUsername: username, newUsername } });
+        if (!res.ok || !res.data?.ok) { triggerHaptic('error'); return alert(res.data?.error || "تعذر تغيير اسم المستخدم."); }
+        triggerHaptic('celebration');
+        alert(`تم التغيير. الاسم الجديد: @${res.data.username}\nالطفل لازم يسجل دخول تاني بالاسم الجديد.`);
+        if (input) input.value = '';
+        await openChildProfile(childId, 'super');
+        await loadSuperChildrenList();
+    } catch (e) { triggerHaptic('error'); alert("تعذر تغيير اسم المستخدم: " + (e?.message || "حاول مرة أخرى")); }
+    finally { setButtonLoading(btn, false); }
 };
 
 window.unlockChildDeviceDirectly = async (childId, childName, btn) => {

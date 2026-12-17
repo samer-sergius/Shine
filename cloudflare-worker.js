@@ -392,6 +392,14 @@ async function fsSet(env, collectionName, docId, data, merge = true) {
   return { id: docId, ...fromFirestoreFields(json.fields || {}) };
 }
 
+async function fsDelete(env, collectionName, docId) {
+  const token = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/datastore']);
+  const proj = getActiveProjectId(env);
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proj)}/databases/(default)/documents/${encodeURIComponent(collectionName)}/${encodeURIComponent(docId)}`;
+  const res = await fetch(url, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
+  if (!res.ok && res.status !== 404) throw new Error(`Firestore DELETE failed (${res.status})`);
+}
+
 async function fsAdd(env, collectionName, data) {
   const id = crypto.randomUUID().replace(/-/g, '').slice(0, 20);
   await fsSet(env, collectionName, id, data, false);
@@ -979,6 +987,32 @@ export default {
         }
         await writeAuditLog(env, 'admin_user_updated', { actorUid: guard.caller.uid, targetUsername: username, targetRole: nextRole, targetTeam: nextTeam, active: nextActive });
         return jsonResponse({ ok: true }, 200, request, env);
+      }
+
+      if (request.method === 'POST' && pathname === '/api/admin/users/rename') {
+        const body = (await readJsonBody(request, 8192)) || {};
+        const guard = await requireSuperWithStepUp(request, env, body);
+        if (guard.error) return guard.error;
+        const oldUsername = normalizeUsername(body.oldUsername);
+        const newUsername = normalizeUsername(body.newUsername);
+        if (!isValidUsername(oldUsername) || !isValidUsername(newUsername)) return jsonResponse({ ok: false, error: 'اسم المستخدم غير صالح.' }, 400, request, env);
+        if (oldUsername === newUsername) return jsonResponse({ ok: false, error: 'الاسم الجديد هو نفسه القديم.' }, 400, request, env);
+        const authUser = await fsGet(env, 'AuthUsers', oldUsername);
+        if (!authUser || !authUser.uid) return jsonResponse({ ok: false, error: 'المستخدم غير موجود.' }, 404, request, env);
+        if (authUser.role === 'super') return jsonResponse({ ok: false, error: 'لا يمكن تعديل القائد الأعلى.' }, 403, request, env);
+        if (await fsGet(env, 'AuthUsers', newUsername)) return jsonResponse({ ok: false, error: 'اسم المستخدم ده مستخدم بالفعل.' }, 409, request, env);
+        const role = authUser.role;
+        const team = String(authUser.team || '');
+        const childId = String(authUser.childId || '');
+        const active = authUser.active === true;
+        const authEmail = authUser.authEmail || `${oldUsername}@shine.local`;
+        await updateFirebaseAuthUser(env, authUser.uid, { customClaims: { role, team, childId, active, mfaVerified: false, username: newUsername }, revokeTokens: true });
+        await fsSet(env, 'AuthUsers', newUsername, { uid: authUser.uid, username: newUsername, authEmail, role, team, childId, displayName: String(authUser.displayName || ''), active, createdAt: authUser.createdAt || new Date(), renamedFrom: oldUsername, renamedAt: new Date() }, false);
+        if (role === 'child' && childId) await fsSet(env, 'Children', childId, { username: newUsername }, true);
+        else if (role === 'leader') await fsSet(env, 'Leaders', authUser.uid, { username: newUsername }, true);
+        await fsDelete(env, 'AuthUsers', oldUsername);
+        await writeAuditLog(env, 'admin_username_renamed', { actorUid: guard.caller.uid, oldUsername, newUsername, uid: authUser.uid });
+        return jsonResponse({ ok: true, username: newUsername, authEmail }, 200, request, env);
       }
 
       // Admin recover user
