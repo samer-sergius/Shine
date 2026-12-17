@@ -212,10 +212,10 @@ jobs:
           if-no-files-found: error
 
       - name: Publish APK to Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: SHINE Test APK
-          body: "آخر نسخة تجريبية من SHINE"
-          files: ${{ runner.temp }}/signed-out/SHINE.apk
-          fail_on_unmatched_files: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK="${{ runner.temp }}/signed-out/SHINE.apk"
+          gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create latest --repo "${{ github.repository }}" --title "SHINE Test APK" --notes "آخر نسخة تجريبية من SHINE"
+          gh release upload latest "$APK" --clobber --repo "${{ github.repository }}"
