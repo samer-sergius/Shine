@@ -2,9 +2,17 @@ name: Build SHINE Android Test APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'app.js'
+      - 'index.html'
+      - 'style.css'
+      - 'icon-512.png'
+      - '.github/workflows/build-apk.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build_unsigned:
@@ -202,3 +210,12 @@ jobs:
           name: SHINE-APK-Test
           path: ${{ runner.temp }}/signed-out/SHINE.apk
           if-no-files-found: error
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: SHINE Test APK
+          body: "آخر نسخة تجريبية من SHINE"
+          files: ${{ runner.temp }}/signed-out/SHINE.apk
+          fail_on_unmatched_files: true
