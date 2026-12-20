@@ -9,11 +9,11 @@
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 1000,
-      "backgroundColor": "#2d454b",
+      "backgroundColor": "#10312A",
       "showSpinner": false
     },
     "LocalNotifications": {
-      "iconColor": "#ffb703"
+      "iconColor": "#C6A66B"
     },
     "PushNotifications": {
       "presentationOptions": ["badge", "sound", "alert"]

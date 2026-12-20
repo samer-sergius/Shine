@@ -9,6 +9,7 @@ on:
       - 'index.html'
       - 'style.css'
       - 'icon-512.png'
+      - 'icon-512.svg'
       - '.github/workflows/build-apk.yml'
 
 permissions:
@@ -49,6 +50,8 @@ jobs:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set -euo pipefail
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin || true
+          rsvg-convert -w 512 -h 512 icon-512.svg -o icon-512.png || true
           mkdir -p www assets
           cp index.html style.css app.js icon-512.png www/
           cp sw.js download.html www/ 2>/dev/null || true
@@ -59,7 +62,7 @@ jobs:
           if command -v convert >/dev/null 2>&1; then
             convert icon-512.png -resize 1024x1024 assets/icon-only.png
             cp assets/icon-only.png assets/icon.png
-            convert icon-512.png -resize 1024x1024 -gravity center -background '#2d454b' -extent 2732x2732 assets/splash.png
+            convert icon-512.png -resize 1024x1024 -gravity center -background '#10312A' -extent 2732x2732 assets/splash.png
           else
             cp icon-512.png assets/icon-only.png
             cp icon-512.png assets/icon.png
@@ -70,10 +73,10 @@ jobs:
           rm -rf android
           npx cap add android
           npx @capacitor/assets generate --android \
-            --iconBackgroundColor '#2d454b' \
-            --iconBackgroundColorDark '#2d454b' \
-            --splashBackgroundColor '#2d454b' \
-            --splashBackgroundColorDark '#2d454b' || true
+            --iconBackgroundColor '#10312A' \
+            --iconBackgroundColorDark '#10312A' \
+            --splashBackgroundColor '#10312A' \
+            --splashBackgroundColorDark '#10312A' || true
 
           if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
             node -e '
