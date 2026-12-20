@@ -15,11 +15,11 @@
     --text-muted: #aeb8aa;
     --text-soft: #9ba99b;
     --surface-container: #122a21;
-    --surface-card: linear-gradient(145deg, rgba(244, 239, 226, 0.095), rgba(78, 131, 105, 0.06) 55%, rgba(198, 166, 107, 0.045));
-    --surface-card-hover: linear-gradient(145deg, rgba(244, 239, 226, 0.14), rgba(198, 166, 107, 0.09));
-    --surface-subtle: linear-gradient(145deg, rgba(4, 18, 13, 0.50), rgba(37, 74, 60, 0.38));
+    --surface-card: #122a21;
+    --surface-card-hover: #16332a;
+    --surface-subtle: #0e2119;
     --surface-input: #0a1a14;
-    --surface-modal: linear-gradient(158deg, #254a3c 0%, #254a3c 48%, #04120d 100%);
+    --surface-modal: #16332a;
     --surface-tabs: rgba(4, 18, 13, 0.48);
     --border-subtle: rgba(198, 166, 107, 0.26);
     --border-input: #4e8369;
@@ -2688,3 +2688,11 @@ html.light-theme .shine-logo>svg:first-child{display:none}
 html.light-theme .shine-logo>svg+svg{display:block}
 
 .login-tagline{margin:10px 0 6px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;text-align:center}
+
+/* ===== إصلاحات ثيم الكريسماس ===== */
+.festive-card{background:#122a21;border:1px solid rgba(198,166,107,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 10px 26px rgba(0,0,0,0.30);}
+.stat-icon{background:#16332a;border:1px solid rgba(198,166,107,0.18);}
+.icon-btn{background:#16332a;border:1px solid rgba(198,166,107,0.18);}
+#login-btn{background-image:linear-gradient(135deg,#e0c48c,#c6a66b 55%,#a8894f);}
+.tagline-x{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;line-height:1;}
+.tagline-x .tagline-star{width:18px;height:27px;flex:0 0 auto;color:var(--xmas-gold-text);}
