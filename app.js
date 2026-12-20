@@ -1599,7 +1599,7 @@ function triggerConfetti() {
         canvas.height = window.innerHeight;
         document.body.appendChild(canvas);
         const cctx = canvas.getContext('2d');
-        const colors = ['#ffb703', '#d90429', '#2a9d8f', '#38bdf8', '#ffffff', '#ffd166'];
+        const colors = ['#c6a66b', '#e59579', '#4e8369', '#d3c195', '#f4efe2', '#d3c195'];
         const particles = Array.from({ length: 75 }, () => {
             const angle = (Math.random() * Math.PI * 1.4) - Math.PI * 1.2;
             const speed = 5 + Math.random() * 11;
@@ -2502,11 +2502,11 @@ function refreshChildPushStatusUI() {
         if (detailEl) detailEl.innerText = 'يتم طلب رمز الإشعارات من Firebase الآن.';
     } else if (st === 'denied') {
         statusEl.innerHTML = `مغلق من صلاحيات الجهاز ${shineIcon('bell')}`;
-        statusEl.style.color = '#ff8fa3';
+        statusEl.style.color = '#e59579';
         if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'اسمح بصلاحية الإشعارات من إعدادات الموبايل للتطبيق.';
     } else if (st === 'error') {
         statusEl.innerHTML = `فشل ربط الجهاز بالإشعارات ${shineIcon('close')}`;
-        statusEl.style.color = '#ff8fa3';
+        statusEl.style.color = '#e59579';
         if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'تأكد أن التطبيق هو النسخة الأصلية (وليس App Clone) وبُني بملف google-services.json.';
     } else if (st === 'unsupported') {
         statusEl.innerHTML = hasDbToken ? `مسجل من تطبيق أندرويد سابق ${shineIcon('phone')} (الجلسة الحالية ويب)` : `غير متاح في المتصفح ${shineIcon('server')}`;
@@ -2903,9 +2903,9 @@ function showEnvelopePopup(env) {
         senderBadge.innerHTML = isDeduction
             ? `${shineIcon('warning')} تنبيه خصم من ${senderTitleHtml}`
             : `${shineIcon('tree')} هدية كريسماس خاصة من ${senderTitleHtml} ${shineIcon('gift')}`;
-        senderBadge.style.background = isDeduction ? 'rgba(230, 57, 70, 0.25)' : 'rgba(217, 4, 41, 0.25)';
-        senderBadge.style.borderColor = isDeduction ? '#e63946' : 'rgba(255, 183, 3, 0.65)';
-        senderBadge.style.color = isDeduction ? '#ffb3c1' : '#ffd166';
+        senderBadge.style.background = isDeduction ? 'rgba(229, 149, 121, 0.25)' : 'rgba(229, 149, 121, 0.25)';
+        senderBadge.style.borderColor = isDeduction ? '#e59579' : 'rgba(198, 166, 107, 0.65)';
+        senderBadge.style.color = isDeduction ? '#e59579' : '#d3c195';
     }
 
     if (sealEl) {
@@ -2913,7 +2913,7 @@ function showEnvelopePopup(env) {
     }
     if (sealedTitle) {
         sealedTitle.innerText = isDeduction ? 'ظرف تنبيه من القائد!' : 'ظرف كريسماس سري!';
-        sealedTitle.style.color = isDeduction ? '#ff8fa3' : '#ffd166';
+        sealedTitle.style.color = isDeduction ? '#e59579' : '#d3c195';
     }
     if (sealedSub) {
         sealedSub.innerHTML = isDeduction
@@ -3610,9 +3610,9 @@ async function loadChildTasks() {
             let buttonHtml = `<button class="task-btn">${shineIcon('gift')} خلصتها</button>`;
             
             if (isCompleted) {
-                if (submissionStatus === 'pending') buttonHtml = `<button class="task-btn" disabled style="background:#f39c12; cursor:not-allowed;">${shineIcon('clock')} تحت المراجعة</button>`;
-                else if (submissionStatus === 'approved') buttonHtml = `<button class="task-btn" disabled style="background:#2ed573; cursor:not-allowed;">${shineIcon('check')} تم القبول</button>`;
-                else if (submissionStatus === 'rejected') buttonHtml = `<button class="task-btn" style="background:#ff4757; cursor:pointer;">${shineIcon('refresh')} مرفوضة، ارفع تاني</button>`;
+                if (submissionStatus === 'pending') buttonHtml = `<button class="task-btn" disabled style="background:#c6a66b; cursor:not-allowed;">${shineIcon('clock')} تحت المراجعة</button>`;
+                else if (submissionStatus === 'approved') buttonHtml = `<button class="task-btn" disabled style="background:#4e8369; cursor:not-allowed;">${shineIcon('check')} تم القبول</button>`;
+                else if (submissionStatus === 'rejected') buttonHtml = `<button class="task-btn" style="background:#e59579; cursor:pointer;">${shineIcon('refresh')} مرفوضة، ارفع تاني</button>`;
             }
             const taskXpVal = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const taskCoinsVal = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
@@ -3864,7 +3864,7 @@ window.switchStoreTab = (tab, btn) => {
         b.classList.remove('active');
     });
     btn.style.background = 'var(--xmas-red)';
-    btn.style.color = '#fff';
+    btn.style.color = '#f4efe2';
     btn.classList.add('active');
 
     const personalDiv = document.getElementById('store-items');
@@ -4055,7 +4055,7 @@ window.switchInvTab = (tab, btn) => {
         b.classList.remove('active');
     });
     btn.style.background = 'var(--xmas-gold)';
-    btn.style.color = '#000';
+    btn.style.color = '#04120d';
     btn.classList.add('active');
 
     const personalDiv = document.getElementById('my-inventory-list');
@@ -4200,7 +4200,7 @@ async function loadTeamZoneData() {
             membersHtml += `
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:5px 0; border-bottom:1px solid var(--border-subtle); font-size:13px;">
                     <span style="font-weight:bold; color:${isMe ? 'var(--xmas-gold-text)' : 'var(--text-main)'};">${escapeHtml(mData.name)} ${isMe ? '(أنت)' : ''}</span>
-                    <span style="font-family:'Montserrat',sans-serif; color:var(--xmas-success);">ليفل ${mLevel} (${mXp} ${shineIcon('star')})</span>
+                    <span style="font-family:'Montserrat',system-ui,sans-serif; font-weight:300; color:var(--xmas-success);">ليفل ${mLevel} (${mXp} ${shineIcon('star')})</span>
                 </div>`;
         });
         if (teamMembersList) teamMembersList.innerHTML = membersHtml || emptyStateHtml("مفيش أعضاء في الفريق لسه");
@@ -4281,7 +4281,7 @@ window.switchLeaderEnvType = function(mode, btn) {
         });
         if (btn) {
             btn.style.background = mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-green)';
-            btn.style.color = '#fff';
+            btn.style.color = '#f4efe2';
             btn.classList.add('active');
         }
     }
@@ -4363,7 +4363,7 @@ async function loadLeaderEnvelopesHistory() {
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
                     <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
                         <span>${targetLabel}</span>
-                        <span style="color:${Number(env.amount) < 0 ? '#ff758f' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
+                        <span style="color:${Number(env.amount) < 0 ? '#e59579' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
                     </div>
                     <div style="font-size:11.5px; color:var(--xmas-sky); margin-top:3px;">المرسل: <strong>${senderLabel}</strong></div>
                     <p style="margin:4px 0; font-size:12.5px; color:var(--text-main); font-style:italic;">"${escapeHtml(env.message || 'بدون رسالة')}"</p>
@@ -4581,7 +4581,7 @@ async function loadLeaderPurchases() {
                     <small>${getDateStr(item.timestamp)}</small>
                     <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
                         <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#d3c195; color:#f4efe2; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
                     </div>
                 </div>`;
         });
@@ -4627,9 +4627,9 @@ window.openProofImageLightbox = async function (srcOrProofKey, isProofKey = fals
     if (!overlay) {
         overlay = document.createElement('div');
         overlay.id = 'proof-lightbox';
-        overlay.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(0,0,0,0.96); display:none; align-items:center; justify-content:center; overflow:hidden; touch-action:none;';
+        overlay.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(4, 18, 13, 0.96); display:none; align-items:center; justify-content:center; overflow:hidden; touch-action:none;';
         overlay.innerHTML = '<img id="proof-lightbox-img" alt="إثبات المهمة" style="max-width:100%; max-height:100%; object-fit:contain; transform-origin:center center; will-change:transform; user-select:none; -webkit-user-drag:none;">' +
-            '<button id="proof-lightbox-close" type="button" aria-label="إغلاق" style="position:absolute; top:16px; left:16px; width:48px; height:48px; border-radius:50%; border:none; background:rgba(255,255,255,0.18); color:#fff; font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; z-index:2;">' + shineIcon('close') + '</button>';
+            '<button id="proof-lightbox-close" type="button" aria-label="إغلاق" style="position:absolute; top:16px; left:16px; width:48px; height:48px; border-radius:50%; border:none; background:rgba(244, 239, 226, 0.18); color:#f4efe2; font-size:24px; line-height:1; display:flex; align-items:center; justify-content:center; z-index:2;">' + shineIcon('close') + '</button>';
         document.body.appendChild(overlay);
         overlay._scale = 1; overlay._tx = 0; overlay._ty = 0;
         overlay._startDist = 0; overlay._startScale = 1;
@@ -4932,7 +4932,7 @@ window.switchSuperEnvType = function(mode, btn) {
         });
         if (btn) {
             btn.style.background = mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-green)';
-            btn.style.color = '#fff';
+            btn.style.color = '#f4efe2';
             btn.classList.add('active');
         }
     }
@@ -5024,7 +5024,7 @@ async function loadSuperEnvelopesHistory() {
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start; margin-bottom: 8px; padding: 10px; border-radius: 10px; background: var(--surface-subtle); border: 1px solid var(--border-subtle);">
                     <div style="display:flex; justify-content:space-between; width:100%; font-size:13px; font-weight:bold;">
                         <span>${targetLabel}</span>
-                        <span style="color:${Number(env.amount) < 0 ? '#ff758f' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
+                        <span style="color:${Number(env.amount) < 0 ? '#e59579' : 'var(--xmas-gold-text)'};">${rewardLabel}</span>
                     </div>
                     <div style="font-size:11.5px; color:var(--xmas-sky); margin-top:3px;">المرسل: <strong>${senderLabel}</strong></div>
                     <p style="margin:4px 0; font-size:12.5px; color:var(--text-main); font-style:italic;">"${escapeHtml(env.message || 'بدون رسالة')}"</p>
@@ -5149,8 +5149,8 @@ window.switchPushCategory = function(scope, cat, btn) {
             b.classList.remove('active');
         });
         if (btn) {
-            btn.style.background = cat === 'deduction' ? 'var(--xmas-red)' : (cat === 'general' ? '#0984e3' : 'var(--xmas-green)');
-            btn.style.color = '#fff';
+            btn.style.background = cat === 'deduction' ? 'var(--xmas-red)' : (cat === 'general' ? '#d3c195' : 'var(--xmas-green)');
+            btn.style.color = '#f4efe2';
             btn.classList.add('active');
         }
     }
@@ -5343,7 +5343,7 @@ window.switchSecurityRequestsTab = function(tab, btn) {
     });
     if (btn) {
         btn.style.background = 'var(--xmas-red)';
-        btn.style.color = '#fff';
+        btn.style.color = '#f4efe2';
         btn.classList.add('active');
     }
     if (devWrap) devWrap.style.display = activeSecurityReqTab === 'devices' ? 'block' : 'none';
@@ -5586,7 +5586,7 @@ async function loadSuperPurchases() {
                     <small>${getDateStr(item.timestamp)}</small>
                     <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px; align-items:center;">
                         <span style="color:${statusColor}; font-weight:bold;">${statusText}</span>
-                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#0984e3; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
+                        <button onclick="toggleDelivery('${escapeJsStr(item.id)}', '${item.type}', ${Boolean(item.delivered)}, this)" style="background:#d3c195; color:#f4efe2; border:none; padding:5px 10px; border-radius:5px; cursor:pointer;">${btnText}</button>
                     </div>
                 </div>`;
         });
@@ -5611,7 +5611,7 @@ async function loadSuperArchive() {
                     <small>${escapeHtml(a.details)}</small>
                     <div style="display:flex; justify-content:space-between; width:100%; margin-top:5px;">
                         <small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small>
-                        <button onclick="deleteArchiveItem('${escapeJsStr(a.id)}')" style="background:#ff4757; color:white; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ${shineIcon('trash')}</button>
+                        <button onclick="deleteArchiveItem('${escapeJsStr(a.id)}')" style="background:#e59579; color:#f4efe2; border:none; padding:2px 8px; border-radius:5px; font-size:12px; cursor:pointer;">مسح ${shineIcon('trash')}</button>
                     </div>
                 </div>`;
         });
@@ -5703,7 +5703,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
 
         if (deleteChildBtn) {
             delete deleteChildBtn.dataset.origHtml; deleteChildBtn.innerHTML = currentViewingChildActive ? `تعطيل حساب الطفل ${shineIcon('ban')}` : `إعادة تفعيل حساب الطفل ${shineIcon('check')}`;
-            deleteChildBtn.style.background = currentViewingChildActive ? '#e63946' : 'var(--xmas-green)';
+            deleteChildBtn.style.background = currentViewingChildActive ? '#e59579' : 'var(--xmas-green)';
             deleteChildBtn.style.display = (currentViewingChildMode === 'super' && currentViewingChildUsername) ? 'block' : 'none';
         }
 
@@ -5724,9 +5724,9 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
 
         const isSuperView = currentViewingChildMode === 'super';
         const superSecurityBoxHtml = isSuperView ? `
-            <div style="background:rgba(255,183,3,0.12); border:1px solid rgba(255,183,3,0.45); border-radius:10px; padding:10px; margin:8px 0;">
+            <div style="background:rgba(198, 166, 107, 0.12); border:1px solid rgba(198, 166, 107, 0.45); border-radius:10px; padding:10px; margin:8px 0;">
                 <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-                    <span style="font-size:13px;">${shineIcon('user')} <b>اسم المستخدم:</b> <strong dir="ltr" style="font-family:'Montserrat',sans-serif; color:var(--xmas-sky);">${escapeHtml(currentViewingChildUsername || 'غير مضبوط')}</strong></span>
+                    <span style="font-size:13px;">${shineIcon('user')} <b>اسم المستخدم:</b> <strong dir="ltr" style="font-family:'Montserrat',system-ui,sans-serif; font-weight:300; color:var(--xmas-sky);">${escapeHtml(currentViewingChildUsername || 'غير مضبوط')}</strong></span>
                     <span style="font-size:12px; font-weight:bold; color:${currentViewingChildActive ? 'var(--xmas-success)' : 'var(--xmas-danger)'};">${currentViewingChildActive ? `حساب مفعّل ${shineIcon('check')}` : `حساب معطّل ${shineIcon('ban')}`}</span>
                 </div>
                 ${currentViewingChildUsername ? `
@@ -5734,7 +5734,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     <div style="font-size:12px; color:var(--xmas-gold-text); font-weight:bold; margin-bottom:5px;">${shineIcon('key')} استرجاع الحساب وتعيين كلمة مرور مؤقتة:</div>
                     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
                         <input type="password" id="quick-recover-child-pwd" autocomplete="new-password" placeholder="كلمة مرور مؤقتة (8 أحرف فأكثر)" style="flex:1; margin:0; padding:7px 9px; border-radius:7px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); font-size:12.5px;">
-                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#fff; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">استرجاع ${shineIcon('refresh')}</button>
+                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#f4efe2; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">استرجاع ${shineIcon('refresh')}</button>
                     </div>
                     <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
                         <input type="checkbox" id="quick-recover-unlock-cb" style="width:auto; margin:0;">
@@ -5743,11 +5743,11 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
                 <div style="border-top:1px solid var(--border-subtle); padding-top:8px; margin-bottom:8px;">
                     <input type="text" id="quick-rename-child-username" placeholder="اسم المستخدم الجديد (إنجليزي)" dir="ltr" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
-                    <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#111; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
+                    <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#04120d; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
                 </div>` : ''}
                 <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span>${shineIcon('phone')} <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) ${shineIcon('lock')}</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
-                    ${child.deviceId ? `<button type="button" onclick="unlockChildDeviceDirectly('${escapeJsStr(childId)}', '${escapeJsStr(child.name || '')}', this)" style="width:auto; margin:0; background:var(--xmas-red); color:#fff; border:none; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">فك قفل الجهاز ${shineIcon('unlock')}</button>` : ''}
+                    ${child.deviceId ? `<button type="button" onclick="unlockChildDeviceDirectly('${escapeJsStr(childId)}', '${escapeJsStr(child.name || '')}', this)" style="width:auto; margin:0; background:var(--xmas-red); color:#f4efe2; border:none; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">فك قفل الجهاز ${shineIcon('unlock')}</button>` : ''}
                 </div>
             </div>` : '';
 
@@ -5755,7 +5755,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             <div style="text-align:right;">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h3 style="color:var(--xmas-sky); margin:0;">${escapeHtml(child.name)}</h3>
-                    <button onclick="toggleChildEditForm(true)" style="background:#f39c12; color:white; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ${shineIcon('edit')}</button>
+                    <button onclick="toggleChildEditForm(true)" style="background:#c6a66b; color:#f4efe2; border:none; padding:5px 10px; border-radius:5px; cursor:pointer; font-size:12px;">تعديل البيانات ${shineIcon('edit')}</button>
                 </div>
 
                 <div id="child-info-view">
@@ -5774,8 +5774,8 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     <input type="text" id="edit-child-address" value="${escapeHtml(child.address || '')}" placeholder="العنوان" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                     <input type="text" id="edit-child-dob" value="${escapeHtml(child.dob || '')}" placeholder="تاريخ الميلاد" style="width:100%; margin-bottom:5px; padding:8px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                     <div style="display:flex; gap:5px;">
-                        <button onclick="saveChildData('${escapeJsStr(childId)}', this)" style="flex:1; background:#2ed573; color:white; border:none; padding:8px; border-radius:5px;">حفظ</button>
-                        <button onclick="toggleChildEditForm(false)" style="flex:1; background:#ff4757; color:white; border:none; padding:8px; border-radius:5px;">إلغاء</button>
+                        <button onclick="saveChildData('${escapeJsStr(childId)}', this)" style="flex:1; background:#4e8369; color:#f4efe2; border:none; padding:8px; border-radius:5px;">حفظ</button>
+                        <button onclick="toggleChildEditForm(false)" style="flex:1; background:#e59579; color:#f4efe2; border:none; padding:8px; border-radius:5px;">إلغاء</button>
                     </div>
                 </div>
 
@@ -5789,7 +5789,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <h4 style="margin-bottom:6px; color:var(--xmas-gold-text);">${shineIcon('gift')} إرسال ظرف أو هدية للطفل:</h4>
                 <div style="display:flex; gap:4px; margin-bottom:8px;">
-                    <button type="button" class="env-mode-btn active" onclick="switchEnvSendMode('add', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--xmas-green); color:#fff; cursor:pointer;">${shineIcon('plus')} زيادة نقاط</button>
+                    <button type="button" class="env-mode-btn active" onclick="switchEnvSendMode('add', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--xmas-green); color:#f4efe2; cursor:pointer;">${shineIcon('plus')} زيادة نقاط</button>
                     <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('sub', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">${shineIcon('minus')} خصم نقاط</button>
                     <button type="button" class="env-mode-btn" onclick="switchEnvSendMode('item', this)" style="flex:1; padding:6px; font-size:11px; font-weight:bold; border:none; border-radius:6px; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); cursor:pointer;">${shineIcon('gift')} هدية متجر</button>
                 </div>
@@ -5806,7 +5806,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
 
                 <input type="text" id="env-message" placeholder="رسالة للطفل مع الظرف (السبب)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
-                <button onclick="sendEnhancedEnvelope('${escapeJsStr(childId)}', this)" style="background:var(--xmas-red); color:white; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer;">إرسال الظرف الاحتفالي ${shineIcon('envelope')} ${shineIcon('gift')}</button>
+                <button onclick="sendEnhancedEnvelope('${escapeJsStr(childId)}', this)" style="background:var(--xmas-red); color:#f4efe2; border:none; padding:10px; border-radius:8px; width:100%; font-weight:bold; cursor:pointer;">إرسال الظرف الاحتفالي ${shineIcon('envelope')} ${shineIcon('gift')}</button>
             </div>
         `;
         setTimeout(async () => {
@@ -5964,7 +5964,7 @@ window.switchEnvSendMode = (mode, btn) => {
         b.classList.remove('active');
     });
     btn.style.background = mode === 'add' ? 'var(--xmas-green)' : (mode === 'sub' ? 'var(--xmas-red)' : 'var(--xmas-gold)');
-    btn.style.color = mode === 'item' ? '#000' : '#fff';
+    btn.style.color = mode === 'item' ? '#04120d' : '#f4efe2';
     btn.classList.add('active');
 
     const pointsDiv = document.getElementById('env-send-mode-points');
@@ -7198,7 +7198,7 @@ if (publishLiveReleaseBtn) {
             publishLiveReleaseBtn.dataset.origArmHtml = publishLiveReleaseBtn.innerHTML;
             delete publishLiveReleaseBtn.dataset.origHtml;
             publishLiveReleaseBtn.innerHTML = `${shineIcon('rocket')} اضغط مرة تانية للتأكيد: نشر ${escapeHtml(liveVersion)} لكل الشباب الآن`;
-            publishLiveReleaseBtn.style.background = "#2ed573";
+            publishLiveReleaseBtn.style.background = "#4e8369";
             clearTimeout(publishArmedTimer);
             publishArmedTimer = setTimeout(() => {
                 publishLiveReleaseBtn.dataset.armed = "0";
@@ -7581,17 +7581,17 @@ function syncPrefsUI() {
     if (btnFull) {
         btnFull.classList.toggle('on', mode === 'full');
         btnFull.style.background = mode === 'full' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
-        btnFull.style.color = mode === 'full' ? '#fff' : 'var(--btn-secondary-text)';
+        btnFull.style.color = mode === 'full' ? '#f4efe2' : 'var(--btn-secondary-text)';
     }
     if (btnMed) {
         btnMed.classList.toggle('on', mode === 'medium');
         btnMed.style.background = mode === 'medium' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
-        btnMed.style.color = mode === 'medium' ? '#fff' : 'var(--btn-secondary-text)';
+        btnMed.style.color = mode === 'medium' ? '#f4efe2' : 'var(--btn-secondary-text)';
     }
     if (btnOff) {
         btnOff.classList.toggle('on', mode === 'off');
         btnOff.style.background = mode === 'off' ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
-        btnOff.style.color = mode === 'off' ? '#fff' : 'var(--btn-secondary-text)';
+        btnOff.style.color = mode === 'off' ? '#f4efe2' : 'var(--btn-secondary-text)';
     }
 
     const bgmTracks = {
@@ -7607,7 +7607,7 @@ function syncPrefsUI() {
             const isCurrent = currentTrack === key;
             btn.classList.toggle('on', isCurrent);
             btn.style.background = isCurrent ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
-            btn.style.color = isCurrent ? '#fff' : 'var(--btn-secondary-text)';
+            btn.style.color = isCurrent ? '#f4efe2' : 'var(--btn-secondary-text)';
             btn.style.border = isCurrent ? '1px solid var(--xmas-green)' : '1px solid var(--border-subtle)';
         }
     });
@@ -7625,7 +7625,7 @@ function syncPrefsUI() {
             const isCurrent = touchType === key;
             btn.classList.toggle('on', isCurrent);
             btn.style.background = isCurrent ? 'var(--xmas-green)' : 'var(--btn-secondary-bg)';
-            btn.style.color = isCurrent ? '#fff' : 'var(--btn-secondary-text)';
+            btn.style.color = isCurrent ? '#f4efe2' : 'var(--btn-secondary-text)';
             btn.style.border = isCurrent ? '1px solid var(--xmas-green)' : '1px solid var(--border-subtle)';
         }
     });
