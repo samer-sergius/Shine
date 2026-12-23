@@ -87,13 +87,14 @@ async function cloudinaryUpload(env, dataUri, publicId) {
   const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
   const apiKey = String(env.CLOUDINARY_API_KEY || '').trim();
   const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/authenticated`, {
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/upload`, {
     method: 'POST',
     headers: { Authorization: 'Basic ' + btoa(apiKey + ':' + apiSecret) },
     body: (() => {
       const fd = new FormData();
       fd.append('file', dataUri);
       fd.append('public_id', publicId);
+      fd.append('type', 'authenticated');
       return fd;
     })()
   });
@@ -107,10 +108,10 @@ async function cloudinaryUpload(env, dataUri, publicId) {
 async function cloudinarySignedUrl(env, publicId, format, version) {
   const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
   const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
-  const toSign = (version ? 'v' + version + '/' : '') + publicId + '.' + (format || 'jpg');
+  const toSign = publicId + '.' + (format || 'jpg');
   const digest = await crypto.subtle.digest('SHA-1', textEncoder.encode(toSign + apiSecret));
   const sig = base64UrlEncodeBytes(digest).slice(0, 8);
-  return 'https://res.cloudinary.com/' + encodeURIComponent(cloud) + '/image/authenticated/s--' + sig + '--/' + toSign;
+  return 'https://res.cloudinary.com/' + encodeURIComponent(cloud) + '/image/authenticated/s--' + sig + '--/' + (version ? 'v' + version + '/' : '') + toSign;
 }
 
 function decodeBase32(base32Str) {
@@ -1398,27 +1399,33 @@ export default {
         const ext = mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg');
         const proofId = crypto.randomUUID().replace(/-/g, '');
         const mainPublicId = `proofs/${caller.childId}/${proofId}`;
-        const mainUpload = await cloudinaryUpload(env, `data:${mime};base64,${cleanB64}`, mainPublicId);
-        const objectKey = mainUpload.public_id;
-        const format = mainUpload.format || ext;
-        const version = mainUpload.version ?? '';
-
+        let mainUpload;
         let thumbKey = '';
         let thumbFormat = '';
         let thumbVersion = '';
-        const cleanThumb = String(body.thumbBase64 || '').trim().replace(/^data:image\/[a-z]+;base64,/i, '');
-        if (cleanThumb) {
-          const thumbBytes = base64ToBytes(cleanThumb);
-          const thumbMime = detectImageType(thumbBytes);
-          if (thumbBytes.length > 0 && thumbBytes.length <= 80 * 1024 && thumbMime) {
-            const thumbExt = thumbMime === 'image/png' ? 'png' : (thumbMime === 'image/webp' ? 'webp' : 'jpg');
-            const thumbPublicId = `proofs/${caller.childId}/${proofId}_thumb`;
-            const thumbUpload = await cloudinaryUpload(env, `data:${thumbMime};base64,${cleanThumb}`, thumbPublicId);
-            thumbKey = thumbUpload.public_id;
-            thumbFormat = thumbUpload.format || thumbExt;
-            thumbVersion = thumbUpload.version ?? '';
+        try {
+          mainUpload = await cloudinaryUpload(env, `data:${mime};base64,${cleanB64}`, mainPublicId);
+          const cleanThumb = String(body.thumbBase64 || '').trim().replace(/^data:image\/[a-z]+;base64,/i, '');
+          if (cleanThumb) {
+            const thumbBytes = base64ToBytes(cleanThumb);
+            const thumbMime = detectImageType(thumbBytes);
+            if (thumbBytes.length > 0 && thumbBytes.length <= 80 * 1024 && thumbMime) {
+              const thumbExt = thumbMime === 'image/png' ? 'png' : (thumbMime === 'image/webp' ? 'webp' : 'jpg');
+              const thumbPublicId = `proofs/${caller.childId}/${proofId}_thumb`;
+              const thumbUpload = await cloudinaryUpload(env, `data:${thumbMime};base64,${cleanThumb}`, thumbPublicId);
+              thumbKey = thumbUpload.public_id;
+              thumbFormat = thumbUpload.format || thumbExt;
+              thumbVersion = thumbUpload.version ?? '';
+            }
           }
+        } catch (uploadErr) {
+          const msg = uploadErr?.message || String(uploadErr);
+          console.error('Cloudinary upload error:', msg);
+          return jsonResponse({ ok: false, error: 'فشل رفع الصورة على التخزين: ' + msg }, 502, request, env);
         }
+        const objectKey = mainUpload.public_id;
+        const format = mainUpload.format || ext;
+        const version = mainUpload.version ?? '';
 
         await fsSet(env, 'ProofObjects', proofId, {
           proofId,
