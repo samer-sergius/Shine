@@ -1523,6 +1523,8 @@ function enhanceHandwritingContrast(ctx, width, height) {
     }
 }
 
+const proofScanPreviewCanvases = new WeakMap();
+
 async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 100 * 1024) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
     try {
@@ -1573,7 +1575,9 @@ async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 100 * 102
         if (!bestBlob) return file;
 
         const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'proof';
-        return new File([bestBlob], `${baseName}_scan.${bestExt}`, { type: bestType });
+        const processedFile = new File([bestBlob], `${baseName}_scan.${bestExt}`, { type: bestType });
+        proofScanPreviewCanvases.set(processedFile, canvas);
+        return processedFile;
     } catch (e) {
         console.warn("Smart scan fallback to original:", e.message || e);
         return file;
@@ -3642,6 +3646,35 @@ let proofUploadInProgress = false;
 const scannerStatus = document.getElementById('scanner-status');
 const scannerPreviewImg = document.getElementById('scanner-preview-img');
 const scannerSizeInfo = document.getElementById('scanner-size-info');
+let scannerPreviewCanvas = null;
+
+function getScannerPreviewCanvas() {
+    if (!scannerPreviewCanvas && scannerPreviewImg) {
+        scannerPreviewCanvas = document.createElement('canvas');
+        scannerPreviewCanvas.style.cssText = 'max-width:100%; max-height:240px; border-radius:8px; border:1px solid var(--border-input); object-fit:contain; background:#04120d; margin:6px auto; display:none;';
+        scannerPreviewImg.before(scannerPreviewCanvas);
+        scannerPreviewImg.style.display = 'none';
+    }
+    return scannerPreviewCanvas;
+}
+
+async function renderProofPreview(file, canvas) {
+    if (!canvas) return;
+    const sourceCanvas = proofScanPreviewCanvases.get(file);
+    if (sourceCanvas) {
+        canvas.width = sourceCanvas.width;
+        canvas.height = sourceCanvas.height;
+        canvas.getContext('2d').drawImage(sourceCanvas, 0, 0);
+    } else {
+        if (typeof createImageBitmap !== 'function') throw new Error('معاينة الصورة غير مدعومة على هذا الجهاز.');
+        const bitmap = await createImageBitmap(file);
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close?.();
+    }
+    canvas.style.display = 'block';
+}
 
 function closeTaskModalCleanly() {
     closeChildProofPreview();
@@ -3650,9 +3683,13 @@ function closeTaskModalCleanly() {
         preprocessedScanFile = null;
         if (scannerStatus) scannerStatus.style.display = 'none';
         if (scannerPreviewImg) {
-            try { URL.revokeObjectURL(scannerPreviewImg.src); } catch {}
             scannerPreviewImg.removeAttribute('src');
             scannerPreviewImg.style.display = 'none';
+        }
+        if (scannerPreviewCanvas) {
+            scannerPreviewCanvas.width = 0;
+            scannerPreviewCanvas.height = 0;
+            scannerPreviewCanvas.style.display = 'none';
         }
     });
 }
@@ -3664,9 +3701,13 @@ if (photoInput) {
         closeChildProofPreview();
         preprocessedScanFile = null;
         if (scannerPreviewImg) {
-            try { URL.revokeObjectURL(scannerPreviewImg.src); } catch {}
             scannerPreviewImg.removeAttribute('src');
             scannerPreviewImg.style.display = 'none';
+        }
+        if (scannerPreviewCanvas) {
+            scannerPreviewCanvas.width = 0;
+            scannerPreviewCanvas.height = 0;
+            scannerPreviewCanvas.style.display = 'none';
         }
 
         if (scannerStatus && scannerSizeInfo) {
@@ -3681,23 +3722,21 @@ if (photoInput) {
             const newKb = Math.round(scanned.size / 1024);
             const savedPct = file.size > 0 ? Math.max(0, Math.round(((file.size - scanned.size) / file.size) * 100)) : 0;
 
-            if (scannerPreviewImg) {
-                scannerPreviewImg.src = URL.createObjectURL(scanned);
-                scannerPreviewImg.style.display = 'block';
-            }
+            await renderProofPreview(scanned, getScannerPreviewCanvas());
             if (scannerSizeInfo) {
                 scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${escapeHtml(newKb)} KB</strong> (بدل ${escapeHtml(origKb)} KB — وفرت ${escapeHtml(savedPct)}%)`;
             }
             triggerHaptic('scan');
-            openChildProofPreview();
+            await openChildProofPreview();
         } catch {
             preprocessedScanFile = file;
             if (scannerSizeInfo) scannerSizeInfo.innerHTML = `جاهز للرفع ${shineIcon('check')}`;
-            if (scannerPreviewImg) {
-                scannerPreviewImg.src = URL.createObjectURL(file);
-                scannerPreviewImg.style.display = 'block';
+            try {
+                await renderProofPreview(file, getScannerPreviewCanvas());
+                await openChildProofPreview();
+            } catch (previewErr) {
+                alert(previewErr?.message || 'تعذر معاينة الصورة.');
             }
-            openChildProofPreview();
         }
     });
 }
@@ -3746,21 +3785,21 @@ let childProofPreview = null;
 function closeChildProofPreview() {
     if (!childProofPreview) return;
     childProofPreview.style.display = 'none';
-    const previewImg = childProofPreview.querySelector('#proof-upload-preview-img');
-    if (previewImg) {
-        try { URL.revokeObjectURL(previewImg.src); } catch {}
-        previewImg.removeAttribute('src');
+    const previewCanvas = childProofPreview.querySelector('#proof-upload-preview-canvas');
+    if (previewCanvas) {
+        previewCanvas.width = 0;
+        previewCanvas.height = 0;
     }
 }
 
-function openChildProofPreview() {
+async function openChildProofPreview() {
     if (!preprocessedScanFile) return;
     if (!childProofPreview) {
         childProofPreview = document.createElement('div');
         childProofPreview.id = 'proof-upload-preview';
         childProofPreview.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(4, 18, 13, 0.96); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:calc(20px + env(safe-area-inset-top, 0px)) 18px calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;';
         childProofPreview.innerHTML = `
-            <img id="proof-upload-preview-img" alt="معاينة صورة الإثبات" style="max-width:100%; max-height:calc(100% - 100px); object-fit:contain; border-radius:12px;">
+            <canvas id="proof-upload-preview-canvas" aria-label="معاينة صورة الإثبات" style="max-width:100%; max-height:calc(100% - 100px); object-fit:contain; border-radius:12px;"></canvas>
             <div style="display:flex; width:100%; max-width:420px; gap:10px;">
                 <button id="proof-upload-send-btn" type="button" style="flex:1; background:var(--xmas-green); color:#f4efe2;">إرسال</button>
                 <button id="proof-upload-change-btn" type="button" style="flex:1; background:var(--btn-secondary-bg); color:var(--btn-secondary-text);">تغيير الصورة</button>
@@ -3773,8 +3812,8 @@ function openChildProofPreview() {
             photoInput.click();
         });
     }
-    const previewImg = childProofPreview.querySelector('#proof-upload-preview-img');
-    if (previewImg) previewImg.src = URL.createObjectURL(preprocessedScanFile);
+    const previewCanvas = childProofPreview.querySelector('#proof-upload-preview-canvas');
+    await renderProofPreview(preprocessedScanFile, previewCanvas);
     childProofPreview.style.display = 'flex';
 }
 
@@ -3828,7 +3867,7 @@ async function sendPreprocessedProof() {
 submitTaskBtn.addEventListener('click', () => {
     if (submitTaskBtn.disabled) return;
     if (!preprocessedScanFile) { triggerHaptic('error'); return alert("لازم ترفع صورة!"); }
-    openChildProofPreview();
+    openChildProofPreview().catch(e => alert(e?.message || 'تعذر معاينة الصورة.'));
 });
 
 storeBtn.addEventListener('click', async () => {
