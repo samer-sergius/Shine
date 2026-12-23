@@ -3430,6 +3430,7 @@ window.logoutUser = async () => {
     const confirmed = await shineConfirm("متأكد إنك عايز تسجل خروجك؟");
     if (!confirmed) return;
     clearStepUpToken();
+    lockVault(false);
     revokeProofBlobUrls();
     cleanupRealtimeListeners();
     clearSession();
@@ -4909,6 +4910,856 @@ async function loadChildrenList() {
     }
 }
 
+// --- خزنة كلمات المرور المحلية المشفرة (للقائد الأعلى فقط - بدون أي اتصال بالسيرفر) ---
+const VAULT_STORAGE_KEY = 'shine_vault_v1';
+const VAULT_PBKDF2_ITERATIONS = 200000;
+const VAULT_AUTO_LOCK_MS = 5 * 60 * 1000;
+
+let vaultSessionKey = null;
+let vaultSessionSalt = null;
+let vaultEntries = [];
+let vaultVisibleUsernames = new Set();
+let vaultSearchQuery = '';
+let vaultAutoLockTimer = null;
+let vaultLastActivityAt = 0;
+let vaultWriteQueue = Promise.resolve();
+let vaultListenersBound = false;
+let vaultImportPickerActive = false;
+let vaultImportPickerResetTimer = null;
+
+function isVaultCryptoSupported() {
+    return typeof window !== 'undefined' &&
+        Boolean(window.crypto && window.crypto.subtle &&
+            typeof window.crypto.subtle.importKey === 'function' &&
+            typeof window.crypto.subtle.deriveKey === 'function' &&
+            typeof window.crypto.subtle.encrypt === 'function' &&
+            typeof window.crypto.subtle.decrypt === 'function' &&
+            typeof window.crypto.getRandomValues === 'function');
+}
+
+function vaultBytesToBase64(bytes) {
+    let bin = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(bin);
+}
+
+function vaultBase64ToBytes(b64) {
+    if (typeof b64 !== 'string' || !b64.length) throw new Error('invalid base64');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+}
+
+function vaultHasStoredData() {
+    try {
+        return Boolean(localStorage.getItem(VAULT_STORAGE_KEY));
+    } catch {
+        return false;
+    }
+}
+
+function vaultValidateEntry(entry) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+    const requiredFields = ['username', 'role', 'name', 'password', 'updatedAt'];
+    for (const field of requiredFields) {
+        if (!Object.prototype.hasOwnProperty.call(entry, field) || typeof entry[field] !== 'string') {
+            return null;
+        }
+    }
+    const username = entry.username.trim();
+    const updatedAt = entry.updatedAt.trim();
+    if (!username || !updatedAt) return null;
+    if (!Number.isFinite(Date.parse(updatedAt))) return null;
+    return {
+        username,
+        role: entry.role.trim(),
+        name: entry.name.trim(),
+        password: entry.password,
+        updatedAt
+    };
+}
+
+function vaultRoleLabel(role) {
+    const r = String(role || '').trim().toLowerCase();
+    if (r === 'super') return 'قائد أعلى';
+    if (r === 'leader') return 'قائد';
+    if (r === 'child') return 'طفل';
+    return String(role || '').trim() || 'غير محدد';
+}
+
+function vaultFormatDate(iso) {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return String(iso || '');
+    try {
+        return new Date(ms).toLocaleString('ar-EG', {
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit'
+        });
+    } catch {
+        return String(iso || '');
+    }
+}
+
+async function vaultDeriveKey(password, saltBytes) {
+    const keyMaterial = await window.crypto.subtle.importKey(
+        'raw',
+        new TextEncoder().encode(String(password)),
+        { name: 'PBKDF2' },
+        false,
+        ['deriveKey']
+    );
+    return window.crypto.subtle.deriveKey(
+        {
+            name: 'PBKDF2',
+            salt: saltBytes,
+            iterations: VAULT_PBKDF2_ITERATIONS,
+            hash: 'SHA-256'
+        },
+        keyMaterial,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+    );
+}
+
+async function vaultEncryptAndSave(entries, key = vaultSessionKey, saltBytes = vaultSessionSalt) {
+    if (!isVaultCryptoSupported() || !key || !saltBytes) {
+        throw new Error('vault locked');
+    }
+    const ivBytes = window.crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = new TextEncoder().encode(JSON.stringify(entries));
+    const cipherBuf = await window.crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv: ivBytes },
+        key,
+        plaintext
+    );
+    const envelope = JSON.stringify({
+        salt: vaultBytesToBase64(saltBytes),
+        iv: vaultBytesToBase64(ivBytes),
+        ciphertext: vaultBytesToBase64(new Uint8Array(cipherBuf))
+    });
+    localStorage.setItem(VAULT_STORAGE_KEY, envelope);
+}
+
+async function vaultDecryptWithPassword(password) {
+    const raw = localStorage.getItem(VAULT_STORAGE_KEY);
+    if (!raw) throw new Error('missing');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' ||
+        typeof parsed.salt !== 'string' ||
+        typeof parsed.iv !== 'string' ||
+        typeof parsed.ciphertext !== 'string') {
+        throw new Error('corrupt');
+    }
+    const saltBytes = vaultBase64ToBytes(parsed.salt);
+    const ivBytes = vaultBase64ToBytes(parsed.iv);
+    const cipherBytes = vaultBase64ToBytes(parsed.ciphertext);
+    const key = await vaultDeriveKey(password, saltBytes);
+    const plainBuf = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: ivBytes },
+        key,
+        cipherBytes
+    );
+    const payload = JSON.parse(new TextDecoder().decode(plainBuf));
+    if (!Array.isArray(payload)) throw new Error('corrupt');
+    const cleanEntries = payload.map(vaultValidateEntry).filter(Boolean);
+    return { key, saltBytes, entries: cleanEntries };
+}
+
+function vaultClearAutoLockTimer() {
+    if (vaultAutoLockTimer) {
+        clearTimeout(vaultAutoLockTimer);
+        vaultAutoLockTimer = null;
+    }
+}
+
+function vaultResetAutoLockTimer() {
+    vaultClearAutoLockTimer();
+    if (!vaultSessionKey) return;
+    vaultLastActivityAt = Date.now();
+    vaultAutoLockTimer = setTimeout(() => {
+        lockVault(true);
+    }, VAULT_AUTO_LOCK_MS);
+}
+
+function vaultSetImportPickerActive(active) {
+    vaultImportPickerActive = Boolean(active);
+    if (vaultImportPickerResetTimer) {
+        clearTimeout(vaultImportPickerResetTimer);
+        vaultImportPickerResetTimer = null;
+    }
+    if (vaultImportPickerActive) {
+        vaultImportPickerResetTimer = setTimeout(() => {
+            vaultImportPickerActive = false;
+            vaultImportPickerResetTimer = null;
+        }, 60000);
+    }
+}
+
+function lockVault(rerender = true) {
+    vaultClearAutoLockTimer();
+    vaultSetImportPickerActive(false);
+    vaultSessionKey = null;
+    vaultSessionSalt = null;
+    vaultEntries = [];
+    vaultVisibleUsernames.clear();
+    vaultSearchQuery = '';
+    if (rerender) {
+        const container = document.getElementById('vault-tab-body');
+        if (container) {
+            const tab = document.getElementById('super-tab-vault');
+            if (tab && tab.style.display !== 'none' && currentUserRole === 'super') {
+                renderVaultView();
+            } else {
+                container.innerHTML = '';
+            }
+        }
+    }
+}
+
+function bindVaultLifecycleListeners() {
+    if (vaultListenersBound) return;
+    vaultListenersBound = true;
+    const onActivity = () => {
+        if (vaultSessionKey) vaultResetAutoLockTimer();
+    };
+    ['pointerdown', 'keydown', 'input', 'scroll', 'touchstart'].forEach(evt => {
+        document.addEventListener(evt, onActivity, { passive: true, capture: true });
+    });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden && vaultSessionKey && !vaultImportPickerActive) {
+            lockVault(true);
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        if (vaultSessionKey) {
+            lockVault(true);
+        }
+    });
+    window.addEventListener('focus', () => {
+        if (vaultImportPickerActive) {
+            setTimeout(() => vaultSetImportPickerActive(false), 600);
+        }
+        if (vaultSessionKey && vaultLastActivityAt > 0 && (Date.now() - vaultLastActivityAt >= VAULT_AUTO_LOCK_MS)) {
+            lockVault(true);
+        }
+    });
+}
+
+async function vaultRememberPassword(username, role, name, password) {
+    if (!isVaultCryptoSupported()) return false;
+    if (currentUserRole !== 'super') return false;
+    if (!vaultSessionKey || !vaultSessionSalt) return false;
+    const cleanUsername = String(username ?? '').trim().toLowerCase();
+    const cleanPassword = String(password ?? '');
+    if (!cleanUsername || !cleanPassword) return false;
+    const cleanRole = String(role ?? '').trim();
+    const cleanName = String(name ?? '').trim() || cleanUsername;
+    const nowIso = new Date().toISOString();
+
+    const run = async () => {
+        if (!vaultSessionKey || !vaultSessionSalt) return false;
+        const idx = vaultEntries.findIndex(e => String(e.username || '').trim().toLowerCase() === cleanUsername);
+        const nextEntry = {
+            username: cleanUsername,
+            role: cleanRole,
+            name: cleanName,
+            password: cleanPassword,
+            updatedAt: nowIso
+        };
+        const nextEntries = vaultEntries.slice();
+        if (idx >= 0) {
+            nextEntries[idx] = nextEntry;
+        } else {
+            nextEntries.push(nextEntry);
+        }
+        await vaultEncryptAndSave(nextEntries);
+        vaultEntries = nextEntries;
+        vaultResetAutoLockTimer();
+        const tab = document.getElementById('super-tab-vault');
+        if (tab && tab.style.display !== 'none' && vaultSessionKey) {
+            renderVaultEntriesList();
+        }
+        return true;
+    };
+
+    const p = vaultWriteQueue.then(run, run);
+    vaultWriteQueue = p.catch(() => false);
+    return p;
+}
+window.vaultRememberPassword = vaultRememberPassword;
+
+async function vaultCopyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        try {
+            await navigator.clipboard.writeText(text);
+            return true;
+        } catch {}
+    }
+    try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return Boolean(ok);
+    } catch {
+        return false;
+    }
+}
+
+function vaultSetStatus(message, isError = false) {
+    const statusEl = document.getElementById('vault-status-msg');
+    if (!statusEl) return;
+    if (!message) {
+        statusEl.textContent = '';
+        statusEl.style.display = 'none';
+        return;
+    }
+    statusEl.textContent = message;
+    statusEl.style.display = 'block';
+    statusEl.style.color = isError ? 'var(--xmas-danger)' : 'var(--xmas-success)';
+}
+
+function ensureVaultUiMounted() {
+    const existingCard = document.getElementById('super-hub-vault-card');
+    const existingTab = document.getElementById('super-tab-vault');
+    if (currentUserRole !== 'super') {
+        if (existingCard) existingCard.remove();
+        if (existingTab) existingTab.remove();
+        return;
+    }
+    bindVaultLifecycleListeners();
+
+    const hub = document.getElementById('super-hub');
+    if (hub && !existingCard) {
+        const card = document.createElement('div');
+        card.id = 'super-hub-vault-card';
+        card.className = 'admin-hub-card';
+        card.innerHTML = `
+            <span class="hub-card-icon">${shineIcon('lock')}</span>
+            <div class="hub-card-info">
+                <h4>الخزنة</h4>
+                <p>حفظ كلمات المرور محلياً بشكل مشفر على هذا الجهاز</p>
+            </div>
+        `;
+        card.addEventListener('click', () => window.openSuperSubView('super-tab-vault'));
+        const settingsCard = Array.from(hub.querySelectorAll('.admin-hub-card')).find(el =>
+            String(el.getAttribute('onclick') || '').includes('super-tab-settings')
+        );
+        if (settingsCard && settingsCard.parentNode === hub) {
+            hub.insertBefore(card, settingsCard);
+        } else {
+            hub.appendChild(card);
+        }
+    }
+
+    const superSec = document.getElementById('super-admin-section');
+    if (superSec && !existingTab) {
+        const tab = document.createElement('div');
+        tab.id = 'super-tab-vault';
+        tab.className = 'tab-content';
+        tab.style.display = 'none';
+
+        const nav = document.createElement('div');
+        nav.className = 'admin-subview-nav';
+        const backBtn = document.createElement('button');
+        backBtn.type = 'button';
+        backBtn.className = 'admin-back-btn';
+        backBtn.innerHTML = `${shineIcon('back')} لوحة القائد الأعلى`;
+        backBtn.addEventListener('click', () => window.showSuperHub());
+        const title = document.createElement('h3');
+        title.innerHTML = `${shineIcon('lock')} الخزنة`;
+        nav.appendChild(backBtn);
+        nav.appendChild(title);
+
+        const body = document.createElement('div');
+        body.id = 'vault-tab-body';
+
+        tab.appendChild(nav);
+        tab.appendChild(body);
+        superSec.appendChild(tab);
+    }
+}
+
+function vaultMakeButton(label, styleText, onClick) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = label;
+    btn.style.cssText = styleText;
+    btn.addEventListener('click', onClick);
+    return btn;
+}
+
+function renderVaultEntriesList() {
+    const listEl = document.getElementById('vault-entries-list');
+    const countEl = document.getElementById('vault-count-label');
+    if (!listEl || !vaultSessionKey) return;
+
+    const q = vaultSearchQuery.trim().toLowerCase();
+    const sorted = vaultEntries.slice().sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+    const filtered = q
+        ? sorted.filter(e =>
+            String(e.name || '').toLowerCase().includes(q) ||
+            String(e.username || '').toLowerCase().includes(q)
+        )
+        : sorted;
+
+    if (countEl) {
+        countEl.textContent = q
+            ? `النتائج: ${filtered.length} من ${sorted.length}`
+            : `الحسابات المحفوظة: ${sorted.length}`;
+    }
+
+    listEl.innerHTML = '';
+    if (sorted.length === 0) {
+        listEl.innerHTML = emptyStateHtml('مفيش حسابات محفوظة في الخزنة لسه', 'lock');
+        return;
+    }
+    if (filtered.length === 0) {
+        listEl.innerHTML = emptyStateHtml('مفيش نتائج مطابقة للبحث', 'search');
+        return;
+    }
+
+    filtered.forEach(entry => {
+        const keyLower = String(entry.username || '').trim().toLowerCase();
+        const isVisible = vaultVisibleUsernames.has(keyLower);
+
+        const card = document.createElement('div');
+        card.style.cssText = 'background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:right;';
+
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;';
+
+        const nameEl = document.createElement('div');
+        nameEl.style.cssText = 'font-weight:700; font-size:14.5px; color:var(--text-main); word-break:break-word;';
+        nameEl.textContent = entry.name || entry.username;
+
+        const roleEl = document.createElement('span');
+        roleEl.style.cssText = 'font-size:11.5px; color:var(--xmas-gold-text); border:1px solid rgba(198,166,107,0.4); border-radius:6px; padding:2px 8px;';
+        roleEl.textContent = vaultRoleLabel(entry.role);
+
+        topRow.appendChild(nameEl);
+        topRow.appendChild(roleEl);
+
+        const metaRow = document.createElement('div');
+        metaRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; font-size:12px; color:var(--text-soft);';
+
+        const userEl = document.createElement('span');
+        userEl.dir = 'ltr';
+        userEl.style.cssText = 'font-family:monospace; color:var(--xmas-gold-text);';
+        userEl.textContent = '@' + entry.username;
+
+        const dateEl = document.createElement('span');
+        dateEl.textContent = vaultFormatDate(entry.updatedAt);
+
+        metaRow.appendChild(userEl);
+        metaRow.appendChild(dateEl);
+
+        const pwdBox = document.createElement('div');
+        pwdBox.dir = 'ltr';
+        pwdBox.style.cssText = 'background:var(--surface-input); border:1px solid var(--border-input); border-radius:8px; padding:8px 10px; margin-bottom:8px; font-family:monospace; font-size:13.5px; color:var(--text-main); word-break:break-all; text-align:left;';
+        pwdBox.textContent = isVisible ? entry.password : '••••••••';
+
+        const actionsRow = document.createElement('div');
+        actionsRow.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap;';
+
+        const toggleBtn = vaultMakeButton(
+            isVisible ? 'إخفاء' : 'إظهار',
+            'flex:1; min-width:72px; width:auto; margin:0; padding:7px 10px; border-radius:8px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:12px; font-weight:700; cursor:pointer;',
+            () => {
+                vaultResetAutoLockTimer();
+                if (vaultVisibleUsernames.has(keyLower)) {
+                    vaultVisibleUsernames.delete(keyLower);
+                } else {
+                    vaultVisibleUsernames.add(keyLower);
+                }
+                renderVaultEntriesList();
+            }
+        );
+
+        const copyBtn = vaultMakeButton(
+            'كوبي',
+            'flex:1; min-width:72px; width:auto; margin:0; padding:7px 10px; border-radius:8px; border:none; background:var(--xmas-gold); color:#04120d; font-size:12px; font-weight:700; cursor:pointer;',
+            async () => {
+                vaultResetAutoLockTimer();
+                const ok = await vaultCopyText(entry.password);
+                if (ok) {
+                    triggerHaptic('tap');
+                    copyBtn.textContent = 'تم النسخ';
+                    setTimeout(() => {
+                        if (copyBtn.isConnected) copyBtn.textContent = 'كوبي';
+                    }, 1500);
+                } else {
+                    triggerHaptic('error');
+                    vaultSetStatus('تعذر نسخ كلمة المرور.', true);
+                }
+            }
+        );
+
+        const delBtn = vaultMakeButton(
+            'حذف',
+            'width:auto; margin:0; padding:7px 12px; border-radius:8px; border:1px solid rgba(229,149,121,0.5); background:rgba(229,149,121,0.12); color:var(--xmas-danger); font-size:12px; font-weight:700; cursor:pointer;',
+            async () => {
+                vaultResetAutoLockTimer();
+                const ok = await shineConfirm('هيتشال من الخزنة نهائياً. متأكد؟', {
+                    confirmText: 'حذف',
+                    cancelText: 'إلغاء'
+                });
+                if (!ok || !vaultSessionKey) return;
+                const runDelete = async () => {
+                    if (!vaultSessionKey || !vaultSessionSalt) return;
+                    const nextEntries = vaultEntries.filter(
+                        e => String(e.username || '').trim().toLowerCase() !== keyLower
+                    );
+                    await vaultEncryptAndSave(nextEntries);
+                    vaultEntries = nextEntries;
+                    vaultVisibleUsernames.delete(keyLower);
+                    vaultResetAutoLockTimer();
+                    triggerHaptic('warning');
+                    renderVaultEntriesList();
+                };
+                try {
+                    const p = vaultWriteQueue.then(runDelete, runDelete);
+                    vaultWriteQueue = p.catch(() => {});
+                    await p;
+                } catch {
+                    triggerHaptic('error');
+                    vaultSetStatus('تعذر حذف الحساب من الخزنة.', true);
+                }
+            }
+        );
+
+        actionsRow.appendChild(toggleBtn);
+        actionsRow.appendChild(copyBtn);
+        actionsRow.appendChild(delBtn);
+
+        card.appendChild(topRow);
+        card.appendChild(metaRow);
+        card.appendChild(pwdBox);
+        card.appendChild(actionsRow);
+        listEl.appendChild(card);
+    });
+}
+
+function vaultExportJson() {
+    if (!vaultSessionKey) return;
+    vaultResetAutoLockTimer();
+    const d = new Date();
+    const yyyy = String(d.getFullYear());
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const filename = `shine-vault-${yyyy}-${mm}-${dd}.json`;
+    const blob = new Blob([JSON.stringify(vaultEntries, null, 2)], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerHaptic('tap');
+    vaultSetStatus(`تم تنزيل ${filename}`, false);
+}
+
+async function vaultHandleImportFile(file) {
+    if (!file || !vaultSessionKey || !vaultSessionSalt) return;
+    vaultResetAutoLockTimer();
+    let parsed;
+    try {
+        const text = await file.text();
+        parsed = JSON.parse(text);
+    } catch {
+        triggerHaptic('error');
+        vaultSetStatus('الملف غير صالح.', true);
+        return;
+    }
+    if (!Array.isArray(parsed)) {
+        triggerHaptic('error');
+        vaultSetStatus('الملف غير صالح.', true);
+        return;
+    }
+    const validated = [];
+    for (const item of parsed) {
+        const clean = vaultValidateEntry(item);
+        if (!clean) {
+            triggerHaptic('error');
+            vaultSetStatus('الملف غير صالح.', true);
+            return;
+        }
+        validated.push(clean);
+    }
+
+    const runMerge = async () => {
+        if (!vaultSessionKey || !vaultSessionSalt) return false;
+        const map = new Map();
+        for (const existing of vaultEntries) {
+            const k = String(existing.username || '').trim().toLowerCase();
+            if (k) map.set(k, existing);
+        }
+        for (const incoming of validated) {
+            const k = incoming.username.trim().toLowerCase();
+            const current = map.get(k);
+            if (!current) {
+                map.set(k, incoming);
+            } else {
+                const incomingMs = Date.parse(incoming.updatedAt);
+                const currentMs = Date.parse(current.updatedAt);
+                if (Number.isFinite(incomingMs) && (!Number.isFinite(currentMs) || incomingMs > currentMs)) {
+                    map.set(k, incoming);
+                }
+            }
+        }
+        const merged = Array.from(map.values());
+        await vaultEncryptAndSave(merged);
+        vaultEntries = merged;
+        vaultResetAutoLockTimer();
+        renderVaultEntriesList();
+        return true;
+    };
+
+    try {
+        const p = vaultWriteQueue.then(runMerge, runMerge);
+        vaultWriteQueue = p.catch(() => false);
+        const ok = await p;
+        if (ok) {
+            triggerHaptic('celebration');
+            vaultSetStatus(`تم استيراد ${validated.length} حساب`, false);
+        }
+    } catch {
+        triggerHaptic('error');
+        vaultSetStatus('تعذر حفظ البيانات المستوردة.', true);
+    }
+}
+
+function renderVaultView() {
+    const container = document.getElementById('vault-tab-body');
+    if (!container || currentUserRole !== 'super') return;
+    container.innerHTML = '';
+
+    if (!isVaultCryptoSupported()) {
+        const unsupportedCard = document.createElement('div');
+        unsupportedCard.style.cssText = 'background:var(--surface-subtle); border:1px solid rgba(229,149,121,0.45); border-radius:12px; padding:18px; text-align:center; color:var(--xmas-danger); font-weight:700;';
+        unsupportedCard.textContent = 'الخزنة غير مدعومة على هذا الجهاز.';
+        container.appendChild(unsupportedCard);
+        return;
+    }
+
+    if (!vaultSessionKey) {
+        const isFirstSetup = !vaultHasStoredData();
+        const card = document.createElement('div');
+        card.style.cssText = 'background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:14px; padding:16px; text-align:right;';
+
+        const heading = document.createElement('h4');
+        heading.style.cssText = 'margin:0 0 6px 0; color:var(--xmas-gold-text);';
+        heading.textContent = isFirstSetup ? 'إعداد باسورد الخزنة' : 'فتح الخزنة';
+
+        const desc = document.createElement('p');
+        desc.style.cssText = 'margin:0 0 12px 0; font-size:12.5px; color:var(--text-muted); line-height:1.6;';
+        desc.textContent = isFirstSetup
+            ? 'اختر باسورد للخزنة (6 أحرف على الأقل). يُستخدم لتشفير كلمات المرور محلياً على هذا الجهاز ولا يُرسل للسيرفر.'
+            : 'أدخل باسورد الخزنة لفتح كلمات المرور المحفوظة على هذا الجهاز.';
+
+        const form = document.createElement('form');
+        form.autocomplete = 'off';
+
+        const pwdInput = document.createElement('input');
+        pwdInput.type = 'password';
+        pwdInput.autocomplete = isFirstSetup ? 'new-password' : 'current-password';
+        pwdInput.placeholder = isFirstSetup ? 'باسورد الخزنة (6 أحرف على الأقل)' : 'باسورد الخزنة';
+        pwdInput.style.cssText = 'width:100%; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+        form.appendChild(pwdInput);
+
+        let confirmInput = null;
+        if (isFirstSetup) {
+            confirmInput = document.createElement('input');
+            confirmInput.type = 'password';
+            confirmInput.autocomplete = 'new-password';
+            confirmInput.placeholder = 'تأكيد باسورد الخزنة';
+            confirmInput.style.cssText = 'width:100%; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+            form.appendChild(confirmInput);
+        }
+
+        const errEl = document.createElement('div');
+        errEl.setAttribute('role', 'alert');
+        errEl.style.cssText = 'display:none; color:var(--xmas-danger); font-size:13px; font-weight:700; margin-bottom:10px; text-align:center;';
+        form.appendChild(errEl);
+
+        const submitBtn = document.createElement('button');
+        submitBtn.type = 'submit';
+        submitBtn.textContent = isFirstSetup ? 'إنشاء وفتح الخزنة' : 'فتح الخزنة';
+        submitBtn.style.cssText = 'width:100%; margin:0; padding:12px; border-radius:10px; border:none; background:var(--xmas-gold); color:#04120d; font-weight:800; font-size:14px; cursor:pointer;';
+        form.appendChild(submitBtn);
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errEl.style.display = 'none';
+            errEl.textContent = '';
+            const pwd = pwdInput.value || '';
+
+            if (isFirstSetup) {
+                const confirmPwd = confirmInput ? (confirmInput.value || '') : '';
+                if (pwd.length < 6) {
+                    errEl.textContent = 'باسورد الخزنة لازم يكون 6 أحرف على الأقل.';
+                    errEl.style.display = 'block';
+                    triggerHaptic('error');
+                    return;
+                }
+                if (pwd !== confirmPwd) {
+                    errEl.textContent = 'كلمتا المرور غير متطابقتين.';
+                    errEl.style.display = 'block';
+                    triggerHaptic('error');
+                    return;
+                }
+                submitBtn.disabled = true;
+                try {
+                    const saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
+                    const key = await vaultDeriveKey(pwd, saltBytes);
+                    await vaultEncryptAndSave([], key, saltBytes);
+                    vaultSessionKey = key;
+                    vaultSessionSalt = saltBytes;
+                    vaultEntries = [];
+                    vaultVisibleUsernames.clear();
+                    vaultSearchQuery = '';
+                    vaultResetAutoLockTimer();
+                    pwdInput.value = '';
+                    if (confirmInput) confirmInput.value = '';
+                    triggerHaptic('celebration');
+                    renderVaultView();
+                } catch {
+                    errEl.textContent = 'تعذر إنشاء الخزنة على هذا الجهاز.';
+                    errEl.style.display = 'block';
+                    triggerHaptic('error');
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            } else {
+                if (!pwd) {
+                    errEl.textContent = 'باسورد الخزنة غلط';
+                    errEl.style.display = 'block';
+                    triggerHaptic('error');
+                    return;
+                }
+                submitBtn.disabled = true;
+                try {
+                    const result = await vaultDecryptWithPassword(pwd);
+                    vaultSessionKey = result.key;
+                    vaultSessionSalt = result.saltBytes;
+                    vaultEntries = result.entries;
+                    vaultVisibleUsernames.clear();
+                    vaultSearchQuery = '';
+                    vaultResetAutoLockTimer();
+                    pwdInput.value = '';
+                    triggerHaptic('open');
+                    renderVaultView();
+                } catch {
+                    pwdInput.value = '';
+                    errEl.textContent = 'باسورد الخزنة غلط';
+                    errEl.style.display = 'block';
+                    triggerHaptic('error');
+                } finally {
+                    submitBtn.disabled = false;
+                }
+            }
+        });
+
+        card.appendChild(heading);
+        card.appendChild(desc);
+        card.appendChild(form);
+        container.appendChild(card);
+        return;
+    }
+
+    const toolbar = document.createElement('div');
+    toolbar.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;';
+
+    const exportBtn = vaultMakeButton(
+        'تصدير',
+        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:none; background:var(--xmas-green); color:#f4efe2; font-size:13px; font-weight:700; cursor:pointer;',
+        () => vaultExportJson()
+    );
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.style.display = 'none';
+    fileInput.addEventListener('cancel', () => vaultSetImportPickerActive(false));
+    fileInput.addEventListener('change', async () => {
+        vaultSetImportPickerActive(false);
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (file) await vaultHandleImportFile(file);
+    });
+
+    const importBtn = vaultMakeButton(
+        'استيراد',
+        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:13px; font-weight:700; cursor:pointer;',
+        () => {
+            vaultResetAutoLockTimer();
+            vaultSetImportPickerActive(true);
+            fileInput.click();
+        }
+    );
+
+    const lockBtn = vaultMakeButton(
+        'قفل',
+        'width:auto; margin:0; padding:10px 14px; border-radius:10px; border:1px solid rgba(229,149,121,0.5); background:rgba(229,149,121,0.12); color:var(--xmas-danger); font-size:13px; font-weight:700; cursor:pointer;',
+        () => {
+            triggerHaptic('tap');
+            lockVault(true);
+        }
+    );
+
+    toolbar.appendChild(exportBtn);
+    toolbar.appendChild(importBtn);
+    toolbar.appendChild(lockBtn);
+    toolbar.appendChild(fileInput);
+
+    const statusEl = document.createElement('div');
+    statusEl.id = 'vault-status-msg';
+    statusEl.style.cssText = 'display:none; font-size:12.5px; font-weight:700; margin-bottom:10px; text-align:center;';
+
+    const searchInput = document.createElement('input');
+    searchInput.type = 'search';
+    searchInput.id = 'vault-search-input';
+    searchInput.value = vaultSearchQuery;
+    searchInput.placeholder = 'ابحث بالاسم أو اسم المستخدم...';
+    searchInput.style.cssText = 'width:100%; margin-bottom:8px; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+    searchInput.addEventListener('input', () => {
+        vaultResetAutoLockTimer();
+        vaultSearchQuery = searchInput.value || '';
+        renderVaultEntriesList();
+    });
+
+    const countEl = document.createElement('div');
+    countEl.id = 'vault-count-label';
+    countEl.style.cssText = 'font-size:12px; color:var(--text-soft); margin-bottom:10px; text-align:right;';
+
+    const listEl = document.createElement('div');
+    listEl.id = 'vault-entries-list';
+
+    container.appendChild(toolbar);
+    container.appendChild(statusEl);
+    container.appendChild(searchInput);
+    container.appendChild(countEl);
+    container.appendChild(listEl);
+
+    renderVaultEntriesList();
+}
+
 // --- دوال التنقل في لوحة القائد الأعلى (Super Hub) وإرسال الظروف ---
 window.showSuperHub = function() {
     clearAllPressedStates(true);
@@ -4923,6 +5774,13 @@ window.showSuperHub = function() {
 window.openSuperSubView = function(tabId) {
     triggerHaptic('open');
     clearAllPressedStates(true);
+    if (tabId === 'super-tab-vault') {
+        if (currentUserRole !== 'super') {
+            showSuperHub();
+            return;
+        }
+        ensureVaultUiMounted();
+    }
     const hub = document.getElementById('super-hub');
     if (hub) hub.style.display = 'none';
     document.querySelectorAll('#super-admin-section .tab-content').forEach(el => {
@@ -4966,6 +5824,8 @@ window.openSuperSubView = function(tabId) {
             loadImagesToDelete();
         } else if (tabId === 'super-tab-settings') {
             loadSiteConfigForAdmin();
+        } else if (tabId === 'super-tab-vault') {
+            renderVaultView();
         }
     }
 };
@@ -5542,6 +6402,7 @@ async function updateSuperPendingBadge() {
 
 function loginSuperAdmin() {
     saveSession('super', {});
+    ensureVaultUiMounted();
     showSection('super');
     showSuperHub();
     runCleanup();
@@ -5736,12 +6597,14 @@ document.getElementById('run-retention-dryrun-btn')?.addEventListener('click', a
 // --- 8. ملف الطفل (بالتعديل والتعطيل واسترجاع الحساب) ---
 let currentViewingChildMode = 'leader';
 let currentViewingChildUsername = '';
+let currentViewingChildName = '';
 let currentViewingChildActive = true;
 
 window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
     currentViewingChildId = childId;
     currentViewingChildMode = mode || 'leader';
     currentViewingChildUsername = '';
+    currentViewingChildName = '';
     currentViewingChildActive = true;
     if (childProfileModal && childProfileModal.style.display !== 'flex') {
         showShineModal(childProfileModal);
@@ -5757,6 +6620,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
         }
         const child = childDoc.data();
         currentViewingChildUsername = String(child.username || '').trim();
+        currentViewingChildName = String(child.name || '').trim();
         currentViewingChildActive = child.active !== false;
 
         if (deleteChildBtn) {
@@ -5911,6 +6775,7 @@ window.recoverChildAccount = async (childId, username, btn) => {
             triggerHaptic('error');
             return alert(res.data?.error || "تعذر استرجاع الحساب.");
         }
+        await vaultRememberPassword(username, 'child', currentViewingChildName || username, tempPassword);
         triggerHaptic('celebration');
         alert("تم تحديث كلمة المرور واسترجاع الحساب بنجاح!");
         openChildProfile(childId, currentViewingChildMode);
@@ -6574,6 +7439,7 @@ addChildBtn?.addEventListener('click', async () => {
             triggerHaptic('error');
             return alert(res.data?.error || "تعذر إنشاء حساب الطفل.");
         }
+        await vaultRememberPassword(username, 'child', name, password);
         cachedChildrenForPicker = [];
         cachedLeaderboardData = null;
         triggerHaptic('celebration');
@@ -6630,6 +7496,7 @@ addLeaderBtn?.addEventListener('click', async () => {
                     triggerHaptic('warning');
                     return alert("تم حفظ البيانات، لكن تعذر تحديث كلمة المرور: " + (recRes.data?.error || ""));
                 }
+                await vaultRememberPassword(editLeaderUsername, 'leader', name, password);
             }
             alert("تم تعديل بيانات القائد بنجاح!");
         } else {
@@ -6642,6 +7509,7 @@ addLeaderBtn?.addEventListener('click', async () => {
                 triggerHaptic('error');
                 return alert(res.data?.error || "تعذر إنشاء حساب القائد.");
             }
+            await vaultRememberPassword(username, 'leader', name, password);
             alert("تمت إضافة القائد بنجاح!");
         }
         resetLeaderForm();
@@ -6886,6 +7754,7 @@ superChangePwdBtn?.addEventListener('click', async () => {
             triggerHaptic('error');
             return alert(res.data?.error || "تعذر تغيير كلمة المرور.");
         }
+        await vaultRememberPassword(currentUserUsername, 'super', currentLeaderName || 'القائد الأعلى', newPassword);
         if (document.getElementById('super-current-pwd')) document.getElementById('super-current-pwd').value = '';
         if (document.getElementById('super-new-pwd')) document.getElementById('super-new-pwd').value = '';
         if (document.getElementById('super-confirm-pwd')) document.getElementById('super-confirm-pwd').value = '';
@@ -7937,6 +8806,7 @@ document.getElementById('pref-change-pwd-btn')?.addEventListener('click', async 
             triggerHaptic('error');
             return alert(res.error || "تعذر تغيير كلمة المرور.");
         }
+        await vaultRememberPassword(currentUserUsername, currentUserRole || 'child', currentChildName || currentUserUsername, newPassword);
         triggerHaptic('celebration');
         ShineAudio.playTaskSuccess(true);
         if (document.getElementById('pref-current-pwd-input')) document.getElementById('pref-current-pwd-input').value = '';
