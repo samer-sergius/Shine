@@ -8,8 +8,10 @@
  *   SESSION_SECRET                 -> Random HMAC secret (min 32 chars) for 2FA challenge & step-up tokens
  *   SUPER_ADMIN_TOTP_SECRET        -> Base32 TOTP secret for Super Admin 2FA (mandatory for super login/step-up)
  *
- * Required Cloudflare Binding:
- *   PROOF_BUCKET (R2 Bucket)       -> Private R2 bucket for task proof images (never public!)
+ * Required Cloudflare Secrets (Cloudinary private authenticated storage):
+ *   CLOUDINARY_CLOUD_NAME          -> Cloudinary cloud name
+ *   CLOUDINARY_API_KEY             -> Cloudinary API key
+ *   CLOUDINARY_API_SECRET          -> Cloudinary API secret
  *
  * Optional Environment Variables:
  *   FIREBASE_PROJECT_ID            -> Defaults to service account project_id (or "shine-test-project")
@@ -79,6 +81,36 @@ function safeTimingEqual(a, b) {
 async function sha256Hex(val) {
   const digest = await crypto.subtle.digest('SHA-256', textEncoder.encode(String(val ?? '')));
   return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function cloudinaryUpload(env, dataUri, publicId) {
+  const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = String(env.CLOUDINARY_API_KEY || '').trim();
+  const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
+  const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/authenticated`, {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + btoa(apiKey + ':' + apiSecret) },
+    body: (() => {
+      const fd = new FormData();
+      fd.append('file', dataUri);
+      fd.append('public_id', publicId);
+      return fd;
+    })()
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || !json.public_id) {
+    throw new Error(json.error?.message || 'cloudinary upload failed');
+  }
+  return json;
+}
+
+async function cloudinarySignedUrl(env, publicId, format, version) {
+  const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
+  const toSign = (version ? 'v' + version + '/' : '') + publicId + '.' + (format || 'jpg');
+  const digest = await crypto.subtle.digest('SHA-1', textEncoder.encode(toSign + apiSecret));
+  const sig = base64UrlEncodeBytes(digest).slice(0, 8);
+  return 'https://res.cloudinary.com/' + encodeURIComponent(cloud) + '/image/authenticated/s--' + sig + '--/' + toSign;
 }
 
 function decodeBase32(base32Str) {
@@ -758,7 +790,11 @@ export default {
       const sa = getServiceAccountConfig(env);
       const projectId = getActiveProjectId(env);
       const clientIp = request.headers.get('CF-Connecting-IP') || 'unknown';
-      const r2Configured = Boolean(env.PROOF_BUCKET);
+      const r2Configured = Boolean(
+        String(env.CLOUDINARY_CLOUD_NAME || '').trim() &&
+        String(env.CLOUDINARY_API_KEY || '').trim() &&
+        String(env.CLOUDINARY_API_SECRET || '').trim()
+      );
 
       // Health check
       if (request.method === 'GET' && (pathname === '/' || pathname === '/health')) {
@@ -1338,7 +1374,7 @@ export default {
         if (!r2Configured) {
           return jsonResponse({ ok: false, configured: false, error: 'التخزين الخاص (R2) غير مهيأ على الخادم.' }, 503, request, env);
         }
-        const body = (await readJsonBody(request, 750000)) || {};
+        const body = (await readJsonBody(request, 1200000)) || {};
         const cleanB64 = String(body.imageBase64 || '').trim().replace(/^data:image\/[a-z]+;base64,/i, '');
         if (!cleanB64) return jsonResponse({ ok: false, error: 'ملف الصورة مطلوب.' }, 400, request, env);
         const fileBytes = base64ToBytes(cleanB64);
@@ -1361,24 +1397,42 @@ export default {
 
         const ext = mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg');
         const proofId = crypto.randomUUID().replace(/-/g, '');
-        const objectKey = `proofs/${caller.childId}/${proofId}.${ext}`;
-        await env.PROOF_BUCKET.put(objectKey, fileBytes, { httpMetadata: { contentType: mime } });
+        const mainPublicId = `proofs/${caller.childId}/${proofId}`;
+        const mainUpload = await cloudinaryUpload(env, `data:${mime};base64,${cleanB64}`, mainPublicId);
+        const objectKey = mainUpload.public_id;
+        const format = mainUpload.format || ext;
+        const version = mainUpload.version ?? '';
 
         let thumbKey = '';
+        let thumbFormat = '';
+        let thumbVersion = '';
         const cleanThumb = String(body.thumbBase64 || '').trim().replace(/^data:image\/[a-z]+;base64,/i, '');
         if (cleanThumb) {
           const thumbBytes = base64ToBytes(cleanThumb);
           const thumbMime = detectImageType(thumbBytes);
           if (thumbBytes.length > 0 && thumbBytes.length <= 80 * 1024 && thumbMime) {
-            thumbKey = `proofs/${caller.childId}/${proofId}_thumb.jpg`;
-            await env.PROOF_BUCKET.put(thumbKey, thumbBytes, { httpMetadata: { contentType: thumbMime } });
+            const thumbExt = thumbMime === 'image/png' ? 'png' : (thumbMime === 'image/webp' ? 'webp' : 'jpg');
+            const thumbPublicId = `proofs/${caller.childId}/${proofId}_thumb`;
+            const thumbUpload = await cloudinaryUpload(env, `data:${thumbMime};base64,${cleanThumb}`, thumbPublicId);
+            thumbKey = thumbUpload.public_id;
+            thumbFormat = thumbUpload.format || thumbExt;
+            thumbVersion = thumbUpload.version ?? '';
           }
         }
 
         await fsSet(env, 'ProofObjects', proofId, {
-          proofId, objectKey, thumbKey: thumbKey || objectKey,
-          childId: caller.childId, team: String(childDoc.team || ''),
-          mimeType: mime, bytes: fileBytes.length, createdAt: new Date()
+          proofId,
+          objectKey,
+          thumbKey: thumbKey || objectKey,
+          format,
+          thumbFormat: thumbKey ? thumbFormat : format,
+          version,
+          thumbVersion: thumbKey ? thumbVersion : version,
+          childId: caller.childId,
+          team: String(childDoc.team || ''),
+          mimeType: mime,
+          bytes: fileBytes.length,
+          createdAt: new Date()
         }, false);
         await fsSet(env, 'ProofUploadQuotas', quotaDocId, { childId: caller.childId, date: todayKey, count: usedToday + 1, updatedAt: new Date() }, true);
         await writeAuditLog(env, 'proof_uploaded', { childId: caller.childId, team: String(childDoc.team || ''), proofId, bytes: fileBytes.length });
@@ -1482,13 +1536,17 @@ export default {
           if (caller.team !== 'All' && caller.team !== proofTeam) return jsonResponse({ ok: false, error: 'غير مصرح بعرض صور أطفال فرق أخرى.' }, 403, request, env);
         }
 
-        const targetKey = (wantThumb && proofDoc.thumbKey) ? proofDoc.thumbKey : proofDoc.objectKey;
-        const obj = await env.PROOF_BUCKET.get(targetKey);
-        if (!obj) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
+        const useThumb = Boolean(wantThumb && proofDoc.thumbKey);
+        const targetKey = useThumb ? proofDoc.thumbKey : proofDoc.objectKey;
+        const targetFormat = useThumb ? proofDoc.thumbFormat : proofDoc.format;
+        const targetVersion = useThumb ? proofDoc.thumbVersion : proofDoc.version;
+        const signedUrl = await cloudinarySignedUrl(env, targetKey, targetFormat, targetVersion);
+        const obj = await fetch(signedUrl);
+        if (!obj.ok) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
         return new Response(obj.body, {
           status: 200,
           headers: buildSecurityAndCorsHeaders(request, env, {
-            'Content-Type': proofDoc.mimeType || 'image/jpeg',
+            'Content-Type': obj.headers.get('Content-Type') || proofDoc.mimeType || 'image/jpeg',
             'Content-Disposition': 'inline',
             'Cache-Control': 'private, no-store, no-cache'
           })
@@ -1651,7 +1709,7 @@ export default {
           projectId,
           proofStorage: {
             configured: r2Configured,
-            backend: r2Configured ? 'cloudflare-r2' : 'unconfigured',
+            backend: r2Configured ? 'cloudinary' : 'unconfigured',
             maxUploadBytes: MAX_PROOF_BYTES,
             dailyChildQuota: DAILY_CHILD_PROOF_QUOTA
           },
