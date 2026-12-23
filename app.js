@@ -1316,7 +1316,6 @@ const adminTeamsList = document.getElementById('admin-teams-list');
 const adminTeamStoreList = document.getElementById('admin-team-store-list');
 const adminLeadersList = document.getElementById('admin-leaders-list');
 const superArchiveList = document.getElementById('super-archive-list');
-const superDeleteImagesList = document.getElementById('super-delete-images-list');
 const superUsageContainer = document.getElementById('super-usage-container');
 const refreshUsageBtn = document.getElementById('refresh-usage-btn');
 const leaderRefreshBtn = document.getElementById('leader-refresh-btn');
@@ -6039,8 +6038,6 @@ window.openSuperSubView = function(tabId) {
             loadAdminTeamStore();
         } else if (tabId === 'super-tab-archive') {
             loadSuperArchive();
-        } else if (tabId === 'super-tab-images') {
-            loadImagesToDelete();
         } else if (tabId === 'super-tab-settings') {
             loadSiteConfigForAdmin();
         } else if (tabId === 'super-tab-vault') {
@@ -6765,53 +6762,6 @@ window.deleteArchiveItem = async (id) => {
         loadSuperArchive(); loadLeaderArchive();
     } catch (e) { alert("خطأ أثناء المسح: " + e.message); }
 };
-
-async function loadImagesToDelete() {
-    if (!superDeleteImagesList) return;
-    superDeleteImagesList.innerHTML = emptyStateHtml("تم نقل تخزين صور الإثباتات إلى التخزين الخاص المؤمّن (استخدم فحص الاحتفاظ Dry-Run أعلاه)", "lock");
-}
-
-document.getElementById('run-retention-dryrun-btn')?.addEventListener('click', async () => {
-    const btn = document.getElementById('run-retention-dryrun-btn');
-    const resultEl = document.getElementById('retention-dryrun-result');
-    const daysInput = document.getElementById('retention-days-input');
-    const retentionDays = Math.min(90, Math.max(1, parseInt(daysInput?.value || '14', 10) || 14));
-    if (!btn || btn.disabled) return;
-    setButtonLoading(btn, true, "جاري الفحص...");
-    if (resultEl) resultEl.innerHTML = SPINNER_HTML;
-    try {
-        const res = await shineApiRequest('/api/admin/proofs/retention-dry-run', {
-            method: 'POST',
-            requireStepUp: true,
-            body: { retentionDays }
-        });
-        if (!res.ok || !res.data?.ok) {
-            if (resultEl) resultEl.innerHTML = emptyStateHtml(res.data?.error || "تعذر تشغيل فحص الاحتفاظ.");
-            return;
-        }
-        const d = res.data;
-        const samplesHtml = Array.isArray(d.sampleKeys) && d.sampleKeys.length > 0
-            ? d.sampleKeys.map(s => `<div style="font-size:11.5px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding:4px 0;" dir="ltr">${escapeHtml(s.proofId || '')} — ${formatBytes(s.bytes || 0)} (${getDateStr(s.createdAt)})</div>`).join('')
-            : '<div style="font-size:12px; color:var(--text-soft);">لا توجد ملفات أقدم من المدة المحددة.</div>';
-        if (resultEl) {
-            resultEl.innerHTML = `
-                <div class="usage-card" style="text-align:right;">
-                    <div class="usage-card-header">
-                        <h4>${shineIcon('search')} نتائج الفحص التجريبي (Dry-Run)</h4>
-                        <span class="usage-badge">لم يتم حذف أي ملف ${shineIcon('check')}</span>
-                    </div>
-                    <p class="usage-sub" style="margin:6px 0;">
-                        المدة: أقدم من <strong>${d.retentionDays}</strong> يوم • عدد الملفات المرشحة: <strong>${d.candidatesCount}</strong> • الحجم الإجمالي: <strong>${formatBytes(d.totalBytes || 0)}</strong>
-                    </p>
-                    ${samplesHtml}
-                </div>`;
-        }
-    } catch (e) {
-        if (resultEl) resultEl.innerHTML = emptyStateHtml(e?.message ? escapeHtml(e.message) : "تعذر تشغيل فحص الاحتفاظ", "refresh");
-    } finally {
-        setButtonLoading(btn, false);
-    }
-});
 
 // --- 8. ملف الطفل (بالتعديل والتعطيل واسترجاع الحساب) ---
 let currentViewingChildMode = 'leader';
@@ -8806,7 +8756,6 @@ if (superRefreshBtn) {
                 else if (visibleSub.id === 'super-tab-teams') tasks.push(loadAdminTeams());
                 else if (visibleSub.id === 'super-tab-leaders') tasks.push(loadAdminLeaders());
                 else if (visibleSub.id === 'super-tab-archive') tasks.push(loadSuperArchive());
-                else if (visibleSub.id === 'super-tab-images') tasks.push(loadImagesToDelete());
                 else if (visibleSub.id === 'super-tab-usage') tasks.push(loadSuperUsage());
                 else if (visibleSub.id === 'super-tab-levels') tasks.push(loadLevelConfigsList());
                 else if (visibleSub.id === 'super-tab-settings') tasks.push(loadSiteConfigForAdmin());

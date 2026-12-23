@@ -442,18 +442,11 @@
                         <p>تصدير تقارير CSV ومتابعة كل أنشطة التطبيق</p>
                     </div>
                 </div>
-                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-images')">
+                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-usage')">
                     <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-image"></use></svg></span>
                     <div class="hub-card-info">
                         <h4>التخزين الخاص وصلاحية الصور</h4>
-                        <p>فحص التنظيف التجريبي (Dry-Run) ومراجعة استهلاك التخزين</p>
-                    </div>
-                </div>
-                <div class="admin-hub-card" onclick="openSuperSubView('super-tab-usage')">
-                    <span class="hub-card-icon"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-chart"></use></svg></span>
-                    <div class="hub-card-info">
-                        <h4>رصيد واستهلاك السيرفر</h4>
-                        <p>متابعة استهلاك Firebase والتخزين الخاص وحدود التكلفة</p>
+                        <p>مراجعة استهلاك التخزين وحالة صور الإثبات</p>
                     </div>
                 </div>
                 <div class="admin-hub-card" onclick="openSuperSubView('super-tab-settings')">
@@ -763,25 +756,10 @@
                 <div id="super-archive-list"></div>
             </div>
 
-            <div id="super-tab-images" class="tab-content" style="display: none;">
-                <div class="admin-subview-nav">
-                    <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
-                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-image"></use></svg> التخزين الخاص وصلاحية الصور</h3>
-                </div>
-                <div class="admin-section">
-                    <h4 style="margin-top:0;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-search"></use></svg> فحص الاحتفاظ بالصور (Dry-Run بدون حذف تلقائي)</h4>
-                    <p style="font-size:12.5px; color:var(--text-muted); margin-bottom:10px;">يُظهر عدد وحجم ملفات الإثبات الأقدم من عدد الأيام المحدد دون حذف أي ملف فعلياً.</p>
-                    <input type="number" id="retention-days-input" value="14" min="1" max="90" placeholder="الأقدم من (أيام)">
-                    <button type="button" id="run-retention-dryrun-btn" style="background:var(--xmas-green); color:#f4efe2;"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-search"></use></svg> تشغيل فحص التنظيف التجريبي (Dry-Run)</button>
-                    <div id="retention-dryrun-result" style="margin-top:10px;"></div>
-                </div>
-                <div id="super-delete-images-list"></div>
-            </div>
-
             <div id="super-tab-usage" class="tab-content" style="display: none;">
                 <div class="admin-subview-nav">
                     <button type="button" class="admin-back-btn" onclick="showSuperHub()"><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-back"></use></svg> لوحة القائد الأعلى</button>
-                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-server"></use></svg> رصيد واستهلاك السيرفر</h3>
+                    <h3><svg class="shine-ico" aria-hidden="true"><use href="#shine-ico-server"></use></svg> التخزين الخاص وصلاحية الصور</h3>
                 </div>
                 <div class="admin-section">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
