@@ -98,9 +98,13 @@ async function cloudinaryUpload(env, dataUri, publicId) {
       return fd;
     })()
   });
-  const json = await res.json().catch(() => ({}));
+  const raw = await res.text();
+  let json = {};
+  try {
+    json = JSON.parse(raw);
+  } catch {}
   if (!res.ok || !json.public_id) {
-    throw new Error(json.error?.message || 'cloudinary upload failed');
+    throw new Error('HTTP ' + res.status + ' | ' + (json.error?.message || raw.slice(0, 300)));
   }
   return json;
 }
