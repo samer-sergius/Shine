@@ -1582,7 +1582,7 @@ export default {
         const signedUrl = await cloudinarySignedUrl(env, targetKey, targetFormat, targetVersion);
         const obj = await fetch(signedUrl);
         if (!obj.ok) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
-        if (['leader', 'super'].includes(caller.role) && !proofDoc.viewedAt) {
+        if (!wantThumb && ['leader', 'super'].includes(caller.role) && !proofDoc.viewedAt) {
           try {
             await fsSet(env, 'ProofObjects', proofId, {
               viewedAt: new Date().toISOString(),
@@ -1602,8 +1602,11 @@ export default {
 
       // Super-admin proof storage statistics
       if (request.method === 'GET' && pathname === '/api/admin/proofs/stats') {
-        const guard = await requireSuperWithStepUp(request, env);
-        if (guard.error) return guard.error;
+        const auth = await authenticateCaller(request, env);
+        if (auth.error) return auth.error;
+        if (auth.caller.role !== 'super' || !auth.caller.mfaVerified) {
+          return jsonResponse({ ok: false, error: 'متاح للقائد الأعلى فقط.' }, 403, request, env);
+        }
         const proofDocs = await fsQuery(env, 'ProofObjects', [], 500);
         let viewed = 0;
         let totalBytes = 0;
