@@ -87,7 +87,8 @@ async function cloudinaryUpload(env, dataUri, publicId) {
   const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
   const apiKey = String(env.CLOUDINARY_API_KEY || '').trim();
   const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
-  const res = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/upload`, {
+  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/upload`;
+  const res = await fetch(url, {
     method: 'POST',
     headers: { Authorization: 'Basic ' + btoa(apiKey + ':' + apiSecret) },
     body: (() => {
@@ -104,7 +105,7 @@ async function cloudinaryUpload(env, dataUri, publicId) {
     json = JSON.parse(raw);
   } catch {}
   if (!res.ok || !json.public_id) {
-    throw new Error('HTTP ' + res.status + ' | ' + (json.error?.message || raw.slice(0, 300)));
+    throw new Error('HTTP ' + res.status + ' | URL: ' + url + ' | ' + (json.error?.message || raw.slice(0, 200)));
   }
   return json;
 }
