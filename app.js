@@ -5196,6 +5196,47 @@ async function vaultRememberPassword(username, role, name, password) {
 }
 window.vaultRememberPassword = vaultRememberPassword;
 
+async function vaultRenameUsername(oldUsername, newUsername) {
+    if (!isVaultCryptoSupported()) return false;
+    if (currentUserRole !== 'super') return false;
+    if (!vaultSessionKey || !vaultSessionSalt) return false;
+    const oldKey = String(oldUsername ?? '').trim().toLowerCase();
+    const newKey = String(newUsername ?? '').trim().toLowerCase();
+    if (!oldKey || !newKey || oldKey === newKey) return false;
+
+    const run = async () => {
+        if (!vaultSessionKey || !vaultSessionSalt) return false;
+        const idx = vaultEntries.findIndex(e => String(e.username || '').trim().toLowerCase() === oldKey);
+        if (idx < 0) return false;
+        const updatedEntry = {
+            username: newKey,
+            role: vaultEntries[idx].role,
+            name: vaultEntries[idx].name,
+            password: vaultEntries[idx].password,
+            updatedAt: new Date().toISOString()
+        };
+        const nextEntries = vaultEntries.slice();
+        nextEntries[idx] = updatedEntry;
+        await vaultEncryptAndSave(nextEntries);
+        vaultEntries = nextEntries;
+        if (vaultVisibleUsernames.has(oldKey)) {
+            vaultVisibleUsernames.delete(oldKey);
+            vaultVisibleUsernames.add(newKey);
+        }
+        vaultResetAutoLockTimer();
+        const tab = document.getElementById('super-tab-vault');
+        if (tab && tab.style.display !== 'none' && vaultSessionKey) {
+            renderVaultEntriesList();
+        }
+        return true;
+    };
+
+    const p = vaultWriteQueue.then(run, run);
+    vaultWriteQueue = p.catch(() => false);
+    return p;
+}
+window.vaultRenameUsername = vaultRenameUsername;
+
 async function vaultCopyText(text) {
     if (navigator.clipboard && navigator.clipboard.writeText) {
         try {
@@ -5679,6 +5720,28 @@ function renderVaultView() {
         card.appendChild(heading);
         card.appendChild(desc);
         card.appendChild(form);
+
+        if (!isFirstSetup) {
+            const forgotBtn = vaultMakeButton(
+                'نسيت باسورد الخزنة',
+                'width:100%; margin:12px 0 0 0; padding:9px 12px; border-radius:10px; border:1px solid rgba(229,149,121,0.4); background:transparent; color:var(--xmas-danger); font-size:12.5px; font-weight:700; cursor:pointer;',
+                async () => {
+                    const ok = await shineConfirm('مش هينفع نرجّع الباسورد. لو كملت، كل الحسابات اللي في الخزنة هتتمسح نهائياً.', {
+                        confirmText: 'مسح وإعادة الضبط',
+                        cancelText: 'إلغاء'
+                    });
+                    if (!ok) return;
+                    try {
+                        localStorage.removeItem(VAULT_STORAGE_KEY);
+                    } catch {}
+                    lockVault(false);
+                    triggerHaptic('warning');
+                    renderVaultView();
+                }
+            );
+            card.appendChild(forgotBtn);
+        }
+
         container.appendChild(card);
         return;
     }
@@ -5723,8 +5786,163 @@ function renderVaultView() {
         }
     );
 
+    const changePwdPanel = document.createElement('div');
+    changePwdPanel.id = 'vault-change-pwd-panel';
+    changePwdPanel.style.cssText = 'display:none; background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:right;';
+
+    const changePwdTitle = document.createElement('h4');
+    changePwdTitle.style.cssText = 'margin:0 0 8px 0; font-size:13.5px; color:var(--xmas-gold-text);';
+    changePwdTitle.textContent = 'تغيير باسورد الخزنة';
+
+    const changePwdForm = document.createElement('form');
+    changePwdForm.autocomplete = 'off';
+
+    const makePwdField = (placeholder, autocomplete) => {
+        const input = document.createElement('input');
+        input.type = 'password';
+        input.autocomplete = autocomplete;
+        input.placeholder = placeholder;
+        input.style.cssText = 'width:100%; margin-bottom:8px; padding:9px 11px; border-radius:9px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+        return input;
+    };
+
+    const currentPwdInput = makePwdField('باسورد الخزنة الحالي', 'current-password');
+    const newPwdInput = makePwdField('باسورد الخزنة الجديد (6 أحرف على الأقل)', 'new-password');
+    const confirmNewPwdInput = makePwdField('تأكيد باسورد الخزنة الجديد', 'new-password');
+
+    const changePwdErrEl = document.createElement('div');
+    changePwdErrEl.setAttribute('role', 'alert');
+    changePwdErrEl.style.cssText = 'display:none; color:var(--xmas-danger); font-size:12.5px; font-weight:700; margin-bottom:8px; text-align:center;';
+
+    const changePwdActions = document.createElement('div');
+    changePwdActions.style.cssText = 'display:flex; gap:8px;';
+
+    const changePwdSaveBtn = document.createElement('button');
+    changePwdSaveBtn.type = 'submit';
+    changePwdSaveBtn.textContent = 'حفظ الباسورد الجديد';
+    changePwdSaveBtn.style.cssText = 'flex:1; width:auto; margin:0; padding:9px 12px; border-radius:9px; border:none; background:var(--xmas-gold); color:#04120d; font-size:12.5px; font-weight:800; cursor:pointer;';
+
+    const resetChangePwdForm = () => {
+        currentPwdInput.value = '';
+        newPwdInput.value = '';
+        confirmNewPwdInput.value = '';
+        changePwdErrEl.textContent = '';
+        changePwdErrEl.style.display = 'none';
+    };
+
+    const changePwdCancelBtn = vaultMakeButton(
+        'إلغاء',
+        'width:auto; margin:0; padding:9px 14px; border-radius:9px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:12.5px; font-weight:700; cursor:pointer;',
+        () => {
+            vaultResetAutoLockTimer();
+            resetChangePwdForm();
+            changePwdPanel.style.display = 'none';
+        }
+    );
+
+    changePwdActions.appendChild(changePwdSaveBtn);
+    changePwdActions.appendChild(changePwdCancelBtn);
+    changePwdForm.appendChild(currentPwdInput);
+    changePwdForm.appendChild(newPwdInput);
+    changePwdForm.appendChild(confirmNewPwdInput);
+    changePwdForm.appendChild(changePwdErrEl);
+    changePwdForm.appendChild(changePwdActions);
+
+    changePwdForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!vaultSessionKey) return;
+        vaultResetAutoLockTimer();
+        changePwdErrEl.style.display = 'none';
+        changePwdErrEl.textContent = '';
+
+        const currentPwd = currentPwdInput.value || '';
+        const newPwd = newPwdInput.value || '';
+        const confirmNewPwd = confirmNewPwdInput.value || '';
+
+        if (!currentPwd) {
+            changePwdErrEl.textContent = 'باسورد الخزنة غلط';
+            changePwdErrEl.style.display = 'block';
+            triggerHaptic('error');
+            return;
+        }
+
+        changePwdSaveBtn.disabled = true;
+        try {
+            try {
+                await vaultDecryptWithPassword(currentPwd);
+            } catch {
+                currentPwdInput.value = '';
+                changePwdErrEl.textContent = 'باسورد الخزنة غلط';
+                changePwdErrEl.style.display = 'block';
+                triggerHaptic('error');
+                return;
+            }
+
+            if (newPwd.length < 6) {
+                changePwdErrEl.textContent = 'باسورد الخزنة لازم يكون 6 أحرف على الأقل.';
+                changePwdErrEl.style.display = 'block';
+                triggerHaptic('error');
+                return;
+            }
+            if (newPwd !== confirmNewPwd) {
+                changePwdErrEl.textContent = 'كلمتا المرور غير متطابقتين.';
+                changePwdErrEl.style.display = 'block';
+                triggerHaptic('error');
+                return;
+            }
+
+            const runRekey = async () => {
+                if (!vaultSessionKey || !vaultSessionSalt) return false;
+                const newSaltBytes = window.crypto.getRandomValues(new Uint8Array(16));
+                const newKey = await vaultDeriveKey(newPwd, newSaltBytes);
+                await vaultEncryptAndSave(vaultEntries, newKey, newSaltBytes);
+                vaultSessionKey = newKey;
+                vaultSessionSalt = newSaltBytes;
+                vaultResetAutoLockTimer();
+                return true;
+            };
+
+            const p = vaultWriteQueue.then(runRekey, runRekey);
+            vaultWriteQueue = p.catch(() => false);
+            const ok = await p;
+            if (ok) {
+                resetChangePwdForm();
+                changePwdPanel.style.display = 'none';
+                triggerHaptic('celebration');
+                vaultSetStatus('تم تغيير باسورد الخزنة', false);
+            }
+        } catch {
+            changePwdErrEl.textContent = 'تعذر تغيير باسورد الخزنة.';
+            changePwdErrEl.style.display = 'block';
+            triggerHaptic('error');
+        } finally {
+            changePwdSaveBtn.disabled = false;
+        }
+    });
+
+    changePwdPanel.appendChild(changePwdTitle);
+    changePwdPanel.appendChild(changePwdForm);
+
+    const changePwdBtn = vaultMakeButton(
+        'تغيير باسورد الخزنة',
+        'flex:1 1 160px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid rgba(198,166,107,0.45); background:rgba(198,166,107,0.12); color:var(--xmas-gold-text); font-size:12.5px; font-weight:700; cursor:pointer;',
+        () => {
+            vaultResetAutoLockTimer();
+            const isOpen = changePwdPanel.style.display !== 'none';
+            if (isOpen) {
+                resetChangePwdForm();
+                changePwdPanel.style.display = 'none';
+            } else {
+                resetChangePwdForm();
+                changePwdPanel.style.display = 'block';
+                currentPwdInput.focus();
+            }
+        }
+    );
+
     toolbar.appendChild(exportBtn);
     toolbar.appendChild(importBtn);
+    toolbar.appendChild(changePwdBtn);
     toolbar.appendChild(lockBtn);
     toolbar.appendChild(fileInput);
 
@@ -5752,6 +5970,7 @@ function renderVaultView() {
     listEl.id = 'vault-entries-list';
 
     container.appendChild(toolbar);
+    container.appendChild(changePwdPanel);
     container.appendChild(statusEl);
     container.appendChild(searchInput);
     container.appendChild(countEl);
@@ -6797,6 +7016,7 @@ window.renameChildAccount = async (childId, username, btn) => {
     try {
         const res = await shineApiRequest('/api/admin/users/rename', { method: 'POST', requireStepUp: true, body: { oldUsername: username, newUsername } });
         if (!res.ok || !res.data?.ok) { triggerHaptic('error'); return alert(res.data?.error || "تعذر تغيير اسم المستخدم."); }
+        await vaultRenameUsername(username, res.data?.username || newUsername);
         triggerHaptic('celebration');
         alert(`تم التغيير. الاسم الجديد: @${res.data.username}\nالطفل لازم يسجل دخول تاني بالاسم الجديد.`);
         if (input) input.value = '';
