@@ -7256,6 +7256,29 @@ if (publishLiveReleaseBtn) {
     });
 }
 
+let proofStorageStats = null;
+
+async function refreshProofStorageStats() {
+    const statsEl = document.getElementById('proof-storage-stats');
+    if (!statsEl) return null;
+    try {
+        const res = await shineApiRequest('/api/admin/proofs/stats', { method: 'GET' });
+        if (!res.ok || !res.data?.ok) {
+            throw new Error(res.data?.error || res.error || 'تعذر تحميل إحصائيات الصور.');
+        }
+        proofStorageStats = res.data;
+        const total = Number(res.data.total) || 0;
+        const viewed = Number(res.data.viewed) || 0;
+        const megabytes = (Number(res.data.totalBytes) || 0) / (1024 * 1024);
+        statsEl.innerHTML = `الصور الموجودة: ${total}<br>اتقرأت: ${viewed}<br>الحجم: ${megabytes.toFixed(1)} ميجابايت`;
+        return res.data;
+    } catch (e) {
+        proofStorageStats = null;
+        statsEl.textContent = e?.message || 'تعذر تحميل إحصائيات الصور.';
+        return null;
+    }
+}
+
 async function loadSuperUsage() {
     if (!superUsageContainer) return;
     superUsageContainer.innerHTML = SPINNER_HTML;
@@ -7458,10 +7481,45 @@ async function loadSuperUsage() {
                         : `نوع المخزن: <strong>${escapeHtml(backendLabel)}</strong> • الحد الأقصى للصورة: <strong>${escapeHtml(maxBytesText)}</strong> • الحصة اليومية للطفل: <strong>${dailyQuotaText}</strong> صور`}
                     <br>سجلات بانتظار التنظيف: <strong>${pendingDeleteImages}</strong>
                 </div>
+                <div class="usage-sub" style="line-height:1.8; margin-top:8px;">
+                    <div id="proof-storage-stats">جاري تحميل إحصائيات الصور...</div>
+                    <button type="button" id="purge-viewed-proofs-btn" style="width:auto; margin-top:8px; background:var(--xmas-danger); color:#f4efe2;">امسح الصور اللي اتقرأت</button>
+                    <div id="proof-storage-purge-result" style="margin-top:5px;"></div>
+                </div>
             </div>
         </div>`;
 
     superUsageContainer.innerHTML = html;
+    const purgeViewedProofsBtn = document.getElementById('purge-viewed-proofs-btn');
+    if (purgeViewedProofsBtn) {
+        purgeViewedProofsBtn.onclick = async () => {
+            let stats = proofStorageStats;
+            if (!stats) stats = await refreshProofStorageStats();
+            if (!stats) return;
+            const viewed = Number(stats.viewed) || 0;
+            if (!(await shineConfirm(`هيتحذف عدد ${viewed} صورة من التخزين نهائياً. متأكد؟`))) return;
+            const resultEl = document.getElementById('proof-storage-purge-result');
+            setButtonLoading(purgeViewedProofsBtn, true, 'جاري المسح...');
+            if (resultEl) resultEl.textContent = '';
+            try {
+                const res = await shineApiRequest('/api/admin/proofs/purge', {
+                    method: 'POST',
+                    requireStepUp: true,
+                    body: { mode: 'viewed' }
+                });
+                if (!res.ok || !res.data?.ok) {
+                    throw new Error(res.data?.error || res.error || 'تعذر مسح الصور.');
+                }
+                await refreshProofStorageStats();
+                if (resultEl) resultEl.textContent = `اتمسح ${Number(res.data.deleted) || 0} صورة`;
+            } catch (e) {
+                if (resultEl) resultEl.textContent = e?.message || 'تعذر مسح الصور.';
+            } finally {
+                setButtonLoading(purgeViewedProofsBtn, false);
+            }
+        };
+    }
+    await refreshProofStorageStats();
 }
 
 if (refreshUsageBtn) {

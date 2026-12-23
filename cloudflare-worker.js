@@ -13,6 +13,10 @@
  *   CLOUDINARY_API_KEY             -> Cloudinary API key
  *   CLOUDINARY_API_SECRET          -> Cloudinary API secret
  *
+ * Admin proof maintenance routes (super + step-up):
+ *   GET /api/admin/proofs/stats
+ *   POST /api/admin/proofs/purge
+ *
  * Optional Environment Variables:
  *   FIREBASE_PROJECT_ID            -> Defaults to service account project_id (or "shine-test-project")
  *   FIREBASE_AUTH_DOMAIN / FIREBASE_STORAGE_BUCKET / FIREBASE_MESSAGING_SENDER_ID / FIREBASE_APP_ID / FIREBASE_VAPID_KEY
@@ -108,6 +112,29 @@ async function cloudinaryUpload(env, dataUri, publicId) {
     throw new Error('HTTP ' + res.status + ' | URL: ' + url + ' | ' + (json.error?.message || raw.slice(0, 200)));
   }
   return json;
+}
+
+async function cloudinaryDestroy(env, publicId, format) {
+  const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
+  const apiKey = String(env.CLOUDINARY_API_KEY || '').trim();
+  const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
+  const url = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/destroy`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { Authorization: 'Basic ' + btoa(apiKey + ':' + apiSecret) },
+    body: (() => {
+      const fd = new FormData();
+      fd.append('public_id', publicId);
+      fd.append('type', 'authenticated');
+      return fd;
+    })()
+  });
+  const raw = await res.text();
+  let json = {};
+  try {
+    json = JSON.parse(raw);
+  } catch {}
+  return json.result;
 }
 
 async function cloudinarySignedUrl(env, publicId, format, version) {
@@ -1555,6 +1582,14 @@ export default {
         const signedUrl = await cloudinarySignedUrl(env, targetKey, targetFormat, targetVersion);
         const obj = await fetch(signedUrl);
         if (!obj.ok) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
+        if (['leader', 'super'].includes(caller.role) && !proofDoc.viewedAt) {
+          try {
+            await fsSet(env, 'ProofObjects', proofId, {
+              viewedAt: new Date().toISOString(),
+              viewedBy: caller.uid
+            }, true);
+          } catch {}
+        }
         return new Response(obj.body, {
           status: 200,
           headers: buildSecurityAndCorsHeaders(request, env, {
@@ -1563,6 +1598,84 @@ export default {
             'Cache-Control': 'private, no-store, no-cache'
           })
         });
+      }
+
+      // Super-admin proof storage statistics
+      if (request.method === 'GET' && pathname === '/api/admin/proofs/stats') {
+        const guard = await requireSuperWithStepUp(request, env);
+        if (guard.error) return guard.error;
+        const proofDocs = await fsQuery(env, 'ProofObjects', [], 500);
+        let viewed = 0;
+        let totalBytes = 0;
+        let viewedBytes = 0;
+        let oldestCreatedAt = null;
+        let oldestCreatedAtMs = Infinity;
+        for (const proof of proofDocs) {
+          const bytes = Number(proof.bytes) || 0;
+          totalBytes += bytes;
+          if (proof.viewedAt !== undefined && proof.viewedAt !== null) {
+            viewed++;
+            viewedBytes += bytes;
+          }
+          const createdAtMs = proof.createdAt ? new Date(proof.createdAt).getTime() : NaN;
+          if (Number.isFinite(createdAtMs) && createdAtMs < oldestCreatedAtMs) {
+            oldestCreatedAtMs = createdAtMs;
+            oldestCreatedAt = proof.createdAt;
+          }
+        }
+        return jsonResponse({
+          ok: true,
+          total: proofDocs.length,
+          viewed,
+          unviewed: proofDocs.length - viewed,
+          totalBytes,
+          viewedBytes,
+          oldestCreatedAt
+        }, 200, request, env);
+      }
+
+      // Permanently purge proof images selected by the super admin
+      if (request.method === 'POST' && pathname === '/api/admin/proofs/purge') {
+        const body = (await readJsonBody(request, 4096)) || {};
+        const guard = await requireSuperWithStepUp(request, env, body);
+        if (guard.error) return guard.error;
+        if (!['viewed', 'olderThanDays'].includes(body.mode)) {
+          return jsonResponse({ ok: false, error: 'بيانات غير صالحة.' }, 400, request, env);
+        }
+        const retentionDays = Math.min(90, Math.max(1, Number(body.retentionDays) || 14));
+        const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+        const proofDocs = await fsQuery(env, 'ProofObjects', [], 500);
+        const selected = proofDocs.filter(proof => {
+          if (body.mode === 'viewed') return proof.viewedAt !== undefined && proof.viewedAt !== null;
+          const createdAtMs = proof.createdAt ? new Date(proof.createdAt).getTime() : NaN;
+          return Number.isFinite(createdAtMs) && createdAtMs < cutoffMs;
+        });
+        let deleted = 0;
+        let failed = 0;
+        let bytesFreed = 0;
+        for (const proof of selected) {
+          try {
+            const objectResult = await cloudinaryDestroy(env, proof.objectKey, proof.format);
+            if (!['ok', 'not found'].includes(objectResult)) throw new Error('Cloudinary deletion failed');
+            if (proof.thumbKey && proof.thumbKey !== proof.objectKey) {
+              const thumbResult = await cloudinaryDestroy(env, proof.thumbKey, proof.thumbFormat);
+              if (!['ok', 'not found'].includes(thumbResult)) throw new Error('Cloudinary deletion failed');
+            }
+            await fsDelete(env, 'ProofObjects', proof.proofId || proof.id);
+            deleted++;
+            bytesFreed += Number(proof.bytes) || 0;
+          } catch {
+            failed++;
+          }
+        }
+        await writeAuditLog(env, 'proofs_purged', {
+          actorUid: guard.caller.uid,
+          mode: body.mode,
+          deleted,
+          failed,
+          bytesFreed
+        });
+        return jsonResponse({ ok: true, deleted, failed, bytesFreed }, 200, request, env);
       }
 
       // Dry-run image retention cleanup (deletes nothing!)
