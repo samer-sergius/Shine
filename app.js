@@ -7256,8 +7256,6 @@ if (publishLiveReleaseBtn) {
     });
 }
 
-let proofStorageStats = null;
-
 async function refreshProofStorageStats() {
     const statsEl = document.getElementById('proof-storage-stats');
     if (!statsEl) return null;
@@ -7266,14 +7264,12 @@ async function refreshProofStorageStats() {
         if (!res.ok || !res.data?.ok) {
             throw new Error(res.data?.error || res.error || 'تعذر تحميل إحصائيات الصور.');
         }
-        proofStorageStats = res.data;
         const total = Number(res.data.total) || 0;
         const viewed = Number(res.data.viewed) || 0;
         const megabytes = (Number(res.data.totalBytes) || 0) / (1024 * 1024);
         statsEl.innerHTML = `الصور الموجودة: ${total}<br>اتقرأت: ${viewed}<br>الحجم: ${megabytes.toFixed(1)} ميجابايت`;
         return res.data;
     } catch (e) {
-        proofStorageStats = null;
         statsEl.textContent = e?.message || 'تعذر تحميل إحصائيات الصور.';
         return null;
     }
@@ -7493,8 +7489,7 @@ async function loadSuperUsage() {
     const purgeViewedProofsBtn = document.getElementById('purge-viewed-proofs-btn');
     if (purgeViewedProofsBtn) {
         purgeViewedProofsBtn.onclick = async () => {
-            let stats = proofStorageStats;
-            if (!stats) stats = await refreshProofStorageStats();
+            const stats = await refreshProofStorageStats();
             if (!stats) return;
             const viewed = Number(stats.viewed) || 0;
             if (!(await shineConfirm(`هيتحذف عدد ${viewed} صورة من التخزين نهائياً. متأكد؟`))) return;
