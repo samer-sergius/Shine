@@ -1501,6 +1501,46 @@ export default {
                 console.error('Automatic proof metadata cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
               }
             }
+            try {
+              const deleteCutoffMs = Date.now() - 7 * 24 * 60 * 60 * 1000;
+              const deleteCutoffIso = new Date(deleteCutoffMs).toISOString();
+              const staleDeletedProofs = await fsQuery(env, 'ProofObjects', [
+                { field: 'deletedAt', op: 'LESS_THAN', value: deleteCutoffIso }
+              ], 50, { field: 'deletedAt', direction: 'ASCENDING' });
+              for (const staleProof of staleDeletedProofs) {
+                const deletedAtMs = staleProof.deletedAt ? new Date(staleProof.deletedAt).getTime() : NaN;
+                if (!Number.isFinite(deletedAtMs) || deletedAtMs >= deleteCutoffMs) continue;
+                const staleDocId = staleProof.proofId || staleProof.id;
+                if (!staleDocId) continue;
+                try {
+                  await fsDelete(env, 'ProofObjects', staleDocId);
+                } catch (delErr) {
+                  console.error('Automatic proof record deletion failed:', staleDocId, delErr?.message || delErr);
+                }
+              }
+            } catch (delCleanupErr) {
+              console.error('Automatic proof records cleanup failed:', delCleanupErr?.message || delCleanupErr);
+            }
+            try {
+              const quotaCutoffDate = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+              const staleQuotas = await fsQuery(env, 'ProofUploadQuotas', [
+                { field: 'date', op: 'LESS_THAN', value: quotaCutoffDate }
+              ], 100, { field: 'date', direction: 'ASCENDING' });
+              let deletedQuotaCount = 0;
+              for (const quota of staleQuotas) {
+                if (deletedQuotaCount >= 100) break;
+                if (typeof quota.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(quota.date) || quota.date >= quotaCutoffDate) continue;
+                if (!quota.id) continue;
+                deletedQuotaCount++;
+                try {
+                  await fsDelete(env, 'ProofUploadQuotas', quota.id);
+                } catch (quotaDelErr) {
+                  console.error('Automatic proof quota deletion failed:', quota.id, quotaDelErr?.message || quotaDelErr);
+                }
+              }
+            } catch (quotaCleanupErr) {
+              console.error('Automatic proof quotas cleanup failed:', quotaCleanupErr?.message || quotaCleanupErr);
+            }
             await fsSet(env, 'Settings', 'ProofMaintenance', { lastCleanupAt: new Date().toISOString() }, true);
           }
         } catch (cleanupErr) {
