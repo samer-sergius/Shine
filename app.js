@@ -3691,7 +3691,7 @@ if (photoInput) {
                 scannerPreviewImg.style.display = 'block';
             }
             if (scannerSizeInfo) {
-                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
+                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${escapeHtml(newKb)} KB</strong> (بدل ${escapeHtml(origKb)} KB — وفرت ${escapeHtml(savedPct)}%)`;
             }
             triggerHaptic('scan');
             openChildProofPreview();
@@ -4754,7 +4754,7 @@ async function loadPendingTasks() {
                 const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
                 const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
                 const proofImgHtml = data.proofKey
-                    ? `<div role="button" tabindex="0" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
+                    ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="openProofImageLightbox(this.dataset.proofKey, true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                     : (data.photoURL
                         ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                         : '');
@@ -5523,7 +5523,7 @@ async function loadSuperPendingTasks() {
             const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
             const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
             const proofImgHtml = data.proofKey
-                ? `<div role="button" tabindex="0" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
+                ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="openProofImageLightbox(this.dataset.proofKey, true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                 : (data.photoURL
                     ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                     : '');
