@@ -3637,7 +3637,6 @@ async function loadChildTasks() {
 }
 
 let preprocessedScanFile = null;
-let lastPreviewObjectUrl = null;
 let proofUploadInProgress = false;
 
 const scannerStatus = document.getElementById('scanner-status');
@@ -3649,12 +3648,9 @@ function closeTaskModalCleanly() {
     closeShineModal(taskModal, () => {
         if (photoInput) photoInput.value = '';
         preprocessedScanFile = null;
-        if (lastPreviewObjectUrl) {
-            try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
-            lastPreviewObjectUrl = null;
-        }
         if (scannerStatus) scannerStatus.style.display = 'none';
         if (scannerPreviewImg) {
+            try { URL.revokeObjectURL(scannerPreviewImg.src); } catch {}
             scannerPreviewImg.removeAttribute('src');
             scannerPreviewImg.style.display = 'none';
         }
@@ -3667,11 +3663,11 @@ if (photoInput) {
         if (!file) return;
         closeChildProofPreview();
         preprocessedScanFile = null;
-        if (lastPreviewObjectUrl) {
-            try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
-            lastPreviewObjectUrl = null;
+        if (scannerPreviewImg) {
+            try { URL.revokeObjectURL(scannerPreviewImg.src); } catch {}
+            scannerPreviewImg.removeAttribute('src');
+            scannerPreviewImg.style.display = 'none';
         }
-        if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
 
         if (scannerStatus && scannerSizeInfo) {
             scannerStatus.style.display = 'block';
@@ -3686,8 +3682,7 @@ if (photoInput) {
             const savedPct = file.size > 0 ? Math.max(0, Math.round(((file.size - scanned.size) / file.size) * 100)) : 0;
 
             if (scannerPreviewImg) {
-                lastPreviewObjectUrl = URL.createObjectURL(scanned);
-                scannerPreviewImg.src = lastPreviewObjectUrl;
+                scannerPreviewImg.src = URL.createObjectURL(scanned);
                 scannerPreviewImg.style.display = 'block';
             }
             if (scannerSizeInfo) {
@@ -3699,8 +3694,7 @@ if (photoInput) {
             preprocessedScanFile = file;
             if (scannerSizeInfo) scannerSizeInfo.innerHTML = `جاهز للرفع ${shineIcon('check')}`;
             if (scannerPreviewImg) {
-                lastPreviewObjectUrl = URL.createObjectURL(file);
-                scannerPreviewImg.src = lastPreviewObjectUrl;
+                scannerPreviewImg.src = URL.createObjectURL(file);
                 scannerPreviewImg.style.display = 'block';
             }
             openChildProofPreview();
@@ -3750,11 +3744,17 @@ function blobToBase64(blob) {
 let childProofPreview = null;
 
 function closeChildProofPreview() {
-    if (childProofPreview) childProofPreview.style.display = 'none';
+    if (!childProofPreview) return;
+    childProofPreview.style.display = 'none';
+    const previewImg = childProofPreview.querySelector('#proof-upload-preview-img');
+    if (previewImg) {
+        try { URL.revokeObjectURL(previewImg.src); } catch {}
+        previewImg.removeAttribute('src');
+    }
 }
 
 function openChildProofPreview() {
-    if (!preprocessedScanFile || !lastPreviewObjectUrl) return;
+    if (!preprocessedScanFile) return;
     if (!childProofPreview) {
         childProofPreview = document.createElement('div');
         childProofPreview.id = 'proof-upload-preview';
@@ -3774,7 +3774,7 @@ function openChildProofPreview() {
         });
     }
     const previewImg = childProofPreview.querySelector('#proof-upload-preview-img');
-    if (previewImg) previewImg.src = lastPreviewObjectUrl;
+    if (previewImg) previewImg.src = URL.createObjectURL(preprocessedScanFile);
     childProofPreview.style.display = 'flex';
 }
 
