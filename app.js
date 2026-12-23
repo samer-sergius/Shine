@@ -1523,7 +1523,9 @@ function enhanceHandwritingContrast(ctx, width, height) {
     }
 }
 
-async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 160 * 1024) {
+const proofScanPreviewCanvases = new WeakMap();
+
+async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 100 * 1024) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
     try {
         const img = await new Promise((resolve, reject) => {
@@ -1573,7 +1575,9 @@ async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 160 * 102
         if (!bestBlob) return file;
 
         const baseName = file.name ? file.name.replace(/\.[^/.]+$/, '') : 'proof';
-        return new File([bestBlob], `${baseName}_scan.${bestExt}`, { type: bestType });
+        const processedFile = new File([bestBlob], `${baseName}_scan.${bestExt}`, { type: bestType });
+        proofScanPreviewCanvases.set(processedFile, canvas);
+        return processedFile;
     } catch (e) {
         console.warn("Smart scan fallback to original:", e.message || e);
         return file;
@@ -3637,40 +3641,73 @@ async function loadChildTasks() {
 }
 
 let preprocessedScanFile = null;
-let lastPreviewObjectUrl = null;
+let proofUploadInProgress = false;
 
 const scannerStatus = document.getElementById('scanner-status');
 const scannerPreviewImg = document.getElementById('scanner-preview-img');
 const scannerSizeInfo = document.getElementById('scanner-size-info');
+let scannerPreviewCanvas = null;
+
+function getScannerPreviewCanvas() {
+    if (!scannerPreviewCanvas && scannerPreviewImg) {
+        scannerPreviewCanvas = document.createElement('canvas');
+        scannerPreviewCanvas.style.cssText = 'max-width:100%; max-height:240px; border-radius:8px; border:1px solid var(--border-input); object-fit:contain; background:#04120d; margin:6px auto; display:none;';
+        scannerPreviewImg.before(scannerPreviewCanvas);
+        scannerPreviewImg.style.display = 'none';
+    }
+    return scannerPreviewCanvas;
+}
+
+async function renderProofPreview(file, canvas) {
+    if (!canvas) return;
+    const sourceCanvas = proofScanPreviewCanvases.get(file);
+    if (sourceCanvas) {
+        canvas.width = sourceCanvas.width;
+        canvas.height = sourceCanvas.height;
+        canvas.getContext('2d').drawImage(sourceCanvas, 0, 0);
+    } else {
+        if (typeof createImageBitmap !== 'function') throw new Error('معاينة الصورة غير مدعومة على هذا الجهاز.');
+        const bitmap = await createImageBitmap(file);
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext('2d').drawImage(bitmap, 0, 0);
+        bitmap.close?.();
+    }
+    canvas.style.display = 'block';
+}
 
 function closeTaskModalCleanly() {
+    closeChildProofPreview();
     closeShineModal(taskModal, () => {
         if (photoInput) photoInput.value = '';
         preprocessedScanFile = null;
-        if (lastPreviewObjectUrl) {
-            try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
-            lastPreviewObjectUrl = null;
-        }
         if (scannerStatus) scannerStatus.style.display = 'none';
         if (scannerPreviewImg) {
             scannerPreviewImg.removeAttribute('src');
             scannerPreviewImg.style.display = 'none';
+        }
+        if (scannerPreviewCanvas) {
+            scannerPreviewCanvas.width = 0;
+            scannerPreviewCanvas.height = 0;
+            scannerPreviewCanvas.style.display = 'none';
         }
     });
 }
 
 if (photoInput) {
     photoInput.addEventListener('change', async () => {
-        preprocessedScanFile = null;
-        if (lastPreviewObjectUrl) {
-            try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
-            lastPreviewObjectUrl = null;
-        }
-        if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
         const file = photoInput.files && photoInput.files[0];
-        if (!file) {
-            if (scannerStatus) scannerStatus.style.display = 'none';
-            return;
+        if (!file) return;
+        closeChildProofPreview();
+        preprocessedScanFile = null;
+        if (scannerPreviewImg) {
+            scannerPreviewImg.removeAttribute('src');
+            scannerPreviewImg.style.display = 'none';
+        }
+        if (scannerPreviewCanvas) {
+            scannerPreviewCanvas.width = 0;
+            scannerPreviewCanvas.height = 0;
+            scannerPreviewCanvas.style.display = 'none';
         }
 
         if (scannerStatus && scannerSizeInfo) {
@@ -3685,17 +3722,21 @@ if (photoInput) {
             const newKb = Math.round(scanned.size / 1024);
             const savedPct = file.size > 0 ? Math.max(0, Math.round(((file.size - scanned.size) / file.size) * 100)) : 0;
 
-            if (scannerPreviewImg) {
-                lastPreviewObjectUrl = URL.createObjectURL(scanned);
-                scannerPreviewImg.src = lastPreviewObjectUrl;
-                scannerPreviewImg.style.display = 'block';
-            }
+            await renderProofPreview(scanned, getScannerPreviewCanvas());
             if (scannerSizeInfo) {
-                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
+                scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${escapeHtml(newKb)} KB</strong> (بدل ${escapeHtml(origKb)} KB — وفرت ${escapeHtml(savedPct)}%)`;
             }
             triggerHaptic('scan');
+            await openChildProofPreview();
         } catch {
+            preprocessedScanFile = file;
             if (scannerSizeInfo) scannerSizeInfo.innerHTML = `جاهز للرفع ${shineIcon('check')}`;
+            try {
+                await renderProofPreview(file, getScannerPreviewCanvas());
+                await openChildProofPreview();
+            } catch (previewErr) {
+                alert(previewErr?.message || 'تعذر معاينة الصورة.');
+            }
         }
     });
 }
@@ -3739,48 +3780,60 @@ function blobToBase64(blob) {
     });
 }
 
-async function createProofThumbnailBase64(fileOrBlob, maxDim = 420) {
-    try {
-        const img = await new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(fileOrBlob);
-            const image = new Image();
-            image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-            image.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
-            image.src = url;
-        });
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        const thumbBlob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.68));
-        if (!thumbBlob || thumbBlob.size > 75 * 1024) return '';
-        return await blobToBase64(thumbBlob);
-    } catch {
-        return '';
+let childProofPreview = null;
+
+function closeChildProofPreview() {
+    if (!childProofPreview) return;
+    childProofPreview.style.display = 'none';
+    const previewCanvas = childProofPreview.querySelector('#proof-upload-preview-canvas');
+    if (previewCanvas) {
+        previewCanvas.width = 0;
+        previewCanvas.height = 0;
     }
 }
 
-submitTaskBtn.addEventListener('click', async () => {
-    if (submitTaskBtn.disabled) return;
+async function openChildProofPreview() {
+    if (!preprocessedScanFile) return;
+    if (!childProofPreview) {
+        childProofPreview = document.createElement('div');
+        childProofPreview.id = 'proof-upload-preview';
+        childProofPreview.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(4, 18, 13, 0.96); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:calc(20px + env(safe-area-inset-top, 0px)) 18px calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;';
+        childProofPreview.innerHTML = `
+            <canvas id="proof-upload-preview-canvas" aria-label="معاينة صورة الإثبات" style="max-width:100%; max-height:calc(100% - 100px); object-fit:contain; border-radius:12px;"></canvas>
+            <div style="display:flex; width:100%; max-width:420px; gap:10px;">
+                <button id="proof-upload-send-btn" type="button" style="flex:1; background:var(--xmas-green); color:#f4efe2;">إرسال</button>
+                <button id="proof-upload-change-btn" type="button" style="flex:1; background:var(--btn-secondary-bg); color:var(--btn-secondary-text);">تغيير الصورة</button>
+            </div>`;
+        document.body.appendChild(childProofPreview);
+        childProofPreview.querySelector('#proof-upload-send-btn').addEventListener('click', sendPreprocessedProof);
+        childProofPreview.querySelector('#proof-upload-change-btn').addEventListener('click', () => {
+            if (!photoInput || proofUploadInProgress) return;
+            photoInput.value = '';
+            photoInput.click();
+        });
+    }
+    const previewCanvas = childProofPreview.querySelector('#proof-upload-preview-canvas');
+    await renderProofPreview(preprocessedScanFile, previewCanvas);
+    childProofPreview.style.display = 'flex';
+}
+
+async function sendPreprocessedProof() {
+    if (proofUploadInProgress) return;
+    const sendBtn = childProofPreview?.querySelector('#proof-upload-send-btn');
     const file = preprocessedScanFile || (photoInput.files && photoInput.files[0]);
     if (!file) { triggerHaptic('error'); return alert("لازم ترفع صورة!"); }
-    setButtonLoading(submitTaskBtn, true, "جاري إرسال الصورة للقائد...");
+    proofUploadInProgress = true;
+    setButtonLoading(sendBtn, true, "جاري إرسال الصورة للقائد...");
     try {
         const statusOk = await refreshProofUploadBanner();
         if (!statusOk) throw new Error("التخزين الخاص غير مهيأ على الخادم.");
 
         const finalFile = preprocessedScanFile ? preprocessedScanFile : await smartScanDocument(file);
-        const [imageBase64, thumbBase64] = await Promise.all([
-            blobToBase64(finalFile),
-            createProofThumbnailBase64(finalFile)
-        ]);
+        const imageBase64 = await blobToBase64(finalFile);
 
         const uploadRes = await shineApiRequest('/api/proofs/upload', {
             method: 'POST',
-            body: { imageBase64, thumbBase64 }
+            body: { imageBase64 }
         });
         if (!uploadRes.ok || !uploadRes.data?.proofKey) {
             throw new Error(uploadRes.data?.error || "فشل رفع الصورة إلى التخزين الخاص");
@@ -3806,8 +3859,15 @@ submitTaskBtn.addEventListener('click', async () => {
         ShineAudio.playErrorTone();
         alert("حصل خطأ: " + (error?.message || "تعذر الرفع"));
     } finally {
-        setButtonLoading(submitTaskBtn, false);
+        proofUploadInProgress = false;
+        setButtonLoading(sendBtn, false);
     }
+}
+
+submitTaskBtn.addEventListener('click', () => {
+    if (submitTaskBtn.disabled) return;
+    if (!preprocessedScanFile) { triggerHaptic('error'); return alert("لازم ترفع صورة!"); }
+    openChildProofPreview().catch(e => alert(e?.message || 'تعذر معاينة الصورة.'));
 });
 
 storeBtn.addEventListener('click', async () => {
@@ -4733,7 +4793,7 @@ async function loadPendingTasks() {
                 const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
                 const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
                 const proofImgHtml = data.proofKey
-                    ? `<img data-proof-key="${escapeHtml(data.proofKey)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; min-height:80px;">`
+                    ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="openProofImageLightbox(this.dataset.proofKey, true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                     : (data.photoURL
                         ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                         : '');
@@ -4749,7 +4809,6 @@ async function loadPendingTasks() {
             }
         });
         if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
-        else hydrateProofImages(pendingList).catch(() => {});
         const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
         if (leaderHubBadge) {
             leaderHubBadge.innerText = count;
@@ -5503,7 +5562,7 @@ async function loadSuperPendingTasks() {
             const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
             const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
             const proofImgHtml = data.proofKey
-                ? `<img data-proof-key="${escapeHtml(data.proofKey)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; min-height:80px;">`
+                ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="openProofImageLightbox(this.dataset.proofKey, true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                 : (data.photoURL
                     ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                     : '');
@@ -5518,7 +5577,6 @@ async function loadSuperPendingTasks() {
             superPendingList.appendChild(card);
         });
         if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
-        else hydrateProofImages(superPendingList).catch(() => {});
         const superHubBadge = document.getElementById('super-pending-hub-badge');
         if (superHubBadge) {
             superHubBadge.innerText = count;
@@ -7256,6 +7314,112 @@ if (publishLiveReleaseBtn) {
     });
 }
 
+async function refreshProofStorageStats() {
+    const statsEl = document.getElementById('proof-storage-stats');
+    if (!statsEl) return null;
+    try {
+        const res = await shineApiRequest('/api/admin/proofs/stats', { method: 'GET' });
+        if (!res.ok || !res.data?.ok) {
+            throw new Error(res.data?.error || res.error || 'تعذر تحميل إحصائيات الصور.');
+        }
+        const total = Number(res.data.total) || 0;
+        const viewed = Number(res.data.viewed) || 0;
+        const megabytes = (Number(res.data.totalBytes) || 0) / (1024 * 1024);
+        statsEl.innerHTML = `الصور الموجودة: ${total}<br>اتقرأت: ${viewed}<br>الحجم: ${megabytes.toFixed(1)} ميجابايت`;
+        return res.data;
+    } catch (e) {
+        statsEl.textContent = e?.message || 'تعذر تحميل إحصائيات الصور.';
+        return null;
+    }
+}
+
+async function refreshProofAdminRecords() {
+    const listEl = document.getElementById('proof-admin-list');
+    const creditsEl = document.getElementById('proof-cloudinary-credits');
+    const staleCountEl = document.getElementById('proof-stale-count');
+    if (!listEl || !creditsEl || !staleCountEl) return;
+
+    const [listResult, usageResult] = await Promise.allSettled([
+        shineApiRequest('/api/admin/proofs/list', { method: 'GET' }),
+        shineApiRequest('/api/admin/proofs/usage', { method: 'GET' })
+    ]);
+
+    if (listResult.status === 'fulfilled' && listResult.value.ok && listResult.value.data?.ok) {
+        const items = Array.isArray(listResult.value.data.items) ? listResult.value.data.items : [];
+        items.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        const newest = items.slice(0, 20);
+        const staleCutoff = Date.now() - 25 * 24 * 60 * 60 * 1000;
+        const staleCount = newest.filter(item =>
+            !item.viewed && !item.deleted && toMillis(item.createdAt) > 0 && toMillis(item.createdAt) < staleCutoff
+        ).length;
+        staleCountEl.textContent = staleCount
+            ? `فيه ${staleCount} صورة عدّى عليها ٢٥ يوم ومحدش فتحها`
+            : '';
+        staleCountEl.style.display = staleCount ? 'block' : 'none';
+        listEl.innerHTML = newest.length ? newest.map(item => {
+            const createdAtMs = toMillis(item.createdAt);
+            const stale = !item.viewed && !item.deleted && createdAtMs > 0 && createdAtMs < staleCutoff;
+            const status = item.deleted ? 'اتمسحت' : (item.viewed ? 'اتقرأت' : 'جديدة');
+            const deleteButton = item.deleted
+                ? ''
+                : `<button type="button" class="proof-admin-delete-btn" data-proof-id="${escapeHtml(item.proofId)}" style="width:auto; padding:5px 9px; background:var(--xmas-danger); color:#f4efe2;">مسح</button>`;
+            return `
+                <div class="mini-task" style="flex-direction:column; align-items:stretch; gap:5px;">
+                    <strong>${escapeHtml(item.childName || 'طفل')} — ${escapeHtml(item.team || 'بدون فريق')}</strong>
+                    <small>${escapeHtml(getDateStr(item.createdAt) || 'غير محدد')} • ${(Number(item.bytes) / 1024 || 0).toFixed(1)} KB</small>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <span>${status === 'اتمسحت' ? 'اتمسحت' : status}</span>
+                        ${deleteButton}
+                    </div>
+                    ${stale ? '<strong style="color:var(--xmas-danger);">محدش فتحها — هتتمسح يوم ٣٠</strong>' : ''}
+                </div>`;
+        }).join('') : '<div class="empty-state">لا توجد صور إثبات مسجلة.</div>';
+        listEl.querySelectorAll('.proof-admin-delete-btn').forEach(button => {
+            button.addEventListener('click', () => deleteProofRecord(button));
+        });
+    } else {
+        const failure = listResult.status === 'fulfilled'
+            ? listResult.value.data?.error || 'تعذر تحميل قائمة الصور.'
+            : listResult.reason?.message || 'تعذر تحميل قائمة الصور.';
+        staleCountEl.style.display = 'none';
+        listEl.textContent = failure;
+    }
+
+    if (usageResult.status === 'fulfilled' && usageResult.value.ok && usageResult.value.data?.ok) {
+        const credits = usageResult.value.data.credits || {};
+        const used = credits.used;
+        const limit = credits.limit;
+        const nearlyDepleted = Number(limit) > 0 && Number(used) > Number(limit) * 0.8;
+        creditsEl.textContent = `الكريدت: ${used ?? '-'} من ${limit ?? '-'}${nearlyDepleted ? ' — قربت تخلص' : ''}`;
+        creditsEl.style.color = nearlyDepleted ? 'var(--xmas-danger)' : '';
+    } else {
+        creditsEl.textContent = usageResult.status === 'fulfilled'
+            ? usageResult.value.data?.error || 'تعذر تحميل رصيد Cloudinary.'
+            : usageResult.reason?.message || 'تعذر تحميل رصيد Cloudinary.';
+    }
+}
+
+async function deleteProofRecord(button) {
+    if (!button || button.disabled) return;
+    if (!(await shineConfirm('هيتمسح نهائياً. متأكد؟'))) return;
+    setButtonLoading(button, true, 'جاري المسح...');
+    try {
+        const res = await shineApiRequest('/api/admin/proofs/purge', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { proofIds: [button.dataset.proofId] }
+        });
+        if (!res.ok || !res.data?.ok) {
+            throw new Error(res.data?.error || 'تعذر مسح الصورة.');
+        }
+        await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
+    } catch (e) {
+        alert(e?.message || 'تعذر مسح الصورة.');
+    } finally {
+        setButtonLoading(button, false);
+    }
+}
+
 async function loadSuperUsage() {
     if (!superUsageContainer) return;
     superUsageContainer.innerHTML = SPINNER_HTML;
@@ -7458,10 +7622,47 @@ async function loadSuperUsage() {
                         : `نوع المخزن: <strong>${escapeHtml(backendLabel)}</strong> • الحد الأقصى للصورة: <strong>${escapeHtml(maxBytesText)}</strong> • الحصة اليومية للطفل: <strong>${dailyQuotaText}</strong> صور`}
                     <br>سجلات بانتظار التنظيف: <strong>${pendingDeleteImages}</strong>
                 </div>
+                <div class="usage-sub" style="line-height:1.8; margin-top:8px;">
+                    <div id="proof-storage-stats">جاري تحميل إحصائيات الصور...</div>
+                    <button type="button" id="purge-viewed-proofs-btn" style="width:auto; margin-top:8px; background:var(--xmas-danger); color:#f4efe2;">امسح الصور اللي اتقرأت</button>
+                    <div id="proof-storage-purge-result" style="margin-top:5px;"></div>
+                    <div id="proof-cloudinary-credits" style="margin-top:10px;">جاري تحميل رصيد Cloudinary...</div>
+                    <div id="proof-stale-count" style="display:none; color:var(--xmas-danger); margin-top:8px;"></div>
+                    <div id="proof-admin-list" style="margin-top:8px;">جاري تحميل قائمة الصور...</div>
+                </div>
             </div>
         </div>`;
 
     superUsageContainer.innerHTML = html;
+    const purgeViewedProofsBtn = document.getElementById('purge-viewed-proofs-btn');
+    if (purgeViewedProofsBtn) {
+        purgeViewedProofsBtn.onclick = async () => {
+            const stats = await refreshProofStorageStats();
+            if (!stats) return;
+            const viewed = Number(stats.viewed) || 0;
+            if (!(await shineConfirm(`هيتحذف عدد ${viewed} صورة من التخزين نهائياً. متأكد؟`))) return;
+            const resultEl = document.getElementById('proof-storage-purge-result');
+            setButtonLoading(purgeViewedProofsBtn, true, 'جاري المسح...');
+            if (resultEl) resultEl.textContent = '';
+            try {
+                const res = await shineApiRequest('/api/admin/proofs/purge', {
+                    method: 'POST',
+                    requireStepUp: true,
+                    body: { mode: 'viewed' }
+                });
+                if (!res.ok || !res.data?.ok) {
+                    throw new Error(res.data?.error || res.error || 'تعذر مسح الصور.');
+                }
+                await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
+                if (resultEl) resultEl.textContent = `اتمسح ${Number(res.data.deleted) || 0} صورة`;
+            } catch (e) {
+                if (resultEl) resultEl.textContent = e?.message || 'تعذر مسح الصور.';
+            } finally {
+                setButtonLoading(purgeViewedProofsBtn, false);
+            }
+        };
+    }
+    await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
 }
 
 if (refreshUsageBtn) {
