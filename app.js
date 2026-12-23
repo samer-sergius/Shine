@@ -7294,6 +7294,93 @@ async function refreshProofStorageStats() {
     }
 }
 
+async function refreshProofAdminRecords() {
+    const listEl = document.getElementById('proof-admin-list');
+    const creditsEl = document.getElementById('proof-cloudinary-credits');
+    const staleCountEl = document.getElementById('proof-stale-count');
+    if (!listEl || !creditsEl || !staleCountEl) return;
+
+    const [listResult, usageResult] = await Promise.allSettled([
+        shineApiRequest('/api/admin/proofs/list', { method: 'GET' }),
+        shineApiRequest('/api/admin/proofs/usage', { method: 'GET' })
+    ]);
+
+    if (listResult.status === 'fulfilled' && listResult.value.ok && listResult.value.data?.ok) {
+        const items = Array.isArray(listResult.value.data.items) ? listResult.value.data.items : [];
+        items.sort((a, b) => toMillis(b.createdAt) - toMillis(a.createdAt));
+        const newest = items.slice(0, 20);
+        const staleCutoff = Date.now() - 25 * 24 * 60 * 60 * 1000;
+        const staleCount = newest.filter(item =>
+            !item.viewed && !item.deleted && toMillis(item.createdAt) > 0 && toMillis(item.createdAt) < staleCutoff
+        ).length;
+        staleCountEl.textContent = staleCount
+            ? `فيه ${staleCount} صورة عدّى عليها ٢٥ يوم ومحدش فتحها`
+            : '';
+        staleCountEl.style.display = staleCount ? 'block' : 'none';
+        listEl.innerHTML = newest.length ? newest.map(item => {
+            const createdAtMs = toMillis(item.createdAt);
+            const stale = !item.viewed && !item.deleted && createdAtMs > 0 && createdAtMs < staleCutoff;
+            const status = item.deleted ? 'اتمسحت' : (item.viewed ? 'اتقرأت' : 'جديدة');
+            const deleteButton = item.deleted
+                ? ''
+                : `<button type="button" class="proof-admin-delete-btn" data-proof-id="${escapeHtml(item.proofId)}" style="width:auto; padding:5px 9px; background:var(--xmas-danger); color:#f4efe2;">مسح</button>`;
+            return `
+                <div class="mini-task" style="flex-direction:column; align-items:stretch; gap:5px;">
+                    <strong>${escapeHtml(item.childName || 'طفل')} — ${escapeHtml(item.team || 'بدون فريق')}</strong>
+                    <small>${escapeHtml(getDateStr(item.createdAt) || 'غير محدد')} • ${(Number(item.bytes) / 1024 || 0).toFixed(1)} KB</small>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <span>${status === 'اتمسحت' ? 'اتمسحت' : status}</span>
+                        ${deleteButton}
+                    </div>
+                    ${stale ? '<strong style="color:var(--xmas-danger);">محدش فتحها — هتتمسح يوم ٣٠</strong>' : ''}
+                </div>`;
+        }).join('') : '<div class="empty-state">لا توجد صور إثبات مسجلة.</div>';
+        listEl.querySelectorAll('.proof-admin-delete-btn').forEach(button => {
+            button.addEventListener('click', () => deleteProofRecord(button));
+        });
+    } else {
+        const failure = listResult.status === 'fulfilled'
+            ? listResult.value.data?.error || 'تعذر تحميل قائمة الصور.'
+            : listResult.reason?.message || 'تعذر تحميل قائمة الصور.';
+        staleCountEl.style.display = 'none';
+        listEl.textContent = failure;
+    }
+
+    if (usageResult.status === 'fulfilled' && usageResult.value.ok && usageResult.value.data?.ok) {
+        const credits = usageResult.value.data.credits || {};
+        const used = credits.used;
+        const limit = credits.limit;
+        const nearlyDepleted = Number(limit) > 0 && Number(used) > Number(limit) * 0.8;
+        creditsEl.textContent = `الكريدت: ${used ?? '-'} من ${limit ?? '-'}${nearlyDepleted ? ' — قربت تخلص' : ''}`;
+        creditsEl.style.color = nearlyDepleted ? 'var(--xmas-danger)' : '';
+    } else {
+        creditsEl.textContent = usageResult.status === 'fulfilled'
+            ? usageResult.value.data?.error || 'تعذر تحميل رصيد Cloudinary.'
+            : usageResult.reason?.message || 'تعذر تحميل رصيد Cloudinary.';
+    }
+}
+
+async function deleteProofRecord(button) {
+    if (!button || button.disabled) return;
+    if (!(await shineConfirm('هيتمسح نهائياً. متأكد؟'))) return;
+    setButtonLoading(button, true, 'جاري المسح...');
+    try {
+        const res = await shineApiRequest('/api/admin/proofs/purge', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { proofIds: [button.dataset.proofId] }
+        });
+        if (!res.ok || !res.data?.ok) {
+            throw new Error(res.data?.error || 'تعذر مسح الصورة.');
+        }
+        await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
+    } catch (e) {
+        alert(e?.message || 'تعذر مسح الصورة.');
+    } finally {
+        setButtonLoading(button, false);
+    }
+}
+
 async function loadSuperUsage() {
     if (!superUsageContainer) return;
     superUsageContainer.innerHTML = SPINNER_HTML;
@@ -7500,6 +7587,9 @@ async function loadSuperUsage() {
                     <div id="proof-storage-stats">جاري تحميل إحصائيات الصور...</div>
                     <button type="button" id="purge-viewed-proofs-btn" style="width:auto; margin-top:8px; background:var(--xmas-danger); color:#f4efe2;">امسح الصور اللي اتقرأت</button>
                     <div id="proof-storage-purge-result" style="margin-top:5px;"></div>
+                    <div id="proof-cloudinary-credits" style="margin-top:10px;">جاري تحميل رصيد Cloudinary...</div>
+                    <div id="proof-stale-count" style="display:none; color:var(--xmas-danger); margin-top:8px;"></div>
+                    <div id="proof-admin-list" style="margin-top:8px;">جاري تحميل قائمة الصور...</div>
                 </div>
             </div>
         </div>`;
@@ -7524,7 +7614,7 @@ async function loadSuperUsage() {
                 if (!res.ok || !res.data?.ok) {
                     throw new Error(res.data?.error || res.error || 'تعذر مسح الصور.');
                 }
-                await refreshProofStorageStats();
+                await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
                 if (resultEl) resultEl.textContent = `اتمسح ${Number(res.data.deleted) || 0} صورة`;
             } catch (e) {
                 if (resultEl) resultEl.textContent = e?.message || 'تعذر مسح الصور.';
@@ -7533,7 +7623,7 @@ async function loadSuperUsage() {
             }
         };
     }
-    await refreshProofStorageStats();
+    await Promise.all([refreshProofStorageStats(), refreshProofAdminRecords()]);
 }
 
 if (refreshUsageBtn) {

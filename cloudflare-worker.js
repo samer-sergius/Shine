@@ -519,7 +519,7 @@ async function subscribeTokensToTopic(env, topic, tokens) {
   return { ok: !lastError, count: subscribed, status: lastStatus, error: lastError ? String(lastError).slice(0, 200) : null };
 }
 
-async function fsQuery(env, collectionName, filters = [], maxRows = 100) {
+async function fsQuery(env, collectionName, filters = [], maxRows = 100, orderBy = null) {
   const token = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/datastore']);
   const proj = getActiveProjectId(env);
   const structuredQuery = { from: [{ collectionId: collectionName }], limit: maxRows };
@@ -544,6 +544,12 @@ async function fsQuery(env, collectionName, filters = [], maxRows = 100) {
         }))
       }
     };
+  }
+  if (orderBy?.field) {
+    structuredQuery.orderBy = [{
+      field: { fieldPath: orderBy.field },
+      direction: orderBy.direction === 'ASCENDING' ? 'ASCENDING' : 'DESCENDING'
+    }];
   }
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proj)}/databases/(default)/documents:runQuery`;
   const res = await fetch(url, {
@@ -1597,10 +1603,9 @@ export default {
           if (caller.team !== 'All' && caller.team !== proofTeam) return jsonResponse({ ok: false, error: 'غير مصرح بعرض صور أطفال فرق أخرى.' }, 403, request, env);
         }
 
-        const useThumb = Boolean(wantThumb && proofDoc.thumbKey);
-        const targetKey = useThumb ? proofDoc.thumbKey : proofDoc.objectKey;
-        const targetFormat = useThumb ? proofDoc.thumbFormat : proofDoc.format;
-        const targetVersion = useThumb ? proofDoc.thumbVersion : proofDoc.version;
+        const targetKey = proofDoc.objectKey;
+        const targetFormat = proofDoc.format;
+        const targetVersion = proofDoc.version;
         const signedUrl = await cloudinarySignedUrl(env, targetKey, targetFormat, targetVersion);
         const obj = await fetch(signedUrl);
         if (!obj.ok) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
@@ -1612,14 +1617,18 @@ export default {
             if (!['ok', 'not found'].includes(objectResult)) {
               console.error('Proof image deletion failed after leader view:', proofId, objectResult);
             }
-            if (proofDoc.thumbKey && proofDoc.thumbKey !== targetKey) {
+          } catch (destroyErr) {
+            console.error('Proof image deletion failed after leader view:', proofId, destroyErr?.message || destroyErr);
+          }
+          if (proofDoc.thumbKey && proofDoc.thumbKey !== targetKey) {
+            try {
               const thumbResult = await cloudinaryDestroy(env, proofDoc.thumbKey, proofDoc.thumbFormat);
               if (!['ok', 'not found'].includes(thumbResult)) {
                 console.error('Proof thumbnail deletion failed after leader view:', proofId, thumbResult);
               }
+            } catch (destroyErr) {
+              console.error('Proof thumbnail deletion failed after leader view:', proofId, destroyErr?.message || destroyErr);
             }
-          } catch (destroyErr) {
-            console.error('Proof image deletion failed after leader view:', proofId, destroyErr?.message || destroyErr);
           }
           try {
             await fsSet(env, 'ProofObjects', proofId, {
@@ -1685,7 +1694,7 @@ export default {
         if (auth.caller.role !== 'super' || !auth.caller.mfaVerified) {
           return jsonResponse({ ok: false, error: 'متاح للقائد الأعلى فقط.' }, 403, request, env);
         }
-        const proofDocs = await fsQuery(env, 'ProofObjects', [], 100);
+        const proofDocs = await fsQuery(env, 'ProofObjects', [], 100, { field: 'createdAt' });
         proofDocs.sort((a, b) => {
           const aMs = a.createdAt ? new Date(a.createdAt).getTime() : 0;
           const bMs = b.createdAt ? new Date(b.createdAt).getTime() : 0;
