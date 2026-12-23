@@ -1523,7 +1523,7 @@ function enhanceHandwritingContrast(ctx, width, height) {
     }
 }
 
-async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 160 * 1024) {
+async function smartScanDocument(file, maxDim = 1280, targetMaxBytes = 100 * 1024) {
     if (!file || !file.type || !file.type.startsWith('image/')) return file;
     try {
         const img = await new Promise((resolve, reject) => {
@@ -3638,12 +3638,14 @@ async function loadChildTasks() {
 
 let preprocessedScanFile = null;
 let lastPreviewObjectUrl = null;
+let proofUploadInProgress = false;
 
 const scannerStatus = document.getElementById('scanner-status');
 const scannerPreviewImg = document.getElementById('scanner-preview-img');
 const scannerSizeInfo = document.getElementById('scanner-size-info');
 
 function closeTaskModalCleanly() {
+    closeChildProofPreview();
     closeShineModal(taskModal, () => {
         if (photoInput) photoInput.value = '';
         preprocessedScanFile = null;
@@ -3661,17 +3663,15 @@ function closeTaskModalCleanly() {
 
 if (photoInput) {
     photoInput.addEventListener('change', async () => {
+        const file = photoInput.files && photoInput.files[0];
+        if (!file) return;
+        closeChildProofPreview();
         preprocessedScanFile = null;
         if (lastPreviewObjectUrl) {
             try { URL.revokeObjectURL(lastPreviewObjectUrl); } catch {}
             lastPreviewObjectUrl = null;
         }
         if (scannerPreviewImg) scannerPreviewImg.style.display = 'none';
-        const file = photoInput.files && photoInput.files[0];
-        if (!file) {
-            if (scannerStatus) scannerStatus.style.display = 'none';
-            return;
-        }
 
         if (scannerStatus && scannerSizeInfo) {
             scannerStatus.style.display = 'block';
@@ -3694,8 +3694,16 @@ if (photoInput) {
                 scannerSizeInfo.innerHTML = `تم توضيح خط اليد بنجاح ${shineIcon('check')} • الحجم: <strong>${newKb} KB</strong> (بدل ${origKb} KB — وفرت ${savedPct}%)`;
             }
             triggerHaptic('scan');
+            openChildProofPreview();
         } catch {
+            preprocessedScanFile = file;
             if (scannerSizeInfo) scannerSizeInfo.innerHTML = `جاهز للرفع ${shineIcon('check')}`;
+            if (scannerPreviewImg) {
+                lastPreviewObjectUrl = URL.createObjectURL(file);
+                scannerPreviewImg.src = lastPreviewObjectUrl;
+                scannerPreviewImg.style.display = 'block';
+            }
+            openChildProofPreview();
         }
     });
 }
@@ -3739,48 +3747,54 @@ function blobToBase64(blob) {
     });
 }
 
-async function createProofThumbnailBase64(fileOrBlob, maxDim = 420) {
-    try {
-        const img = await new Promise((resolve, reject) => {
-            const url = URL.createObjectURL(fileOrBlob);
-            const image = new Image();
-            image.onload = () => { URL.revokeObjectURL(url); resolve(image); };
-            image.onerror = (err) => { URL.revokeObjectURL(url); reject(err); };
-            image.src = url;
-        });
-        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        const w = Math.max(1, Math.round(img.width * scale));
-        const h = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        const thumbBlob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', 0.68));
-        if (!thumbBlob || thumbBlob.size > 75 * 1024) return '';
-        return await blobToBase64(thumbBlob);
-    } catch {
-        return '';
-    }
+let childProofPreview = null;
+
+function closeChildProofPreview() {
+    if (childProofPreview) childProofPreview.style.display = 'none';
 }
 
-submitTaskBtn.addEventListener('click', async () => {
-    if (submitTaskBtn.disabled) return;
+function openChildProofPreview() {
+    if (!preprocessedScanFile || !lastPreviewObjectUrl) return;
+    if (!childProofPreview) {
+        childProofPreview = document.createElement('div');
+        childProofPreview.id = 'proof-upload-preview';
+        childProofPreview.style.cssText = 'position:fixed; inset:0; z-index:2147483000; background:rgba(4, 18, 13, 0.96); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:calc(20px + env(safe-area-inset-top, 0px)) 18px calc(20px + env(safe-area-inset-bottom, 0px)); box-sizing:border-box;';
+        childProofPreview.innerHTML = `
+            <img id="proof-upload-preview-img" alt="معاينة صورة الإثبات" style="max-width:100%; max-height:calc(100% - 100px); object-fit:contain; border-radius:12px;">
+            <div style="display:flex; width:100%; max-width:420px; gap:10px;">
+                <button id="proof-upload-send-btn" type="button" style="flex:1; background:var(--xmas-green); color:#f4efe2;">إرسال</button>
+                <button id="proof-upload-change-btn" type="button" style="flex:1; background:var(--btn-secondary-bg); color:var(--btn-secondary-text);">تغيير الصورة</button>
+            </div>`;
+        document.body.appendChild(childProofPreview);
+        childProofPreview.querySelector('#proof-upload-send-btn').addEventListener('click', sendPreprocessedProof);
+        childProofPreview.querySelector('#proof-upload-change-btn').addEventListener('click', () => {
+            if (!photoInput || proofUploadInProgress) return;
+            photoInput.value = '';
+            photoInput.click();
+        });
+    }
+    const previewImg = childProofPreview.querySelector('#proof-upload-preview-img');
+    if (previewImg) previewImg.src = lastPreviewObjectUrl;
+    childProofPreview.style.display = 'flex';
+}
+
+async function sendPreprocessedProof() {
+    if (proofUploadInProgress) return;
+    const sendBtn = childProofPreview?.querySelector('#proof-upload-send-btn');
     const file = preprocessedScanFile || (photoInput.files && photoInput.files[0]);
     if (!file) { triggerHaptic('error'); return alert("لازم ترفع صورة!"); }
-    setButtonLoading(submitTaskBtn, true, "جاري إرسال الصورة للقائد...");
+    proofUploadInProgress = true;
+    setButtonLoading(sendBtn, true, "جاري إرسال الصورة للقائد...");
     try {
         const statusOk = await refreshProofUploadBanner();
         if (!statusOk) throw new Error("التخزين الخاص غير مهيأ على الخادم.");
 
         const finalFile = preprocessedScanFile ? preprocessedScanFile : await smartScanDocument(file);
-        const [imageBase64, thumbBase64] = await Promise.all([
-            blobToBase64(finalFile),
-            createProofThumbnailBase64(finalFile)
-        ]);
+        const imageBase64 = await blobToBase64(finalFile);
 
         const uploadRes = await shineApiRequest('/api/proofs/upload', {
             method: 'POST',
-            body: { imageBase64, thumbBase64 }
+            body: { imageBase64 }
         });
         if (!uploadRes.ok || !uploadRes.data?.proofKey) {
             throw new Error(uploadRes.data?.error || "فشل رفع الصورة إلى التخزين الخاص");
@@ -3806,8 +3820,15 @@ submitTaskBtn.addEventListener('click', async () => {
         ShineAudio.playErrorTone();
         alert("حصل خطأ: " + (error?.message || "تعذر الرفع"));
     } finally {
-        setButtonLoading(submitTaskBtn, false);
+        proofUploadInProgress = false;
+        setButtonLoading(sendBtn, false);
     }
+}
+
+submitTaskBtn.addEventListener('click', () => {
+    if (submitTaskBtn.disabled) return;
+    if (!preprocessedScanFile) { triggerHaptic('error'); return alert("لازم ترفع صورة!"); }
+    openChildProofPreview();
 });
 
 storeBtn.addEventListener('click', async () => {
@@ -4733,7 +4754,7 @@ async function loadPendingTasks() {
                 const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
                 const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
                 const proofImgHtml = data.proofKey
-                    ? `<img data-proof-key="${escapeHtml(data.proofKey)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; min-height:80px;">`
+                    ? `<div role="button" tabindex="0" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                     : (data.photoURL
                         ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                         : '');
@@ -4749,7 +4770,6 @@ async function loadPendingTasks() {
             }
         });
         if (count === 0) pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
-        else hydrateProofImages(pendingList).catch(() => {});
         const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
         if (leaderHubBadge) {
             leaderHubBadge.innerText = count;
@@ -5503,7 +5523,7 @@ async function loadSuperPendingTasks() {
             const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
             const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
             const proofImgHtml = data.proofKey
-                ? `<img data-proof-key="${escapeHtml(data.proofKey)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; min-height:80px;">`
+                ? `<div role="button" tabindex="0" onclick="openProofImageLightbox('${escapeJsStr(data.proofKey)}', true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                 : (data.photoURL
                     ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                     : '');
@@ -5518,7 +5538,6 @@ async function loadSuperPendingTasks() {
             superPendingList.appendChild(card);
         });
         if (count === 0) superPendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
-        else hydrateProofImages(superPendingList).catch(() => {});
         const superHubBadge = document.getElementById('super-pending-hub-badge');
         if (superHubBadge) {
             superHubBadge.innerText = count;

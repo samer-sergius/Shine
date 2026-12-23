@@ -13,8 +13,10 @@
  *   CLOUDINARY_API_KEY             -> Cloudinary API key
  *   CLOUDINARY_API_SECRET          -> Cloudinary API secret
  *
- * Admin proof maintenance routes (super + step-up):
+ * Admin proof maintenance routes:
  *   GET /api/admin/proofs/stats
+ *   GET /api/admin/proofs/list
+ *   GET /api/admin/proofs/usage
  *   POST /api/admin/proofs/purge
  *
  * Optional Environment Variables:
@@ -1432,24 +1434,8 @@ export default {
         const proofId = crypto.randomUUID().replace(/-/g, '');
         const mainPublicId = `proofs/${caller.childId}/${proofId}`;
         let mainUpload;
-        let thumbKey = '';
-        let thumbFormat = '';
-        let thumbVersion = '';
         try {
           mainUpload = await cloudinaryUpload(env, `data:${mime};base64,${cleanB64}`, mainPublicId);
-          const cleanThumb = String(body.thumbBase64 || '').trim().replace(/^data:image\/[a-z]+;base64,/i, '');
-          if (cleanThumb) {
-            const thumbBytes = base64ToBytes(cleanThumb);
-            const thumbMime = detectImageType(thumbBytes);
-            if (thumbBytes.length > 0 && thumbBytes.length <= 80 * 1024 && thumbMime) {
-              const thumbExt = thumbMime === 'image/png' ? 'png' : (thumbMime === 'image/webp' ? 'webp' : 'jpg');
-              const thumbPublicId = `proofs/${caller.childId}/${proofId}_thumb`;
-              const thumbUpload = await cloudinaryUpload(env, `data:${thumbMime};base64,${cleanThumb}`, thumbPublicId);
-              thumbKey = thumbUpload.public_id;
-              thumbFormat = thumbUpload.format || thumbExt;
-              thumbVersion = thumbUpload.version ?? '';
-            }
-          }
         } catch (uploadErr) {
           const msg = uploadErr?.message || String(uploadErr);
           console.error('Cloudinary upload error:', msg);
@@ -1462,17 +1448,53 @@ export default {
         await fsSet(env, 'ProofObjects', proofId, {
           proofId,
           objectKey,
-          thumbKey: thumbKey || objectKey,
+          thumbKey: objectKey,
           format,
-          thumbFormat: thumbKey ? thumbFormat : format,
+          thumbFormat: format,
           version,
-          thumbVersion: thumbKey ? thumbVersion : version,
+          thumbVersion: version,
           childId: caller.childId,
+          childName: String(childDoc.name || childDoc.fullName || ''),
           team: String(childDoc.team || ''),
           mimeType: mime,
           bytes: fileBytes.length,
           createdAt: new Date()
         }, false);
+        try {
+          const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+          const oldProofs = await fsQuery(env, 'ProofObjects', [], 50);
+          let cleanupAttempts = 0;
+          for (const oldProof of oldProofs) {
+            if (cleanupAttempts >= 10) break;
+            const createdAtMs = oldProof.createdAt ? new Date(oldProof.createdAt).getTime() : NaN;
+            if (!Number.isFinite(createdAtMs) || createdAtMs >= cutoffMs || oldProof.viewedAt || oldProof.deletedAt) continue;
+            cleanupAttempts++;
+            try {
+              const objectResult = await cloudinaryDestroy(env, oldProof.objectKey, oldProof.format);
+              if (!['ok', 'not found'].includes(objectResult)) console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, objectResult);
+            } catch (cleanupErr) {
+              console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+            }
+            if (oldProof.thumbKey && oldProof.thumbKey !== oldProof.objectKey) {
+              try {
+                const thumbResult = await cloudinaryDestroy(env, oldProof.thumbKey, oldProof.thumbFormat);
+                if (!['ok', 'not found'].includes(thumbResult)) console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, thumbResult);
+              } catch (cleanupErr) {
+                console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+              }
+            }
+            try {
+              await fsSet(env, 'ProofObjects', oldProof.proofId || oldProof.id, {
+                deletedAt: new Date().toISOString(),
+                autoDeleted: true
+              }, true);
+            } catch (cleanupErr) {
+              console.error('Automatic proof metadata cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+            }
+          }
+        } catch (cleanupErr) {
+          console.error('Automatic proof cleanup failed:', cleanupErr?.message || cleanupErr);
+        }
         await fsSet(env, 'ProofUploadQuotas', quotaDocId, { childId: caller.childId, date: todayKey, count: usedToday + 1, updatedAt: new Date() }, true);
         await writeAuditLog(env, 'proof_uploaded', { childId: caller.childId, team: String(childDoc.team || ''), proofId, bytes: fileBytes.length });
         return jsonResponse({ ok: true, proofId, proofKey: proofId, bytes: fileBytes.length }, 200, request, env);
@@ -1582,15 +1604,34 @@ export default {
         const signedUrl = await cloudinarySignedUrl(env, targetKey, targetFormat, targetVersion);
         const obj = await fetch(signedUrl);
         if (!obj.ok) return jsonResponse({ ok: false, error: 'الملف غير موجود في التخزين الخاص.' }, 404, request, env);
-        if (!wantThumb && ['leader', 'super'].includes(caller.role) && !proofDoc.viewedAt) {
+        const buf = await obj.arrayBuffer();
+        if (!wantThumb && caller.role === 'leader') {
+          const nowIso = new Date().toISOString();
+          try {
+            const objectResult = await cloudinaryDestroy(env, targetKey, targetFormat);
+            if (!['ok', 'not found'].includes(objectResult)) {
+              console.error('Proof image deletion failed after leader view:', proofId, objectResult);
+            }
+            if (proofDoc.thumbKey && proofDoc.thumbKey !== targetKey) {
+              const thumbResult = await cloudinaryDestroy(env, proofDoc.thumbKey, proofDoc.thumbFormat);
+              if (!['ok', 'not found'].includes(thumbResult)) {
+                console.error('Proof thumbnail deletion failed after leader view:', proofId, thumbResult);
+              }
+            }
+          } catch (destroyErr) {
+            console.error('Proof image deletion failed after leader view:', proofId, destroyErr?.message || destroyErr);
+          }
           try {
             await fsSet(env, 'ProofObjects', proofId, {
-              viewedAt: new Date().toISOString(),
-              viewedBy: caller.uid
+              viewedAt: nowIso,
+              viewedBy: caller.uid,
+              deletedAt: nowIso
             }, true);
-          } catch {}
+          } catch (markErr) {
+            console.error('Proof view tracking failed after leader view:', proofId, markErr?.message || markErr);
+          }
         }
-        return new Response(obj.body, {
+        return new Response(buf, {
           status: 200,
           headers: buildSecurityAndCorsHeaders(request, env, {
             'Content-Type': obj.headers.get('Content-Type') || proofDoc.mimeType || 'image/jpeg',
@@ -1637,22 +1678,109 @@ export default {
         }, 200, request, env);
       }
 
+      // Super-admin proof records
+      if (request.method === 'GET' && pathname === '/api/admin/proofs/list') {
+        const auth = await authenticateCaller(request, env);
+        if (auth.error) return auth.error;
+        if (auth.caller.role !== 'super' || !auth.caller.mfaVerified) {
+          return jsonResponse({ ok: false, error: 'متاح للقائد الأعلى فقط.' }, 403, request, env);
+        }
+        const proofDocs = await fsQuery(env, 'ProofObjects', [], 100);
+        proofDocs.sort((a, b) => {
+          const aMs = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+          const bMs = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+          return (Number.isFinite(bMs) ? bMs : 0) - (Number.isFinite(aMs) ? aMs : 0);
+        });
+        const childNames = new Map();
+        const items = await Promise.all(proofDocs.map(async proof => {
+          let childName = String(proof.childName || '');
+          const childId = String(proof.childId || '');
+          if (!childName && childId) {
+            if (!childNames.has(childId)) {
+              childNames.set(childId, fsGet(env, 'Children', childId).then(child => String(child?.name || child?.fullName || '')));
+            }
+            childName = await childNames.get(childId);
+          }
+          return {
+            proofId: String(proof.proofId || proof.id || ''),
+            childId,
+            childName,
+            team: String(proof.team || ''),
+            createdAt: proof.createdAt || null,
+            bytes: Number(proof.bytes) || 0,
+            viewed: Boolean(proof.viewedAt),
+            deleted: Boolean(proof.deletedAt)
+          };
+        }));
+        return jsonResponse({ ok: true, items }, 200, request, env);
+      }
+
+      // Cloudinary account usage
+      if (request.method === 'GET' && pathname === '/api/admin/proofs/usage') {
+        const auth = await authenticateCaller(request, env);
+        if (auth.error) return auth.error;
+        if (auth.caller.role !== 'super' || !auth.caller.mfaVerified) {
+          return jsonResponse({ ok: false, error: 'متاح للقائد الأعلى فقط.' }, 403, request, env);
+        }
+        const cloud = String(env.CLOUDINARY_CLOUD_NAME || '').trim();
+        const apiKey = String(env.CLOUDINARY_API_KEY || '').trim();
+        const apiSecret = String(env.CLOUDINARY_API_SECRET || '').trim();
+        const usageUrl = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/usage`;
+        let usageRes;
+        try {
+          usageRes = await fetch(usageUrl, {
+            headers: { Authorization: 'Basic ' + btoa(apiKey + ':' + apiSecret) }
+          });
+        } catch {
+          return jsonResponse({ ok: false, status: 502 }, 502, request, env);
+        }
+        if (!usageRes.ok) {
+          return jsonResponse({ ok: false, status: usageRes.status }, usageRes.status, request, env);
+        }
+        try {
+          const usage = await usageRes.json();
+          return jsonResponse({
+            ok: true,
+            credits: {
+              used: usage.credits?.usage ?? null,
+              limit: usage.credits?.limit ?? null
+            },
+            storageBytes: usage.storage?.usage ?? null,
+            bandwidthBytes: usage.bandwidth?.usage ?? null
+          }, 200, request, env);
+        } catch {
+          return jsonResponse({ ok: false, status: usageRes.status }, 502, request, env);
+        }
+      }
+
       // Permanently purge proof images selected by the super admin
       if (request.method === 'POST' && pathname === '/api/admin/proofs/purge') {
         const body = (await readJsonBody(request, 4096)) || {};
         const guard = await requireSuperWithStepUp(request, env, body);
         if (guard.error) return guard.error;
-        if (!['viewed', 'olderThanDays'].includes(body.mode)) {
-          return jsonResponse({ ok: false, error: 'بيانات غير صالحة.' }, 400, request, env);
+        const exactIdsProvided = Object.hasOwn(body, 'proofIds');
+        let selected = [];
+        let auditMode = body.mode;
+        if (exactIdsProvided) {
+          if (!Array.isArray(body.proofIds) || body.proofIds.length > 100 || body.proofIds.some(id => !isValidFirestoreId(String(id)))) {
+            return jsonResponse({ ok: false, error: 'بيانات غير صالحة.' }, 400, request, env);
+          }
+          auditMode = 'proofIds';
+          const uniqueIds = [...new Set(body.proofIds.map(String))];
+          selected = (await Promise.all(uniqueIds.map(id => fsGet(env, 'ProofObjects', id)))).filter(Boolean);
+        } else {
+          if (!['viewed', 'olderThanDays'].includes(body.mode)) {
+            return jsonResponse({ ok: false, error: 'بيانات غير صالحة.' }, 400, request, env);
+          }
+          const retentionDays = Math.min(90, Math.max(1, Number(body.retentionDays) || 14));
+          const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+          const proofDocs = await fsQuery(env, 'ProofObjects', [], 500);
+          selected = proofDocs.filter(proof => {
+            if (body.mode === 'viewed') return proof.viewedAt !== undefined && proof.viewedAt !== null;
+            const createdAtMs = proof.createdAt ? new Date(proof.createdAt).getTime() : NaN;
+            return Number.isFinite(createdAtMs) && createdAtMs < cutoffMs;
+          });
         }
-        const retentionDays = Math.min(90, Math.max(1, Number(body.retentionDays) || 14));
-        const cutoffMs = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-        const proofDocs = await fsQuery(env, 'ProofObjects', [], 500);
-        const selected = proofDocs.filter(proof => {
-          if (body.mode === 'viewed') return proof.viewedAt !== undefined && proof.viewedAt !== null;
-          const createdAtMs = proof.createdAt ? new Date(proof.createdAt).getTime() : NaN;
-          return Number.isFinite(createdAtMs) && createdAtMs < cutoffMs;
-        });
         let deleted = 0;
         let failed = 0;
         let bytesFreed = 0;
@@ -1673,7 +1801,7 @@ export default {
         }
         await writeAuditLog(env, 'proofs_purged', {
           actorUid: guard.caller.uid,
-          mode: body.mode,
+          mode: auditMode,
           deleted,
           failed,
           bytesFreed
