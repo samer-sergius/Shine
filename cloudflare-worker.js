@@ -1467,36 +1467,41 @@ export default {
           createdAt: new Date()
         }, false);
         try {
-          const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
-          const oldProofs = await fsQuery(env, 'ProofObjects', [], 50);
-          let cleanupAttempts = 0;
-          for (const oldProof of oldProofs) {
-            if (cleanupAttempts >= 10) break;
-            const createdAtMs = oldProof.createdAt ? new Date(oldProof.createdAt).getTime() : NaN;
-            if (!Number.isFinite(createdAtMs) || createdAtMs >= cutoffMs || oldProof.viewedAt || oldProof.deletedAt) continue;
-            cleanupAttempts++;
-            try {
-              const objectResult = await cloudinaryDestroy(env, oldProof.objectKey, oldProof.format);
-              if (!['ok', 'not found'].includes(objectResult)) console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, objectResult);
-            } catch (cleanupErr) {
-              console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
-            }
-            if (oldProof.thumbKey && oldProof.thumbKey !== oldProof.objectKey) {
+          const maintenance = await fsGet(env, 'Settings', 'ProofMaintenance');
+          const lastCleanupAtMs = maintenance?.lastCleanupAt ? new Date(maintenance.lastCleanupAt).getTime() : NaN;
+          if (!Number.isFinite(lastCleanupAtMs) || Date.now() - lastCleanupAtMs >= 24 * 60 * 60 * 1000) {
+            const cutoffMs = Date.now() - 30 * 24 * 60 * 60 * 1000;
+            const oldProofs = await fsQuery(env, 'ProofObjects', [], 50);
+            let cleanupAttempts = 0;
+            for (const oldProof of oldProofs) {
+              if (cleanupAttempts >= 10) break;
+              const createdAtMs = oldProof.createdAt ? new Date(oldProof.createdAt).getTime() : NaN;
+              if (!Number.isFinite(createdAtMs) || createdAtMs >= cutoffMs || oldProof.viewedAt || oldProof.deletedAt) continue;
+              cleanupAttempts++;
               try {
-                const thumbResult = await cloudinaryDestroy(env, oldProof.thumbKey, oldProof.thumbFormat);
-                if (!['ok', 'not found'].includes(thumbResult)) console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, thumbResult);
+                const objectResult = await cloudinaryDestroy(env, oldProof.objectKey, oldProof.format);
+                if (!['ok', 'not found'].includes(objectResult)) console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, objectResult);
               } catch (cleanupErr) {
-                console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+                console.error('Automatic proof cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+              }
+              if (oldProof.thumbKey && oldProof.thumbKey !== oldProof.objectKey) {
+                try {
+                  const thumbResult = await cloudinaryDestroy(env, oldProof.thumbKey, oldProof.thumbFormat);
+                  if (!['ok', 'not found'].includes(thumbResult)) console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, thumbResult);
+                } catch (cleanupErr) {
+                  console.error('Automatic proof thumbnail cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
+                }
+              }
+              try {
+                await fsSet(env, 'ProofObjects', oldProof.proofId || oldProof.id, {
+                  deletedAt: new Date().toISOString(),
+                  autoDeleted: true
+                }, true);
+              } catch (cleanupErr) {
+                console.error('Automatic proof metadata cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
               }
             }
-            try {
-              await fsSet(env, 'ProofObjects', oldProof.proofId || oldProof.id, {
-                deletedAt: new Date().toISOString(),
-                autoDeleted: true
-              }, true);
-            } catch (cleanupErr) {
-              console.error('Automatic proof metadata cleanup failed:', oldProof.proofId || oldProof.id, cleanupErr?.message || cleanupErr);
-            }
+            await fsSet(env, 'Settings', 'ProofMaintenance', { lastCleanupAt: new Date().toISOString() }, true);
           }
         } catch (cleanupErr) {
           console.error('Automatic proof cleanup failed:', cleanupErr?.message || cleanupErr);
