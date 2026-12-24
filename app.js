@@ -438,7 +438,12 @@ function applyThemeAndSnowPrefs() {
 applyThemeAndSnowPrefs();
 
 function shineIcon(name, extraClass = '') {
-    return `<svg class="shine-ico ${extraClass}" aria-hidden="true"><use href="#shine-ico-${name}"></use></svg>`;
+    const iconMap = {
+        chocolate: 'chocolate',
+        spark: 'spark',
+    };
+    const symbolId = iconMap[name] || name;
+    return `<svg class="shine-ico ${extraClass}" aria-hidden="true"><use href="#shine-ico-${symbolId}"></use></svg>`;
 }
 
 if (document.body) {
@@ -2348,7 +2353,7 @@ async function scheduleWeeklyLocalNotifications(dayTimesMap, isTest = false) {
                 return {
                     id: 1001 + w.id,
                     title: `مهام SHINE ليوم ${w.label}!`,
-                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع نجوم وشوكولاتة',
+                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع نجوم وSpark',
                     schedule: {
                         on: { weekday: w.id + 1, hour, minute },
                         repeats: true,
@@ -3054,7 +3059,7 @@ window.triggerEnvelopeUnwrap = function() {
         } else {
             const amt = Number(env.amount) || 0;
             const sign = amt > 0 ? '+' : '';
-            const unitHtml = env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`;
+            const unitHtml = env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`;
             banner.innerHTML = `${amt < 0 ? `${shineIcon('minus')} ` : ''}${sign}${amt} ${unitHtml}`;
         }
     }
@@ -3551,24 +3556,28 @@ function openPointsModal(type) {
 
     const isXp = type === 'xp';
     const currentCount = isXp ? (Number(xpValue?.innerText) || 0) : (Number(currentChildCoins) || 0);
-    const unitLabel = isXp ? 'نجوم' : 'شوكولاتة';
-    const fg = isXp ? '#1f1706' : '#f9f2e4';
+    const unitLabel = isXp ? 'نجوم' : 'Spark';
+    const fg = isXp ? '#1f1706' : '#C6A66B';
 
-    titleEl.textContent = isXp ? 'النجوم' : 'الشوكولاتة';
+    if (isXp) {
+        titleEl.innerHTML = `${shineIcon('star')} النجوم`;
+    } else {
+        titleEl.innerHTML = `${shineIcon('spark')} Spark`;
+    }
     titleEl.style.color = fg;
     countEl.textContent = String(currentCount);
     countEl.style.color = fg;
-    aboutEl.textContent = isXp ? 'النجوم بتطلّعك مستويات أعلى' : 'الشوكولاتة بتشتري بيها من المتجر';
-    aboutEl.style.color = isXp ? 'rgba(31, 23, 6, 0.82)' : 'rgba(249, 242, 228, 0.85)';
+    aboutEl.textContent = isXp ? 'النجوم بتطلّعك مستويات أعلى' : 'الـ Spark بتشتري بيه من المتجر';
+    aboutEl.style.color = isXp ? 'rgba(31, 23, 6, 0.82)' : 'rgba(198, 166, 107, 0.85)';
     content.style.background = isXp
         ? 'linear-gradient(160deg, #f3d794 0%, #c6a66b 100%)'
-        : 'linear-gradient(160deg, #744a30 0%, #4b2d1b 100%)';
+        : 'linear-gradient(160deg, #123a2e 0%, #0b211b 100%)';
     content.style.color = fg;
-    content.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.25)' : 'rgba(249, 242, 228, 0.25)';
+    content.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.25)' : 'rgba(198, 166, 107, 0.35)';
     if (closeBtn) {
-        closeBtn.style.background = isXp ? 'rgba(31, 23, 6, 0.12)' : 'rgba(249, 242, 228, 0.16)';
+        closeBtn.style.background = isXp ? 'rgba(31, 23, 6, 0.12)' : 'rgba(198, 166, 107, 0.14)';
         closeBtn.style.color = fg;
-        closeBtn.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.24)' : 'rgba(249, 242, 228, 0.28)';
+        closeBtn.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.24)' : 'rgba(198, 166, 107, 0.35)';
     }
 
     const log = readPointsLog();
@@ -3585,7 +3594,7 @@ function openPointsModal(type) {
             if (srcLabel) parts.push(srcLabel);
             if (dateStr) parts.push(dateStr);
             const line = parts.join(' • ');
-            return `<div style="padding:7px 10px; margin-bottom:5px; border-radius:9px; background:${isXp ? 'rgba(31, 23, 6, 0.1)' : 'rgba(249, 242, 228, 0.12)'}; font-size:13px; font-weight:700;">${escapeHtml(line)}</div>`;
+            return `<div style="padding:7px 10px; margin-bottom:5px; border-radius:9px; background:${isXp ? 'rgba(31, 23, 6, 0.1)' : 'rgba(198, 166, 107, 0.12)'}; font-size:13px; font-weight:700;">${escapeHtml(line)}</div>`;
         }).join('');
     }
 
@@ -3893,7 +3902,7 @@ async function loadChildTasks() {
             }
             const taskXpVal = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const taskCoinsVal = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
-            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} نجوم ${shineIcon('star')} | +${taskCoinsVal} شوكولاتة ${shineIcon('chocolate')}</small></div>${buttonHtml}`;
+            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} نجوم ${shineIcon('star')} | +${taskCoinsVal} Spark ${shineIcon('spark')}</small></div>${buttonHtml}`;
             
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
@@ -4150,17 +4159,17 @@ storeBtn.addEventListener('click', async () => {
     const teamStoreItemsEl = document.getElementById('team-store-items');
 
     const renderStoreLists = (personalItems, teamItems) => {
-        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع شوكولاتة!", "chocolate") : "";
+        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع Spark!", "spark") : "";
         personalItems.forEach(item => {
             const div = document.createElement('div'); div.className = 'store-card';
-            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة ${shineIcon('chocolate')}</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
+            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} Spark ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
             storeItemsContainer.appendChild(div);
         });
         if (teamStoreItemsEl) {
-            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا شوكولاتة!", "chocolate") : "";
+            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا Spark!", "spark") : "";
             teamItems.forEach(item => {
                 const div = document.createElement('div'); div.className = 'store-card';
-                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} شوكولاتة ${shineIcon('chocolate')}</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
+                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} Spark ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
                 teamStoreItemsEl.appendChild(div);
             });
         }
@@ -4216,8 +4225,8 @@ window.buyItem = async (itemId, itemName, price, btn) => {
     if (!currentChildId) return;
     const itemPrice = Number(price) || 0;
     if (itemPrice < 0) return;
-    if (currentChildCoins < itemPrice) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
-    if (!(await shineConfirm(`شراء ${itemName} بـ ${itemPrice} شوكولاتة؟`))) return;
+    if (currentChildCoins < itemPrice) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش Spark كفاية!"); }
+    if (!(await shineConfirm(`شراء ${itemName} بـ ${itemPrice} Spark؟`))) return;
     setButtonLoading(btn, true, "جاري الشراء...");
     try {
         const res = await shineApiRequest('/api/child/buy', {
@@ -4244,9 +4253,9 @@ donateBtn.addEventListener('click', async () => {
     if (donateBtn.disabled) return;
     if (!currentChildId) return;
     const amount = parseInt(donateInput.value, 10);
-    if (isNaN(amount) || amount <= 0) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("اكتب عدد شوكولاتة صحيح!"); }
-    if (amount > currentChildCoins) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش شوكولاتة كفاية!"); }
-    if (!(await shineConfirm(`تتبرع بـ ${amount} شوكولاتة للفريق؟`))) return;
+    if (isNaN(amount) || amount <= 0) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("اكتب عدد Spark صحيح!"); }
+    if (amount > currentChildCoins) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش Spark كفاية!"); }
+    if (!(await shineConfirm(`تتبرع بـ ${amount} Spark للفريق؟`))) return;
     setButtonLoading(donateBtn, true, "جاري التبرع...");
     try {
         const res = await shineApiRequest('/api/child/donate', {
@@ -4310,7 +4319,7 @@ window.buyTeamItem = async (itemId, itemName, price, btn) => {
     const itemPrice = Number(price) || 0;
     if (itemPrice < 0) return;
     if (currentChildTeam === "بدون فريق") return alert("لازم تكون منضم لفريق عشان تشتري من سوق الفرقة!");
-    if (currentTeamCoins < itemPrice) return alert("حصالة الفريق مفيهاش شوكولاتة كفاية!");
+    if (currentTeamCoins < itemPrice) return alert("حصالة الفريق مفيهاش Spark كفاية!");
     if (!(await shineConfirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`))) return;
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -4342,7 +4351,7 @@ myInventoryBtn.addEventListener('click', async () => {
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع شوكولاتة واشتري هدايا من السوق!", "gift") : "";
+        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع Spark واشتري هدايا من السوق!", "gift") : "";
         purchases.forEach(p => {
             let statusText = p.delivered ? `${shineIcon('check')} تم التسليم` : `${shineIcon('warning')} تواصل مع القائد بسرعة خليه يسلمك هديتك`;
             myInventoryList.innerHTML += `
@@ -4566,7 +4575,7 @@ async function loadTeamZoneData() {
                 votesHtml += `
                     <div class="mini-task" style="flex-direction:column; align-items:stretch; gap:6px;">
                         <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <strong>${escapeHtml(vData.itemName)} (${Number(vData.price) || 0} ${shineIcon('chocolate')})</strong>
+                            <strong>${escapeHtml(vData.itemName)} (${Number(vData.price) || 0} ${shineIcon('spark')})</strong>
                             <small style="color:var(--xmas-gold-text);">${votesArr.length} / ${totalTeamMembers}</small>
                         </div>
                         <small style="color:var(--text-soft);">طلبها: ${escapeHtml(vData.boughtBy || 'عضو')}</small>
@@ -4725,7 +4734,7 @@ async function loadLeaderEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} شوكولاتة)`;
+                    opt.innerText = `${s.name} (${s.price || 0} Spark)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -4755,7 +4764,7 @@ async function loadLeaderEnvelopesHistory() {
         }
         container.innerHTML = envs.slice(0, 15).map(env => {
             const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
-            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`}`;
             const senderLabel = env.senderRole === 'super'
                 ? `القائد الأعلى ${shineIcon('shield')}`
                 : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
@@ -5268,7 +5277,7 @@ async function loadChildrenList() {
                         <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
                         <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                     </div>
-                    <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | Spark: ${Number(data.coins)||0}</div>
                 `;
                 childrenList.appendChild(card);
             }
@@ -6925,7 +6934,7 @@ async function loadSuperEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} شوكولاتة)`;
+                    opt.innerText = `${s.name} (${s.price || 0} Spark)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -6950,7 +6959,7 @@ async function loadSuperEnvelopesHistory() {
         }
         container.innerHTML = envs.slice(0, 20).map(env => {
             const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
-            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `شوكولاتة ${shineIcon('chocolate')}`}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`}`;
             const senderLabel = env.senderRole === 'super'
                 ? `القائد الأعلى ${shineIcon('shield')}`
                 : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
@@ -7486,7 +7495,7 @@ async function loadSuperChildrenList() {
                     <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
                     <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                 </div>
-                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | شوكولاتة: ${Number(data.coins)||0}</div>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | Spark: ${Number(data.coins)||0}</div>
             `;
             superChildrenList.appendChild(card);
         });
@@ -7684,7 +7693,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
-                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${Number(child.xp)||0} | <b>شوكولاتة:</b> ${Number(child.coins)||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.username || childId, child.name).level}</p>
+                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${Number(child.xp)||0} | <b>Spark:</b> ${Number(child.coins)||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.username || childId, child.name).level}</p>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
@@ -7700,7 +7709,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
 
                 <div id="env-send-mode-points" style="display:block;">
                     <select id="env-point-type" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
-                        <option value="xp">نجوم (XP)</option><option value="coins">شوكولاتة (Coins)</option>
+                        <option value="xp">نجوم (XP)</option><option value="coins">Spark (Coins)</option>
                     </select>
                     <input type="number" id="env-point-amount" placeholder="العدد (مثال: 10)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                 </div>
@@ -7721,7 +7730,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     sel.innerHTML = stSnap.empty ? '<option value="">لا توجد هدايا في المتجر</option>' : '';
                     stSnap.forEach(d => {
                         const dat = d.data();
-                        sel.innerHTML += `<option value="${escapeHtml(dat.name)}">${escapeHtml(dat.name)} (${Number(dat.price)||0} شوكولاتة)</option>`;
+                        sel.innerHTML += `<option value="${escapeHtml(dat.name)}">${escapeHtml(dat.name)} (${Number(dat.price)||0} Spark)</option>`;
                     });
                 } catch {
                     sel.innerHTML = '<option value="">خطأ في تحميل المتجر</option>';
@@ -8279,7 +8288,7 @@ async function loadAvailableTasks() {
             let targetBadgeHtml = data.targetType === 'team' ? `${shineIcon('castle')} فرقة: ${escapeHtml(data.targetTeam)}` : (data.targetType === 'children' ? `${shineIcon('user')} ${escapeHtml(childrenStr)}` : `${shineIcon('star')} للكل`);
             const xpNum = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const coinsNum = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
-            div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (${shineIcon('star')}:${xpNum} | ${shineIcon('chocolate')}:${coinsNum}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${targetBadgeHtml}</small></span>
+            div.innerHTML = `<span style="text-align:right;">${escapeHtml(data.name)} (${shineIcon('star')}:${xpNum} | ${shineIcon('spark')}:${coinsNum}) - ${typeTxt}<br><small style="color:var(--xmas-gold-text);">${targetBadgeHtml}</small></span>
                              <div>
                                 <button onclick="editTask('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${xpNum}, ${coinsNum}, '${escapeJsStr(data.type)}', '${escapeJsStr(data.recurring || 'no')}', '${escapeJsStr(data.taskDate||'')}', '${escapeJsStr(data.dayOfWeek||0)}', '${escapeJsStr(data.targetType||'all')}', '${escapeJsStr(data.targetTeam||'')}', '${escapeJsStr(childrenStr)}')" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 <button onclick="deleteTask('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
@@ -8698,7 +8707,7 @@ async function loadAdminStore() {
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
-            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} Spark</span>
                              <div>
                                 <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
@@ -8763,7 +8772,7 @@ async function loadAdminTeamStore() {
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
-            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} شوكولاتة</span>
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} Spark</span>
                              <div>
                                 <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>

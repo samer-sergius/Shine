@@ -1258,7 +1258,7 @@ export default {
         if (!childDoc || childDoc.active === false) return jsonResponse({ ok: false, error: 'الحساب غير مفعّل.' }, 403, request, env);
         const price = Number(itemDoc.price);
         const currentCoins = Number(childDoc.coins) || 0;
-        if (!Number.isFinite(price) || price < 0 || currentCoins < price) return jsonResponse({ ok: false, error: 'معكش شوكولاتة كفاية!' }, 400, request, env);
+        if (!Number.isFinite(price) || price < 0 || currentCoins < price) return jsonResponse({ ok: false, error: 'معكش Spark كفاية!' }, 400, request, env);
         const nextCoins = currentCoins - price;
         await fsSet(env, 'Children', caller.childId, { coins: nextCoins }, true);
         await fsAdd(env, 'Purchases', { childId: caller.childId, childName: childDoc.name || '', team: childDoc.team || '', itemId, itemName: itemDoc.name || '', price, timestamp: new Date(), delivered: false });
@@ -1279,14 +1279,14 @@ export default {
         const childDoc = await fsGet(env, 'Children', caller.childId);
         if (!childDoc || childDoc.active === false || !hasValidTeam(childDoc.team)) return jsonResponse({ ok: false, error: 'غير منضم لفريق.' }, 400, request, env);
         const currentCoins = Number(childDoc.coins) || 0;
-        if (currentCoins < amount) return jsonResponse({ ok: false, error: 'معكش شوكولاتة كفاية!' }, 400, request, env);
+        if (currentCoins < amount) return jsonResponse({ ok: false, error: 'معكش Spark كفاية!' }, 400, request, env);
         const teams = await fsQuery(env, 'Teams', [{ field: 'name', op: 'EQUAL', value: childDoc.team }], 1);
         if (!teams.length) return jsonResponse({ ok: false, error: 'بيانات الفريق غير موجودة.' }, 404, request, env);
         const nextCoins = currentCoins - amount;
         const nextTeamCoins = (Number(teams[0].teamCoins) || 0) + amount;
         await fsSet(env, 'Children', caller.childId, { coins: nextCoins }, true);
         await fsSet(env, 'Teams', teams[0].id, { teamCoins: nextTeamCoins }, true);
-        await fsAdd(env, 'LeaderNotifications', { message: `الطفل ${childDoc.name} تبرع بـ ${amount} شوكولاتة للفريق.`, teamName: childDoc.team, read: false, timestamp: new Date() });
+        await fsAdd(env, 'LeaderNotifications', { message: `الطفل ${childDoc.name} تبرع بـ ${amount} Spark للفريق.`, teamName: childDoc.team, read: false, timestamp: new Date() });
         return jsonResponse({ ok: true, coins: nextCoins, teamCoins: nextTeamCoins }, 200, request, env);
       }
 
@@ -1313,7 +1313,7 @@ export default {
         const members = await fsQuery(env, 'Children', [{ field: 'team', op: 'EQUAL', value: childDoc.team }], 100);
         for (const m of members) {
           if (m.id !== caller.childId && m.active !== false) {
-            await fsAdd(env, 'Notifications', { childId: m.id, message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} شوكولاتة.`, read: false, timestamp: new Date() });
+            await fsAdd(env, 'Notifications', { childId: m.id, message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} Spark.`, read: false, timestamp: new Date() });
           }
         }
         await fsAdd(env, 'LeaderNotifications', { message: `طلب شراء جماعي: ${itemDoc.name} لفريق ${childDoc.team}.`, teamName: childDoc.team, read: false, timestamp: new Date() });
