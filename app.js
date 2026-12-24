@@ -5006,7 +5006,7 @@ function vaultFormatDate(iso) {
     }
 }
 
-async function vaultDeriveKey(password, saltBytes) {
+async function vaultDeriveKey(password, saltBytes, iterations = VAULT_PBKDF2_ITERATIONS) {
     const keyMaterial = await window.crypto.subtle.importKey(
         'raw',
         new TextEncoder().encode(String(password)),
@@ -5018,7 +5018,7 @@ async function vaultDeriveKey(password, saltBytes) {
         {
             name: 'PBKDF2',
             salt: saltBytes,
-            iterations: VAULT_PBKDF2_ITERATIONS,
+            iterations,
             hash: 'SHA-256'
         },
         keyMaterial,
@@ -5102,9 +5102,19 @@ function vaultSetImportPickerActive(active) {
     }
 }
 
+let vaultPendingImportEnvelope = null;
+let vaultUnlockPromptPromise = null;
+
+function vaultRemoveUnlockPromptOverlay() {
+    const existing = document.getElementById('vault-unlock-save-overlay');
+    if (existing) existing.remove();
+}
+
 function lockVault(rerender = true) {
     vaultClearAutoLockTimer();
     vaultSetImportPickerActive(false);
+    vaultPendingImportEnvelope = null;
+    vaultRemoveUnlockPromptOverlay();
     vaultSessionKey = null;
     vaultSessionSalt = null;
     vaultEntries = [];
@@ -5152,16 +5162,143 @@ function bindVaultLifecycleListeners() {
     });
 }
 
+function promptUnlockVaultToSave() {
+    if (vaultSessionKey && vaultSessionSalt) return Promise.resolve(true);
+    if (!vaultHasStoredData() || !isVaultCryptoSupported() || currentUserRole !== 'super') {
+        return Promise.resolve(false);
+    }
+    if (vaultUnlockPromptPromise) {
+        return vaultUnlockPromptPromise.then(() => Boolean(vaultSessionKey && vaultSessionSalt));
+    }
+
+    vaultUnlockPromptPromise = new Promise((resolve) => {
+        vaultRemoveUnlockPromptOverlay();
+
+        const overlay = document.createElement('div');
+        overlay.id = 'vault-unlock-save-overlay';
+        overlay.style.cssText = 'position:fixed; inset:0; z-index:10050; background:rgba(4,18,13,0.78); display:flex; align-items:center; justify-content:center; padding:16px; box-sizing:border-box;';
+
+        const card = document.createElement('div');
+        card.setAttribute('role', 'dialog');
+        card.setAttribute('aria-modal', 'true');
+        card.style.cssText = 'width:100%; max-width:360px; background:var(--surface-container, #122a21); border:1px solid rgba(198,166,107,0.45); border-radius:16px; padding:18px; text-align:right; box-sizing:border-box;';
+
+        const msg = document.createElement('p');
+        msg.style.cssText = 'margin:0 0 12px 0; color:var(--text-main); font-size:14px; font-weight:700; line-height:1.6;';
+        msg.textContent = 'الخزنة مقفولة. اكتب باسورد الخزنة عشان نحفظ الباسورد ده.';
+
+        const form = document.createElement('form');
+        form.autocomplete = 'off';
+
+        const pwdInput = document.createElement('input');
+        pwdInput.type = 'password';
+        pwdInput.autocomplete = 'current-password';
+        pwdInput.placeholder = 'باسورد الخزنة';
+        pwdInput.style.cssText = 'width:100%; margin-bottom:10px; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+
+        const errEl = document.createElement('div');
+        errEl.setAttribute('role', 'alert');
+        errEl.style.cssText = 'display:none; color:var(--xmas-danger); font-size:13px; font-weight:700; margin-bottom:10px; text-align:center;';
+
+        const btnRow = document.createElement('div');
+        btnRow.style.cssText = 'display:flex; gap:8px;';
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.textContent = 'حفظ';
+        saveBtn.style.cssText = 'flex:1; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:none; background:var(--xmas-gold); color:#04120d; font-size:13.5px; font-weight:800; cursor:pointer;';
+
+        const skipBtn = document.createElement('button');
+        skipBtn.type = 'button';
+        skipBtn.textContent = 'تخطي';
+        skipBtn.style.cssText = 'flex:1; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:13.5px; font-weight:700; cursor:pointer;';
+
+        let settled = false;
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                finish(false);
+            }
+        };
+        const finish = (ok) => {
+            if (settled) return;
+            settled = true;
+            document.removeEventListener('keydown', onKeyDown, true);
+            pwdInput.value = '';
+            overlay.remove();
+            vaultUnlockPromptPromise = null;
+            resolve(ok);
+        };
+
+        skipBtn.addEventListener('click', () => finish(false));
+        document.addEventListener('keydown', onKeyDown, true);
+
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            errEl.style.display = 'none';
+            errEl.textContent = '';
+            const pwd = pwdInput.value || '';
+            if (!pwd) {
+                errEl.textContent = 'باسورد الخزنة غلط';
+                errEl.style.display = 'block';
+                triggerHaptic('error');
+                return;
+            }
+            saveBtn.disabled = true;
+            skipBtn.disabled = true;
+            try {
+                const result = await vaultDecryptWithPassword(pwd);
+                vaultSessionKey = result.key;
+                vaultSessionSalt = result.saltBytes;
+                vaultEntries = result.entries;
+                vaultVisibleUsernames.clear();
+                vaultSearchQuery = '';
+                vaultResetAutoLockTimer();
+                finish(true);
+            } catch {
+                pwdInput.value = '';
+                errEl.textContent = 'باسورد الخزنة غلط';
+                errEl.style.display = 'block';
+                triggerHaptic('error');
+                saveBtn.disabled = false;
+                skipBtn.disabled = false;
+                pwdInput.focus();
+            }
+        });
+
+        btnRow.appendChild(saveBtn);
+        btnRow.appendChild(skipBtn);
+        form.appendChild(pwdInput);
+        form.appendChild(errEl);
+        form.appendChild(btnRow);
+        card.appendChild(msg);
+        card.appendChild(form);
+        overlay.appendChild(card);
+        document.body.appendChild(overlay);
+        pwdInput.focus();
+    });
+
+    return vaultUnlockPromptPromise;
+}
+
 async function vaultRememberPassword(username, role, name, password) {
     if (!isVaultCryptoSupported()) return false;
     if (currentUserRole !== 'super') return false;
-    if (!vaultSessionKey || !vaultSessionSalt) return false;
     const cleanUsername = String(username ?? '').trim().toLowerCase();
     const cleanPassword = String(password ?? '');
     if (!cleanUsername || !cleanPassword) return false;
     const cleanRole = String(role ?? '').trim();
     const cleanName = String(name ?? '').trim() || cleanUsername;
     const nowIso = new Date().toISOString();
+
+    let unlockedNow = false;
+    if (!vaultSessionKey || !vaultSessionSalt) {
+        if (!vaultHasStoredData()) return false;
+        const ok = await promptUnlockVaultToSave();
+        if (!ok || !vaultSessionKey || !vaultSessionSalt) return false;
+        unlockedNow = true;
+    }
 
     const run = async () => {
         if (!vaultSessionKey || !vaultSessionSalt) return false;
@@ -5184,7 +5321,11 @@ async function vaultRememberPassword(username, role, name, password) {
         vaultResetAutoLockTimer();
         const tab = document.getElementById('super-tab-vault');
         if (tab && tab.style.display !== 'none' && vaultSessionKey) {
-            renderVaultEntriesList();
+            if (unlockedNow) {
+                renderVaultView();
+            } else {
+                renderVaultEntriesList();
+            }
         }
         return true;
     };
@@ -5494,15 +5635,32 @@ function renderVaultEntriesList() {
     });
 }
 
-function vaultExportJson() {
-    if (!vaultSessionKey) return;
+async function vaultExportEncryptedJson(passphrase) {
+    if (!vaultSessionKey || !isVaultCryptoSupported()) return false;
     vaultResetAutoLockTimer();
+    const saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
+    const ivBytes = window.crypto.getRandomValues(new Uint8Array(12));
+    const exportKey = await vaultDeriveKey(passphrase, saltBytes, VAULT_PBKDF2_ITERATIONS);
+    const plaintext = new TextEncoder().encode(JSON.stringify(vaultEntries));
+    const cipherBuf = await window.crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv: ivBytes },
+        exportKey,
+        plaintext
+    );
+    const payload = {
+        version: 1,
+        kdf: 'PBKDF2-SHA256',
+        iterations: VAULT_PBKDF2_ITERATIONS,
+        salt: vaultBytesToBase64(saltBytes),
+        iv: vaultBytesToBase64(ivBytes),
+        ciphertext: vaultBytesToBase64(new Uint8Array(cipherBuf))
+    };
     const d = new Date();
     const yyyy = String(d.getFullYear());
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
     const filename = `shine-vault-${yyyy}-${mm}-${dd}.json`;
-    const blob = new Blob([JSON.stringify(vaultEntries, null, 2)], { type: 'application/json;charset=utf-8' });
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -5513,36 +5671,49 @@ function vaultExportJson() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     triggerHaptic('tap');
     vaultSetStatus(`تم تنزيل ${filename}`, false);
+    return true;
 }
 
-async function vaultHandleImportFile(file) {
-    if (!file || !vaultSessionKey || !vaultSessionSalt) return;
-    vaultResetAutoLockTimer();
-    let parsed;
-    try {
-        const text = await file.text();
-        parsed = JSON.parse(text);
-    } catch {
-        triggerHaptic('error');
-        vaultSetStatus('الملف غير صالح.', true);
-        return;
+function vaultIsEncryptedExportShape(obj) {
+    return Boolean(obj && typeof obj === 'object' && !Array.isArray(obj) &&
+        Object.prototype.hasOwnProperty.call(obj, 'version') &&
+        Object.prototype.hasOwnProperty.call(obj, 'salt') &&
+        Object.prototype.hasOwnProperty.call(obj, 'iv') &&
+        Object.prototype.hasOwnProperty.call(obj, 'ciphertext'));
+}
+
+async function vaultDecryptImportEnvelope(envelope, passphrase) {
+    if (!vaultIsEncryptedExportShape(envelope)) throw new Error('corrupt');
+    if (envelope.version !== 1) throw new Error('corrupt');
+    if (envelope.kdf !== undefined && envelope.kdf !== 'PBKDF2-SHA256') throw new Error('corrupt');
+    if (typeof envelope.salt !== 'string' || typeof envelope.iv !== 'string' || typeof envelope.ciphertext !== 'string') {
+        throw new Error('corrupt');
     }
-    if (!Array.isArray(parsed)) {
-        triggerHaptic('error');
-        vaultSetStatus('الملف غير صالح.', true);
-        return;
+    const iterations = envelope.iterations === undefined ? VAULT_PBKDF2_ITERATIONS : envelope.iterations;
+    if (!Number.isSafeInteger(iterations) || iterations < 1 || iterations > 10000000) {
+        throw new Error('corrupt');
     }
+    const saltBytes = vaultBase64ToBytes(envelope.salt);
+    const ivBytes = vaultBase64ToBytes(envelope.iv);
+    const cipherBytes = vaultBase64ToBytes(envelope.ciphertext);
+    const key = await vaultDeriveKey(passphrase, saltBytes, iterations);
+    const plainBuf = await window.crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: ivBytes },
+        key,
+        cipherBytes
+    );
+    const decoded = JSON.parse(new TextDecoder().decode(plainBuf));
+    if (!Array.isArray(decoded)) throw new Error('corrupt');
     const validated = [];
-    for (const item of parsed) {
+    for (const item of decoded) {
         const clean = vaultValidateEntry(item);
-        if (!clean) {
-            triggerHaptic('error');
-            vaultSetStatus('الملف غير صالح.', true);
-            return;
-        }
+        if (!clean) throw new Error('corrupt');
         validated.push(clean);
     }
+    return validated;
+}
 
+async function vaultMergeAndSaveEntries(validated) {
     const runMerge = async () => {
         if (!vaultSessionKey || !vaultSessionSalt) return false;
         const map = new Map();
@@ -5578,11 +5749,61 @@ async function vaultHandleImportFile(file) {
         if (ok) {
             triggerHaptic('celebration');
             vaultSetStatus(`تم استيراد ${validated.length} حساب`, false);
+            return true;
         }
+        return false;
     } catch {
         triggerHaptic('error');
         vaultSetStatus('تعذر حفظ البيانات المستوردة.', true);
+        return false;
     }
+}
+
+async function vaultHandleImportFile(file, onEncryptedFile) {
+    if (!file || !vaultSessionKey || !vaultSessionSalt) return;
+    vaultResetAutoLockTimer();
+    let parsed;
+    try {
+        const text = await file.text();
+        parsed = JSON.parse(text);
+    } catch {
+        triggerHaptic('error');
+        vaultSetStatus('الملف غير صالح.', true);
+        return;
+    }
+
+    if (vaultIsEncryptedExportShape(parsed)) {
+        if (parsed.version !== 1 ||
+            (parsed.kdf !== undefined && parsed.kdf !== 'PBKDF2-SHA256') ||
+            typeof parsed.salt !== 'string' ||
+            typeof parsed.iv !== 'string' ||
+            typeof parsed.ciphertext !== 'string' ||
+            (parsed.iterations !== undefined && (!Number.isSafeInteger(parsed.iterations) || parsed.iterations < 1 || parsed.iterations > 10000000))) {
+            triggerHaptic('error');
+            vaultSetStatus('الملف غير صالح.', true);
+            return;
+        }
+        vaultPendingImportEnvelope = parsed;
+        if (typeof onEncryptedFile === 'function') onEncryptedFile();
+        return;
+    }
+
+    if (!Array.isArray(parsed)) {
+        triggerHaptic('error');
+        vaultSetStatus('الملف غير صالح.', true);
+        return;
+    }
+    const validated = [];
+    for (const item of parsed) {
+        const clean = vaultValidateEntry(item);
+        if (!clean) {
+            triggerHaptic('error');
+            vaultSetStatus('الملف غير صالح.', true);
+            return;
+        }
+        validated.push(clean);
+    }
+    await vaultMergeAndSaveEntries(validated);
 }
 
 function renderVaultView() {
@@ -5748,42 +5969,196 @@ function renderVaultView() {
     const toolbar = document.createElement('div');
     toolbar.style.cssText = 'display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;';
 
-    const exportBtn = vaultMakeButton(
-        'تصدير',
-        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:none; background:var(--xmas-green); color:#f4efe2; font-size:13px; font-weight:700; cursor:pointer;',
-        () => vaultExportJson()
-    );
+    const makePwdField = (placeholder, autocomplete) => {
+        const input = document.createElement('input');
+        input.type = 'password';
+        input.autocomplete = autocomplete;
+        input.placeholder = placeholder;
+        input.style.cssText = 'width:100%; margin-bottom:8px; padding:9px 11px; border-radius:9px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
+        return input;
+    };
 
-    const fileInput = document.createElement('input');
-    fileInput.type = 'file';
-    fileInput.accept = '.json,application/json';
-    fileInput.style.display = 'none';
-    fileInput.addEventListener('cancel', () => vaultSetImportPickerActive(false));
-    fileInput.addEventListener('change', async () => {
-        vaultSetImportPickerActive(false);
-        const file = fileInput.files && fileInput.files[0];
-        fileInput.value = '';
-        if (file) await vaultHandleImportFile(file);
-    });
+    // --- Export passphrase panel ---
+    const exportPanel = document.createElement('div');
+    exportPanel.id = 'vault-export-panel';
+    exportPanel.style.cssText = 'display:none; background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:right;';
 
-    const importBtn = vaultMakeButton(
-        'استيراد',
-        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:13px; font-weight:700; cursor:pointer;',
+    const exportTitle = document.createElement('h4');
+    exportTitle.style.cssText = 'margin:0 0 6px 0; font-size:13.5px; color:var(--xmas-gold-text);';
+    exportTitle.textContent = 'تصدير الخزنة مشفرة';
+
+    const exportDesc = document.createElement('p');
+    exportDesc.style.cssText = 'margin:0 0 8px 0; font-size:12px; color:var(--text-muted); line-height:1.5;';
+    exportDesc.textContent = 'اختر باسورد لتشفير ملف التصدير (6 أحرف على الأقل). هتحتاجه وقت الاستيراد.';
+
+    const exportForm = document.createElement('form');
+    exportForm.autocomplete = 'off';
+
+    const exportPwdInput = makePwdField('باسورد ملف التصدير (6 أحرف على الأقل)', 'new-password');
+    const exportConfirmInput = makePwdField('تأكيد باسورد ملف التصدير', 'new-password');
+
+    const exportErrEl = document.createElement('div');
+    exportErrEl.setAttribute('role', 'alert');
+    exportErrEl.style.cssText = 'display:none; color:var(--xmas-danger); font-size:12.5px; font-weight:700; margin-bottom:8px; text-align:center;';
+
+    const exportActions = document.createElement('div');
+    exportActions.style.cssText = 'display:flex; gap:8px;';
+
+    const exportSubmitBtn = document.createElement('button');
+    exportSubmitBtn.type = 'submit';
+    exportSubmitBtn.textContent = 'تشفير وتنزيل';
+    exportSubmitBtn.style.cssText = 'flex:1; width:auto; margin:0; padding:9px 12px; border-radius:9px; border:none; background:var(--xmas-green); color:#f4efe2; font-size:12.5px; font-weight:800; cursor:pointer;';
+
+    const resetExportForm = () => {
+        exportPwdInput.value = '';
+        exportConfirmInput.value = '';
+        exportErrEl.textContent = '';
+        exportErrEl.style.display = 'none';
+    };
+
+    const exportCancelBtn = vaultMakeButton(
+        'إلغاء',
+        'width:auto; margin:0; padding:9px 14px; border-radius:9px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:12.5px; font-weight:700; cursor:pointer;',
         () => {
             vaultResetAutoLockTimer();
-            vaultSetImportPickerActive(true);
-            fileInput.click();
+            resetExportForm();
+            exportPanel.style.display = 'none';
         }
     );
 
-    const lockBtn = vaultMakeButton(
-        'قفل',
-        'width:auto; margin:0; padding:10px 14px; border-radius:10px; border:1px solid rgba(229,149,121,0.5); background:rgba(229,149,121,0.12); color:var(--xmas-danger); font-size:13px; font-weight:700; cursor:pointer;',
+    exportActions.appendChild(exportSubmitBtn);
+    exportActions.appendChild(exportCancelBtn);
+    exportForm.appendChild(exportPwdInput);
+    exportForm.appendChild(exportConfirmInput);
+    exportForm.appendChild(exportErrEl);
+    exportForm.appendChild(exportActions);
+
+    exportForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!vaultSessionKey) return;
+        vaultResetAutoLockTimer();
+        exportErrEl.style.display = 'none';
+        exportErrEl.textContent = '';
+
+        const pass = exportPwdInput.value || '';
+        const confirmPass = exportConfirmInput.value || '';
+        if (pass.length < 6) {
+            exportErrEl.textContent = 'باسورد التصدير لازم يكون 6 أحرف على الأقل.';
+            exportErrEl.style.display = 'block';
+            triggerHaptic('error');
+            return;
+        }
+        if (pass !== confirmPass) {
+            exportErrEl.textContent = 'كلمتا المرور غير متطابقتين.';
+            exportErrEl.style.display = 'block';
+            triggerHaptic('error');
+            return;
+        }
+        exportSubmitBtn.disabled = true;
+        try {
+            await vaultExportEncryptedJson(pass);
+            resetExportForm();
+            exportPanel.style.display = 'none';
+        } catch {
+            exportErrEl.textContent = 'تعذر تشفير ملف التصدير.';
+            exportErrEl.style.display = 'block';
+            triggerHaptic('error');
+        } finally {
+            exportSubmitBtn.disabled = false;
+        }
+    });
+
+    exportPanel.appendChild(exportTitle);
+    exportPanel.appendChild(exportDesc);
+    exportPanel.appendChild(exportForm);
+
+    // --- Encrypted import passphrase panel ---
+    const importPanel = document.createElement('div');
+    importPanel.id = 'vault-import-panel';
+    importPanel.style.cssText = 'display:none; background:var(--surface-subtle); border:1px solid var(--border-subtle); border-radius:12px; padding:12px; margin-bottom:10px; text-align:right;';
+
+    const importTitle = document.createElement('h4');
+    importTitle.style.cssText = 'margin:0 0 6px 0; font-size:13.5px; color:var(--xmas-gold-text);';
+    importTitle.textContent = 'فك تشفير ملف الاستيراد';
+
+    const importDesc = document.createElement('p');
+    importDesc.style.cssText = 'margin:0 0 8px 0; font-size:12px; color:var(--text-muted); line-height:1.5;';
+    importDesc.textContent = 'أدخل باسورد ملف التصدير لفك تشفير الحسابات واستيرادها.';
+
+    const importForm = document.createElement('form');
+    importForm.autocomplete = 'off';
+
+    const importPwdInput = makePwdField('باسورد ملف التصدير', 'current-password');
+
+    const importErrEl = document.createElement('div');
+    importErrEl.setAttribute('role', 'alert');
+    importErrEl.style.cssText = 'display:none; color:var(--xmas-danger); font-size:12.5px; font-weight:700; margin-bottom:8px; text-align:center;';
+
+    const importActions = document.createElement('div');
+    importActions.style.cssText = 'display:flex; gap:8px;';
+
+    const importSubmitBtn = document.createElement('button');
+    importSubmitBtn.type = 'submit';
+    importSubmitBtn.textContent = 'فك التشفير واستيراد';
+    importSubmitBtn.style.cssText = 'flex:1; width:auto; margin:0; padding:9px 12px; border-radius:9px; border:none; background:var(--xmas-gold); color:#04120d; font-size:12.5px; font-weight:800; cursor:pointer;';
+
+    const resetImportForm = () => {
+        importPwdInput.value = '';
+        importErrEl.textContent = '';
+        importErrEl.style.display = 'none';
+    };
+
+    const importCancelBtn = vaultMakeButton(
+        'إلغاء',
+        'width:auto; margin:0; padding:9px 14px; border-radius:9px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:12.5px; font-weight:700; cursor:pointer;',
         () => {
-            triggerHaptic('tap');
-            lockVault(true);
+            vaultResetAutoLockTimer();
+            vaultPendingImportEnvelope = null;
+            resetImportForm();
+            importPanel.style.display = 'none';
         }
     );
+
+    importActions.appendChild(importSubmitBtn);
+    importActions.appendChild(importCancelBtn);
+    importForm.appendChild(importPwdInput);
+    importForm.appendChild(importErrEl);
+    importForm.appendChild(importActions);
+
+    importForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!vaultSessionKey || !vaultPendingImportEnvelope) return;
+        vaultResetAutoLockTimer();
+        importErrEl.style.display = 'none';
+        importErrEl.textContent = '';
+
+        const pass = importPwdInput.value || '';
+        if (!pass) {
+            importErrEl.textContent = 'الباسورد غلط أو الملف تالف.';
+            importErrEl.style.display = 'block';
+            triggerHaptic('error');
+            return;
+        }
+        importSubmitBtn.disabled = true;
+        try {
+            const validated = await vaultDecryptImportEnvelope(vaultPendingImportEnvelope, pass);
+            vaultPendingImportEnvelope = null;
+            resetImportForm();
+            importPanel.style.display = 'none';
+            await vaultMergeAndSaveEntries(validated);
+        } catch {
+            importPwdInput.value = '';
+            importErrEl.textContent = 'الباسورد غلط أو الملف تالف.';
+            importErrEl.style.display = 'block';
+            triggerHaptic('error');
+        } finally {
+            importSubmitBtn.disabled = false;
+        }
+    });
+
+    importPanel.appendChild(importTitle);
+    importPanel.appendChild(importDesc);
+    importPanel.appendChild(importForm);
 
     const changePwdPanel = document.createElement('div');
     changePwdPanel.id = 'vault-change-pwd-panel';
@@ -5795,15 +6170,6 @@ function renderVaultView() {
 
     const changePwdForm = document.createElement('form');
     changePwdForm.autocomplete = 'off';
-
-    const makePwdField = (placeholder, autocomplete) => {
-        const input = document.createElement('input');
-        input.type = 'password';
-        input.autocomplete = autocomplete;
-        input.placeholder = placeholder;
-        input.style.cssText = 'width:100%; margin-bottom:8px; padding:9px 11px; border-radius:9px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); box-sizing:border-box;';
-        return input;
-    };
 
     const currentPwdInput = makePwdField('باسورد الخزنة الحالي', 'current-password');
     const newPwdInput = makePwdField('باسورد الخزنة الجديد (6 أحرف على الأقل)', 'new-password');
@@ -5922,20 +6288,84 @@ function renderVaultView() {
     changePwdPanel.appendChild(changePwdTitle);
     changePwdPanel.appendChild(changePwdForm);
 
+    const closeAllVaultPanels = () => {
+        resetExportForm();
+        exportPanel.style.display = 'none';
+        vaultPendingImportEnvelope = null;
+        resetImportForm();
+        importPanel.style.display = 'none';
+        resetChangePwdForm();
+        changePwdPanel.style.display = 'none';
+    };
+
+    const exportBtn = vaultMakeButton(
+        'تصدير',
+        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:none; background:var(--xmas-green); color:#f4efe2; font-size:13px; font-weight:700; cursor:pointer;',
+        () => {
+            vaultResetAutoLockTimer();
+            const isOpen = exportPanel.style.display !== 'none';
+            closeAllVaultPanels();
+            if (!isOpen) {
+                exportPanel.style.display = 'block';
+                exportPwdInput.focus();
+            }
+        }
+    );
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.accept = '.json,application/json';
+    fileInput.style.display = 'none';
+    fileInput.addEventListener('cancel', () => vaultSetImportPickerActive(false));
+    fileInput.addEventListener('change', async () => {
+        vaultSetImportPickerActive(false);
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (file) {
+            await vaultHandleImportFile(file, () => {
+                vaultSetStatus('', false);
+                resetExportForm();
+                exportPanel.style.display = 'none';
+                resetChangePwdForm();
+                changePwdPanel.style.display = 'none';
+                resetImportForm();
+                importPanel.style.display = 'block';
+                importPwdInput.focus();
+            });
+        }
+    });
+
+    const importBtn = vaultMakeButton(
+        'استيراد',
+        'flex:1; min-width:85px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid var(--border-input); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-size:13px; font-weight:700; cursor:pointer;',
+        () => {
+            vaultResetAutoLockTimer();
+            closeAllVaultPanels();
+            vaultSetImportPickerActive(true);
+            fileInput.click();
+        }
+    );
+
     const changePwdBtn = vaultMakeButton(
         'تغيير باسورد الخزنة',
         'flex:1 1 160px; width:auto; margin:0; padding:10px 12px; border-radius:10px; border:1px solid rgba(198,166,107,0.45); background:rgba(198,166,107,0.12); color:var(--xmas-gold-text); font-size:12.5px; font-weight:700; cursor:pointer;',
         () => {
             vaultResetAutoLockTimer();
             const isOpen = changePwdPanel.style.display !== 'none';
-            if (isOpen) {
-                resetChangePwdForm();
-                changePwdPanel.style.display = 'none';
-            } else {
-                resetChangePwdForm();
+            closeAllVaultPanels();
+            if (!isOpen) {
                 changePwdPanel.style.display = 'block';
                 currentPwdInput.focus();
             }
+        }
+    );
+
+    const lockBtn = vaultMakeButton(
+        'قفل',
+        'width:auto; margin:0; padding:10px 14px; border-radius:10px; border:1px solid rgba(229,149,121,0.5); background:rgba(229,149,121,0.12); color:var(--xmas-danger); font-size:13px; font-weight:700; cursor:pointer;',
+        () => {
+            triggerHaptic('tap');
+            lockVault(true);
         }
     );
 
@@ -5969,6 +6399,8 @@ function renderVaultView() {
     listEl.id = 'vault-entries-list';
 
     container.appendChild(toolbar);
+    container.appendChild(exportPanel);
+    container.appendChild(importPanel);
     container.appendChild(changePwdPanel);
     container.appendChild(statusEl);
     container.appendChild(searchInput);
