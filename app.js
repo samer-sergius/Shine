@@ -4776,6 +4776,13 @@ window.openProofImageLightbox = async function (srcOrProofKey, isProofKey = fals
     }
 };
 
+window.confirmAndOpenLeaderProof = async function (proofKey) {
+    if (!proofKey) return;
+    const confirmed = await shineConfirm('الصورة بتتشاف مرة واحدة بس. اتأكد إنك هتصححها المرادي. بعد ما تفتحها مش هتقدر ترجع لها تاني.');
+    if (!confirmed) return;
+    return openProofImageLightbox(proofKey, true);
+};
+
 async function loadPendingTasks() {
     pendingList.innerHTML = SPINNER_HTML;
     try {
@@ -4793,7 +4800,7 @@ async function loadPendingTasks() {
                 const xpVal = Number.isFinite(Number(data.xpReward)) ? Number(data.xpReward) : 10;
                 const coinsVal = Number.isFinite(Number(data.coinsReward)) ? Number(data.coinsReward) : 10;
                 const proofImgHtml = data.proofKey
-                    ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="openProofImageLightbox(this.dataset.proofKey, true)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
+                    ? `<div role="button" tabindex="0" data-proof-key="${escapeHtml(data.proofKey)}" onclick="confirmAndOpenLeaderProof(this.dataset.proofKey)" style="cursor:zoom-in; width:100%; height:150px; min-height:80px; display:flex; align-items:center; justify-content:center; border-radius:10px; margin:10px 0; background:var(--surface-subtle); color:var(--text-muted);">اضغط لعرض الصورة</div>`
                     : (data.photoURL
                         ? `<img src="${escapeHtml(data.photoURL)}" alt="إثبات المهمة" loading="lazy" decoding="async" onclick="openProofImageLightbox('${escapeJsStr(data.photoURL)}', false)" style="cursor:zoom-in;">`
                         : '');
