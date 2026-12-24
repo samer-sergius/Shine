@@ -7437,10 +7437,10 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
                 ${currentViewingChildUsername ? `
                 <div style="border-top:1px solid var(--border-subtle); padding-top:8px; margin-bottom:8px;">
-                    <div style="font-size:12px; color:var(--xmas-gold-text); font-weight:bold; margin-bottom:5px;">${shineIcon('key')} استرجاع الحساب وتعيين كلمة مرور مؤقتة:</div>
+                    <div style="font-size:12px; color:var(--xmas-gold-text); font-weight:bold; margin-bottom:5px;">${shineIcon('key')} تغيير كلمة المرور:</div>
                     <div style="display:flex; gap:6px; align-items:center; margin-bottom:6px;">
-                        <input type="password" id="quick-recover-child-pwd" autocomplete="new-password" placeholder="كلمة مرور مؤقتة (8 أحرف فأكثر)" style="flex:1; margin:0; padding:7px 9px; border-radius:7px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); font-size:12.5px;">
-                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#f4efe2; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">استرجاع ${shineIcon('refresh')}</button>
+                        <input type="password" id="quick-recover-child-pwd" autocomplete="new-password" placeholder="كلمة المرور الجديدة (8 أحرف فأكثر)" style="flex:1; margin:0; padding:7px 9px; border-radius:7px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); font-size:12.5px;">
+                        <button type="button" onclick="recoverChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="width:auto; margin:0; background:var(--xmas-green); color:#f4efe2; border:none; padding:7px 11px; border-radius:7px; font-size:12px; font-weight:bold; cursor:pointer;">تغيير ${shineIcon('key')}</button>
                     </div>
                     <label style="display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); cursor:pointer;">
                         <input type="checkbox" id="quick-recover-unlock-cb" style="width:auto; margin:0;">
@@ -7547,10 +7547,10 @@ window.recoverChildAccount = async (childId, username, btn) => {
     const unlockDevice = Boolean(document.getElementById('quick-recover-unlock-cb')?.checked);
     if (!tempPassword || tempPassword.length < 8) {
         triggerHaptic('error');
-        return alert("اكتب كلمة مرور مؤقتة لا تقل عن 8 أحرف.");
+        return alert("اكتب كلمة المرور الجديدة (8 أحرف على الأقل).");
     }
-    if (!(await shineConfirm(`تأكيد استرجاع حساب (@${username}) وتعيين كلمة مرور مؤقتة؟`))) return;
-    setButtonLoading(btn, true, "جاري الاسترجاع...");
+    if (!(await shineConfirm(`تأكيد تغيير كلمة المرور للحساب (@${username})؟`))) return;
+    setButtonLoading(btn, true, "جاري التغيير...");
     try {
         const res = await shineApiRequest('/api/admin/users/recover', {
             method: 'POST',
@@ -7559,11 +7559,11 @@ window.recoverChildAccount = async (childId, username, btn) => {
         });
         if (!res.ok || !res.data?.ok) {
             triggerHaptic('error');
-            return alert(res.data?.error || "تعذر استرجاع الحساب.");
+            return alert(res.data?.error || "تعذر تغيير كلمة المرور.");
         }
         await vaultRememberPassword(username, 'child', currentViewingChildName || username, tempPassword);
         triggerHaptic('celebration');
-        alert("تم تحديث كلمة المرور واسترجاع الحساب بنجاح!");
+        alert("تم تغيير كلمة المرور بنجاح!");
         openChildProfile(childId, currentViewingChildMode);
     } catch (e) {
         triggerHaptic('error');
@@ -8273,6 +8273,7 @@ addLeaderBtn?.addEventListener('click', async () => {
                 triggerHaptic('error');
                 return alert(res.data?.error || "تعذر تعديل بيانات القائد.");
             }
+            let passwordChanged = false;
             if (password) {
                 const recRes = await shineApiRequest('/api/admin/users/recover', {
                     method: 'POST',
@@ -8283,9 +8284,10 @@ addLeaderBtn?.addEventListener('click', async () => {
                     triggerHaptic('warning');
                     return alert("تم حفظ البيانات، لكن تعذر تحديث كلمة المرور: " + (recRes.data?.error || ""));
                 }
+                passwordChanged = true;
                 await vaultRememberPassword(editLeaderUsername, 'leader', name, password);
             }
-            alert("تم تعديل بيانات القائد بنجاح!");
+            alert(passwordChanged ? "تم حفظ بيانات القائد وتغيير كلمة المرور بنجاح!" : "تم تعديل بيانات القائد بنجاح!");
         } else {
             const res = await shineApiRequest('/api/admin/users/create', {
                 method: 'POST',
