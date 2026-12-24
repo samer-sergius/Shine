@@ -8316,7 +8316,11 @@ window.editLeader = (id, name, username, team, active = true) => {
         userEl.value = username || '';
         userEl.disabled = Boolean(editLeaderUsername);
     }
-    if (document.getElementById('new-leader-password')) document.getElementById('new-leader-password').value = '';
+    const pwdEl = document.getElementById('new-leader-password');
+    if (pwdEl) {
+        pwdEl.value = '';
+        pwdEl.placeholder = 'كلمة مرور جديدة (اتركها فاضية لو مش عايز تغيّرها)';
+    }
     if (document.getElementById('new-leader-team')) document.getElementById('new-leader-team').value = team || '';
     if (document.getElementById('new-leader-active')) document.getElementById('new-leader-active').checked = active !== false;
     delete addLeaderBtn.dataset.origHtml;
@@ -8335,7 +8339,11 @@ window.resetLeaderForm = () => {
         userEl.value = "";
         userEl.disabled = false;
     }
-    if (document.getElementById('new-leader-password')) document.getElementById('new-leader-password').value = "";
+    const pwdEl = document.getElementById('new-leader-password');
+    if (pwdEl) {
+        pwdEl.value = "";
+        pwdEl.placeholder = 'كلمة مرور (8 أحرف فأكثر)';
+    }
     if (document.getElementById('new-leader-team')) document.getElementById('new-leader-team').value = "";
     if (document.getElementById('new-leader-active')) document.getElementById('new-leader-active').checked = true;
     delete addLeaderBtn.dataset.origHtml;
