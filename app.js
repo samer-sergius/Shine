@@ -3482,12 +3482,157 @@ function writeTeamCache(teamName, info) {
     } catch {}
 }
 
+function getPointsLogKey() {
+    return currentChildId ? 'shine_points_log_v1_' + currentChildId : null;
+}
+
+function getPointsLastKey() {
+    return currentChildId ? 'shine_points_last_v1_' + currentChildId : null;
+}
+
+function readPointsLog() {
+    const key = getPointsLogKey();
+    if (!key) return { xp: [], coins: [] };
+    try {
+        const parsed = JSON.parse(localStorage.getItem(key) || '{}');
+        return {
+            xp: Array.isArray(parsed?.xp) ? parsed.xp : [],
+            coins: Array.isArray(parsed?.coins) ? parsed.coins : []
+        };
+    } catch {
+        return { xp: [], coins: [] };
+    }
+}
+
+function appendPointsLog(type, delta, src = 'تحديث من القائد') {
+    if ((type !== 'xp' && type !== 'coins') || !Number.isFinite(delta) || delta === 0) return;
+    const key = getPointsLogKey();
+    if (!key) return;
+    try {
+        const log = readPointsLog();
+        const list = Array.isArray(log[type]) ? log[type] : [];
+        list.push({ delta, ts: Date.now(), src });
+        if (list.length > 15) list.splice(0, list.length - 15);
+        log[type] = list;
+        localStorage.setItem(key, JSON.stringify(log));
+    } catch {}
+}
+
+function syncPointsLastKey(nextXp, nextCoins) {
+    const key = getPointsLastKey();
+    if (!key) return;
+    try {
+        const rawLast = localStorage.getItem(key);
+        const last = rawLast ? JSON.parse(rawLast) : {};
+        localStorage.setItem(key, JSON.stringify({
+            xp: typeof nextXp === 'number' ? nextXp : (Number(last?.xp) || 0),
+            coins: typeof nextCoins === 'number' ? nextCoins : (Number(last?.coins) || 0)
+        }));
+    } catch {}
+}
+
+function formatPointsDate(ts) {
+    try {
+        return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(new Date(ts));
+    } catch {
+        return '';
+    }
+}
+
+function openPointsModal(type) {
+    const modal = document.getElementById('points-modal');
+    const content = document.getElementById('points-modal-content');
+    const titleEl = document.getElementById('points-modal-title');
+    const countEl = document.getElementById('points-modal-count');
+    const aboutEl = document.getElementById('points-modal-about');
+    const logEl = document.getElementById('points-modal-log');
+    const closeBtn = document.getElementById('close-points-modal-btn');
+    if (!modal || !content || !titleEl || !countEl || !aboutEl || !logEl) return;
+
+    const isXp = type === 'xp';
+    const currentCount = isXp ? (Number(xpValue?.innerText) || 0) : (Number(currentChildCoins) || 0);
+    const unitLabel = isXp ? 'نجوم' : 'شوكولاتة';
+    const fg = isXp ? '#1f1706' : '#f9f2e4';
+
+    titleEl.textContent = isXp ? 'النجوم' : 'الشوكولاتة';
+    titleEl.style.color = fg;
+    countEl.textContent = String(currentCount);
+    countEl.style.color = fg;
+    aboutEl.textContent = isXp ? 'النجوم بتطلّعك مستويات أعلى' : 'الشوكولاتة بتشتري بيها من المتجر';
+    aboutEl.style.color = isXp ? 'rgba(31, 23, 6, 0.82)' : 'rgba(249, 242, 228, 0.85)';
+    content.style.background = isXp
+        ? 'linear-gradient(160deg, #f3d794 0%, #c6a66b 100%)'
+        : 'linear-gradient(160deg, #744a30 0%, #4b2d1b 100%)';
+    content.style.color = fg;
+    content.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.25)' : 'rgba(249, 242, 228, 0.25)';
+    if (closeBtn) {
+        closeBtn.style.background = isXp ? 'rgba(31, 23, 6, 0.12)' : 'rgba(249, 242, 228, 0.16)';
+        closeBtn.style.color = fg;
+        closeBtn.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.24)' : 'rgba(249, 242, 228, 0.28)';
+    }
+
+    const log = readPointsLog();
+    const entries = (isXp ? log.xp : log.coins).slice().reverse();
+    if (entries.length === 0) {
+        logEl.innerHTML = `<div style="text-align:center; font-size:13px; padding:10px 0; opacity:0.85;">لسه مفيش حركات</div>`;
+    } else {
+        logEl.innerHTML = entries.map(entry => {
+            const d = Number(entry?.delta) || 0;
+            const sign = d > 0 ? `+${d}` : `${d}`;
+            const dateStr = entry?.ts ? formatPointsDate(entry.ts) : '';
+            const srcLabel = entry?.src ? String(entry.src).trim() : '';
+            const parts = [`${sign} ${unitLabel}`];
+            if (srcLabel) parts.push(srcLabel);
+            if (dateStr) parts.push(dateStr);
+            const line = parts.join(' • ');
+            return `<div style="padding:7px 10px; margin-bottom:5px; border-radius:9px; background:${isXp ? 'rgba(31, 23, 6, 0.1)' : 'rgba(249, 242, 228, 0.12)'}; font-size:13px; font-weight:700;">${escapeHtml(line)}</div>`;
+        }).join('');
+    }
+
+    modal.style.display = 'flex';
+}
+
+const pointsModalEl = document.getElementById('points-modal');
+const closePointsModalBtn = document.getElementById('close-points-modal-btn');
+if (closePointsModalBtn) {
+    closePointsModalBtn.addEventListener('click', () => {
+        if (pointsModalEl) pointsModalEl.style.display = 'none';
+    });
+}
+if (pointsModalEl) {
+    pointsModalEl.addEventListener('click', (e) => {
+        if (e.target === pointsModalEl) pointsModalEl.style.display = 'none';
+    });
+}
+const xpCardEl = document.querySelector('.xp-card');
+const coinCardEl = document.querySelector('.coin-card');
+if (xpCardEl) {
+    xpCardEl.style.cursor = 'pointer';
+    xpCardEl.addEventListener('click', () => openPointsModal('xp'));
+}
+if (coinCardEl) {
+    coinCardEl.style.cursor = 'pointer';
+    coinCardEl.addEventListener('click', () => openPointsModal('coins'));
+}
+
 function populateChildData(data) {
     currentChildDataCache = data || null;
     const prevTeam = currentChildTeam;
     currentChildName = data.name; currentChildTeam = data.team || "بدون فريق";
     welcomeName.innerText = `أهلاً بك يا ${data.name}!`;
     const xp = data.xp || 0; currentChildCoins = data.coins || 0;
+    try {
+        const lastKey = getPointsLastKey();
+        if (lastKey) {
+            const rawLast = localStorage.getItem(lastKey);
+            if (rawLast) {
+                const last = JSON.parse(rawLast);
+                if (last && typeof last.xp === 'number' && last.xp !== xp) appendPointsLog('xp', xp - last.xp, 'تحديث من القائد');
+                if (last && typeof last.coins === 'number' && last.coins !== currentChildCoins) appendPointsLog('coins', currentChildCoins - last.coins, 'تحديث من القائد');
+            }
+            localStorage.setItem(lastKey, JSON.stringify({ xp, coins: currentChildCoins }));
+        }
+    } catch {}
     const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.username || currentChildId, data.name);
     xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
     progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
@@ -4086,6 +4231,7 @@ window.buyItem = async (itemId, itemName, price, btn) => {
         triggerHaptic('celebration');
         alert("تم الشراء!");
         currentChildCoins = Number(res.data.coins) || 0;
+        appendPointsLog('coins', -itemPrice, 'شراء من السوق'); syncPointsLastKey(undefined, currentChildCoins);
         animateNumericText(coinsValue, currentChildCoins);
         storeCoinsValue.innerText = currentChildCoins;
         closeShineModal(storeModal);
@@ -4112,6 +4258,7 @@ donateBtn.addEventListener('click', async () => {
         }
         currentChildCoins = Number(res.data.coins) || 0;
         currentTeamCoins = Number(res.data.teamCoins) || 0;
+        appendPointsLog('coins', -amount, 'تبرع لحصالة الفريق'); syncPointsLastKey(undefined, currentChildCoins);
         animateNumericText(coinsValue, currentChildCoins);
         teamCoinsValue.innerText = currentTeamCoins;
         donateInput.value = "";
@@ -4315,14 +4462,51 @@ leaderboardBtn.addEventListener('click', async () => {
 closeLeaderboardBtn.addEventListener('click', () => closeShineModal(leaderboardModal));
 
 async function loadTeamZoneData() {
-    teamZoneName.innerText = currentChildTeam;
     const teamLeaderDisplay = document.getElementById('team-leader-display');
     const teamMembersList = document.getElementById('team-members-list');
     const teamVotesSection = document.getElementById('team-votes-section');
     const teamVotesList = document.getElementById('team-votes-list');
     const donateBoxArea = document.getElementById('donate-box-area');
     const toggleDonateBtn = document.getElementById('toggle-donate-box-btn');
+    const teamCoinsLine = teamCoinsValue?.closest('p') || null;
+    const teamLeaderLine = teamLeaderDisplay?.closest('p') || null;
+    const teamMembersHeading = teamMembersList?.previousElementSibling?.tagName === 'H4' ? teamMembersList.previousElementSibling : null;
+    const donateBoxCard = toggleDonateBtn?.parentElement || null;
+    const modalBody = teamZoneModal?.querySelector('.fullpage-modal-body') || null;
+    let noTeamMsg = document.getElementById('no-team-message');
 
+    if (!currentChildTeam || currentChildTeam === 'بدون فريق') {
+        try {
+            if (teamZoneName) teamZoneName.innerText = 'بدون فريق';
+            if (teamLeaderLine) teamLeaderLine.style.display = 'none';
+            if (teamCoinsLine) teamCoinsLine.style.display = 'none';
+            if (teamVotesSection) teamVotesSection.style.display = 'none';
+            if (teamMembersHeading) teamMembersHeading.style.display = 'none';
+            if (teamMembersList) teamMembersList.style.display = 'none';
+            if (donateBoxArea) donateBoxArea.style.display = 'none';
+            if (donateBoxCard) donateBoxCard.style.display = 'none';
+            if (modalBody) {
+                if (!noTeamMsg) {
+                    noTeamMsg = document.createElement('p');
+                    noTeamMsg.id = 'no-team-message';
+                    noTeamMsg.style.cssText = 'text-align:center; padding:18px 12px; color:var(--text-muted); font-size:14px; font-weight:700;';
+                    noTeamMsg.textContent = 'لسه مش في فريق. كلّم القائد بتاعك يضيفك لفريق.';
+                    modalBody.appendChild(noTeamMsg);
+                }
+                noTeamMsg.style.display = 'block';
+            }
+        } catch {}
+        return;
+    }
+
+    if (noTeamMsg) noTeamMsg.style.display = 'none';
+    if (teamLeaderLine) teamLeaderLine.style.display = '';
+    if (teamCoinsLine) teamCoinsLine.style.display = '';
+    if (teamMembersHeading) teamMembersHeading.style.display = '';
+    if (teamMembersList) teamMembersList.style.display = '';
+    if (donateBoxCard) donateBoxCard.style.display = '';
+
+    teamZoneName.innerText = currentChildTeam;
     if (teamLeaderDisplay) teamLeaderDisplay.innerText = "جاري التحميل...";
     if (teamMembersList) teamMembersList.innerHTML = SPINNER_HTML;
     if (teamVotesSection) teamVotesSection.style.display = 'none';
@@ -4421,11 +4605,23 @@ async function loadTeamZoneData() {
 }
 
 teamZoneBtn.addEventListener('click', () => {
-    if (currentChildTeam === "بدون فريق") { triggerHaptic('error'); alert("إنت لسه مش في فريق! اطلب من القائد يضيفك."); return; }
     triggerHaptic('open');
     showShineModal(teamZoneModal);
     loadTeamZoneData();
 });
+const openTeamZoneFromDashboardName = () => {
+    triggerHaptic('open');
+    showShineModal(teamZoneModal);
+    loadTeamZoneData();
+};
+if (childLeaderName) {
+    childLeaderName.style.cursor = 'pointer';
+    childLeaderName.addEventListener('click', openTeamZoneFromDashboardName);
+}
+if (childTeamDisplay) {
+    childTeamDisplay.style.cursor = 'pointer';
+    childTeamDisplay.addEventListener('click', openTeamZoneFromDashboardName);
+}
 closeTeamZoneBtn.addEventListener('click', () => closeShineModal(teamZoneModal));
 
 
@@ -9993,6 +10189,7 @@ document.addEventListener('keydown', (e) => {
         'notif-modal',
         'leader-notif-modal',
         'team-pick-modal',
+        'points-modal',
         'env-modal'
     ];
     for (const id of closableModalIds) {
@@ -10063,7 +10260,7 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
-            const otherModalIds = ['picker-modal', 'team-pick-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
+            const otherModalIds = ['picker-modal', 'team-pick-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
             for (const id of otherModalIds) {
                 const el = document.getElementById(id);
                 if (el && el.style.display === 'flex') {
