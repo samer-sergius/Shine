@@ -466,7 +466,7 @@ html.light-theme .main-logo {
     box-shadow: 0 4px 12px rgba(4, 18, 13, 0.24);
     transition: 0.3s;
 }
-#notif-btn, #leader-notif-btn {
+#notif-btn, #leader-notif-btn, #super-notif-btn {
     background: linear-gradient(145deg, rgba(198, 166, 107, 0.28), rgba(198, 166, 107, 0.22), rgba(4, 18, 13, 0.65));
     border-color: rgba(198, 166, 107, 0.45);
 }
@@ -500,7 +500,7 @@ html.light-theme .icon-btn {
     background-clip: padding-box, border-box;
     box-shadow: 0 4px 10px rgba(198, 166, 107, 0.14);
 }
-html.light-theme #notif-btn, html.light-theme #leader-notif-btn {
+html.light-theme #notif-btn, html.light-theme #leader-notif-btn, html.light-theme #super-notif-btn {
     background-image: linear-gradient(145deg, #f4efe2, #f4efe2), var(--candy-stripes);
 }
 html.light-theme #child-prefs-btn, html.light-theme #leader-prefs-btn, html.light-theme #super-prefs-btn, html.light-theme #login-prefs-btn {
@@ -518,7 +518,7 @@ html.light-theme .festive-title {
     background-clip: text;
     -webkit-text-fill-color: transparent;
 }
-#env-badge, #notif-badge, #leader-notif-badge {
+#env-badge, #notif-badge, #leader-notif-badge, #super-notif-badge {
     position: absolute;
     top: -5px;
     right: -5px;
@@ -2289,6 +2289,7 @@ html.light-theme .admin-hub-card:nth-of-type(4n+4) .hub-card-icon {
 }
 .admin-subview-nav {
     display: flex;
+    flex-direction: row-reverse;
     align-items: center;
     justify-content: space-between;
     gap: 10px;

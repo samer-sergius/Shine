@@ -1310,6 +1310,8 @@ const backToAppBtn = document.getElementById('back-to-app');
 
 const leaderNotifBtn = document.getElementById('leader-notif-btn');
 const leaderNotifBadge = document.getElementById('leader-notif-badge');
+const superNotifBtn = document.getElementById('super-notif-btn');
+const superNotifBadge = document.getElementById('super-notif-badge');
 const leaderNotifModal = document.getElementById('leader-notif-modal');
 const closeLeaderNotifBtn = document.getElementById('close-leader-notif-btn');
 const leaderNotifList = document.getElementById('leader-notif-list');
@@ -4691,6 +4693,7 @@ async function checkLeaderNotifications() {
         const snap = await getCountFromServer(q);
         const count = snap.data().count;
         if (count > 0) { leaderNotifBadge.innerText = count; leaderNotifBadge.style.display = 'block'; } else { leaderNotifBadge.style.display = 'none'; }
+        if (superNotifBadge) { superNotifBadge.innerText = count; superNotifBadge.style.display = count > 0 ? 'block' : 'none'; }
     } catch (e) {}
 }
 
@@ -4717,11 +4720,12 @@ leaderNotifBtn.addEventListener('click', async () => {
         });
         const batch = writeBatch(db);
         snap.forEach(d => { if (!d.data().read) { batch.update(d.ref, { read: true }); } });
-        await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none';
+        await batch.commit().catch(() => {}); leaderNotifBadge.style.display = 'none'; if (superNotifBadge) superNotifBadge.style.display = 'none';
     } catch (e) {
         leaderNotifList.innerHTML = emptyStateHtml("تعذر تحميل الإشعارات حالياً، حاول مرة أخرى", "refresh");
     }
 });
+if (superNotifBtn) superNotifBtn.addEventListener('click', () => leaderNotifBtn.click());
 closeLeaderNotifBtn.addEventListener('click', () => closeShineModal(leaderNotifModal));
 
 async function loadLeaderArchive() {
@@ -7225,6 +7229,7 @@ function loginSuperAdmin() {
     showSuperHub();
     runCleanup();
     updateSuperPendingBadge();
+    checkLeaderNotifications();
     updateSuperSecurityRequestsBadge();
 }
 
@@ -7444,7 +7449,9 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
                 <div style="border-top:1px solid var(--border-subtle); padding-top:8px; margin-bottom:8px;">
                     <input type="text" id="quick-rename-child-username" placeholder="اسم المستخدم الجديد (إنجليزي)" dir="ltr" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:8px;">
-                    <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#04120d; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
+                    <div style="display:flex; justify-content:flex-end;">
+                        <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#04120d; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
+                    </div>
                 </div>` : ''}
                 <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
                     <span>${shineIcon('phone')} <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) ${shineIcon('lock')}</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
@@ -9246,7 +9253,9 @@ async function loadSuperUsage() {
                 </div>
                 <div class="usage-sub" style="line-height:1.8; margin-top:8px;">
                     <div id="proof-storage-stats">جاري تحميل إحصائيات الصور...</div>
-                    <button type="button" id="purge-viewed-proofs-btn" style="width:auto; margin-top:8px; background:var(--xmas-danger); color:#f4efe2;">امسح الصور اللي اتقرأت</button>
+                    <div style="display:flex; justify-content:flex-end;">
+                        <button type="button" id="purge-viewed-proofs-btn" style="width:auto; margin-top:8px; background:var(--xmas-danger); color:#f4efe2;">امسح الصور اللي اتقرأت</button>
+                    </div>
                     <div id="proof-storage-purge-result" style="margin-top:5px;"></div>
                     <div id="proof-cloudinary-credits" style="margin-top:10px;">جاري تحميل رصيد Cloudinary...</div>
                     <div id="proof-stale-count" style="display:none; color:var(--xmas-danger); margin-top:8px;"></div>
@@ -9327,7 +9336,7 @@ if (superRefreshBtn) {
         triggerHaptic('tap');
         superRefreshBtn.classList.add('refreshing');
         try {
-            const tasks = [updateSuperPendingBadge(), updateSuperSecurityRequestsBadge()];
+            const tasks = [updateSuperPendingBadge(), updateSuperSecurityRequestsBadge(), checkLeaderNotifications()];
             const visibleSub = Array.from(document.querySelectorAll('#super-admin-section .tab-content'))
                 .find(el => el.style.display && el.style.display !== 'none');
             if (visibleSub) {
