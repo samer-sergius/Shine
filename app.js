@@ -8185,6 +8185,7 @@ async function loadTeamsDropdown() {
                 options += `<option value="${escapeHtml(t.name)}">${escapeHtml(t.name)}</option>`;
             });
             if (select) select.innerHTML = options;
+            renderTeamPickList();
             return;
         }
         const teamSnap = await getDocs(collection(db, "Teams"));
@@ -8197,7 +8198,65 @@ async function loadTeamsDropdown() {
             if (tName) cachedTeamsForPicker.push({ name: tName, leaderName: tData.leaderName || 'غير محدد' });
         });
         if (select) select.innerHTML = options;
+        renderTeamPickList();
     } catch {}
+}
+
+function renderTeamPickList() {
+    const listEl = document.getElementById('team-pick-list');
+    const select = document.getElementById('new-child-team');
+    const btn = document.getElementById('new-child-team-btn');
+    const modal = document.getElementById('team-pick-modal');
+
+    const currentVal = select ? select.value : '';
+    if (btn) btn.textContent = currentVal || 'بدون فريق';
+    if (!listEl) return;
+
+    const rowStyle = 'display:flex; flex-direction:column; align-items:flex-start; gap:2px; width:100%; text-align:right; padding:10px 12px; margin-bottom:6px; border-radius:10px; border:1px solid var(--border-input); background:var(--surface-input); color:var(--text-main); cursor:pointer;';
+    const makeRow = (value, label, sub) => {
+        const row = document.createElement('button');
+        row.type = 'button';
+        row.setAttribute('style', rowStyle);
+        row.innerHTML = `<strong>${escapeHtml(label)}</strong>` + (sub ? `<small style="color:var(--text-muted); font-weight:400;">${escapeHtml(sub)}</small>` : '');
+        row.addEventListener('click', () => {
+            if (select) select.value = value;
+            if (btn) btn.textContent = label;
+            if (modal) modal.style.display = 'none';
+        });
+        return row;
+    };
+
+    listEl.innerHTML = '';
+    cachedTeamsForPicker.forEach(t => {
+        const teamName = t?.name || '';
+        if (!teamName) return;
+        const leaderName = (t?.leaderName && String(t.leaderName).trim()) ? t.leaderName : 'بدون قائد';
+        listEl.appendChild(makeRow(teamName, teamName, leaderName));
+    });
+    listEl.appendChild(makeRow('', 'بدون فريق', ''));
+}
+
+const newChildTeamBtn = document.getElementById('new-child-team-btn');
+if (newChildTeamBtn) {
+    newChildTeamBtn.addEventListener('click', async () => {
+        if (cachedTeamsForPicker.length === 0) await loadTeamsDropdown();
+        renderTeamPickList();
+        const modal = document.getElementById('team-pick-modal');
+        if (modal) modal.style.display = 'flex';
+    });
+}
+const closeTeamPickBtn = document.getElementById('close-team-pick-btn');
+if (closeTeamPickBtn) {
+    closeTeamPickBtn.addEventListener('click', () => {
+        const modal = document.getElementById('team-pick-modal');
+        if (modal) modal.style.display = 'none';
+    });
+}
+const teamPickModal = document.getElementById('team-pick-modal');
+if (teamPickModal) {
+    teamPickModal.addEventListener('click', (e) => {
+        if (e.target === teamPickModal) teamPickModal.style.display = 'none';
+    });
 }
 
 const addChildBtn = document.getElementById('add-child-btn');
@@ -8237,6 +8296,8 @@ addChildBtn?.addEventListener('click', async () => {
         if (document.getElementById('new-child-dob')) document.getElementById('new-child-dob').value = "";
         if (document.getElementById('new-child-phone')) document.getElementById('new-child-phone').value = "";
         if (document.getElementById('new-child-address')) document.getElementById('new-child-address').value = "";
+        if (document.getElementById('new-child-team')) document.getElementById('new-child-team').value = "";
+        renderTeamPickList();
         loadSuperChildrenList();
     } catch(e) { triggerHaptic('error'); alert("خطأ: " + (e?.message || e)); }
     finally { setButtonLoading(addChildBtn, false); }
@@ -9931,6 +9992,7 @@ document.addEventListener('keydown', (e) => {
         'leaderboard-modal',
         'notif-modal',
         'leader-notif-modal',
+        'team-pick-modal',
         'env-modal'
     ];
     for (const id of closableModalIds) {
@@ -10001,7 +10063,7 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
-            const otherModalIds = ['picker-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
+            const otherModalIds = ['picker-modal', 'team-pick-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
             for (const id of otherModalIds) {
                 const el = document.getElementById(id);
                 if (el && el.style.display === 'flex') {
