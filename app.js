@@ -46,18 +46,36 @@ function getShineApiUrl(apiPath) {
     return `${DEFAULT_API_BASE_URL}${cleanPath}`;
 }
 
+const PUBLIC_CFG_CACHE_KEY = 'shine_public_cfg_v1';
+const PUBLIC_CFG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
 async function fetchPublicRuntimeConfig(timeoutMs = 1500) {
+    try {
+        const raw = localStorage.getItem(PUBLIC_CFG_CACHE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.ts && parsed.data && parsed.data.ok && (Date.now() - parsed.ts < PUBLIC_CFG_CACHE_TTL_MS)) {
+                cachedPublicConfig = parsed.data;
+                if (!cachedSiteApiBaseUrl) {
+                    cachedSiteApiBaseUrl = DEFAULT_API_BASE_URL;
+                    try { localStorage.setItem('shine_api_base_url', cachedSiteApiBaseUrl); } catch {}
+                }
+                return parsed.data;
+            }
+        }
+    } catch {}
     const url = getShineApiUrl('/api/public-config');
     if (!url) return null;
     try {
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
-        const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, cache: 'no-store' });
+        const res = await fetch(url, { signal: ctrl ? ctrl.signal : undefined, cache: 'default' });
         if (timer) clearTimeout(timer);
         if (!res.ok) return null;
         const json = await res.json().catch(() => null);
         if (json && json.ok) {
             cachedPublicConfig = json;
+            try { localStorage.setItem(PUBLIC_CFG_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: json })); } catch {}
             if (!cachedSiteApiBaseUrl) {
                 cachedSiteApiBaseUrl = DEFAULT_API_BASE_URL;
                 try { localStorage.setItem('shine_api_base_url', cachedSiteApiBaseUrl); } catch {}
@@ -1923,12 +1941,50 @@ async function hydrateProofImages(containerEl) {
     }
 }
 
-async function loadSettings() {
-    await authReady;
+const SITE_CONFIG_CACHE_KEY = 'shine_site_config_cache';
+const SITE_CONFIG_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+
+async function getSiteConfigCached(ttlMs = SITE_CONFIG_CACHE_TTL_MS) {
     try {
-        const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
-        if (siteSnap.exists()) {
-            const apiBaseVal = normalizeApiBaseUrl(siteSnap.data().apiBaseUrl || '');
+        const raw = localStorage.getItem(SITE_CONFIG_CACHE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.ts && parsed.data && (Date.now() - parsed.ts < ttlMs)) {
+                return parsed.data;
+            }
+        }
+    } catch {}
+    await authReady;
+    const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
+    if (!siteSnap.exists()) return null;
+    const s = siteSnap.data() || {};
+    const data = {
+        tagline: s.tagline || "",
+        description: s.description || "",
+        liveVersion: s.liveVersion || "",
+        liveApkUrl: s.liveApkUrl || "",
+        liveReleaseNotes: s.liveReleaseNotes || "",
+        liveUpdatedAt: s.liveUpdatedAt || "",
+        draftVersion: s.draftVersion || "",
+        draftApkUrl: s.draftApkUrl || "",
+        draftReleaseNotes: s.draftReleaseNotes || "",
+        draftUpdatedAt: s.draftUpdatedAt || "",
+        apiBaseUrl: s.apiBaseUrl || ""
+    };
+    const apiBaseVal = normalizeApiBaseUrl(data.apiBaseUrl);
+    if (apiBaseVal) {
+        cachedSiteApiBaseUrl = apiBaseVal;
+        try { localStorage.setItem('shine_api_base_url', apiBaseVal); } catch {}
+    }
+    try { localStorage.setItem(SITE_CONFIG_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch {}
+    return data;
+}
+
+async function loadSettings() {
+    try {
+        const data = await getSiteConfigCached(SITE_CONFIG_CACHE_TTL_MS);
+        if (data) {
+            const apiBaseVal = normalizeApiBaseUrl(data.apiBaseUrl || '');
             if (apiBaseVal) {
                 cachedSiteApiBaseUrl = apiBaseVal;
                 try { localStorage.setItem('shine_api_base_url', apiBaseVal); } catch {}
@@ -2582,6 +2638,8 @@ async function syncFcmTokenAndTopicsIfNeeded(childId, childTeam, token, forceSyn
     }
 }
 
+let lastPushRefreshAt = 0;
+
 async function initChildPushNotifications(childId, childTeam, options = {}) {
     if (!childId) return;
     const forceSync = Boolean(options?.forceSync);
@@ -2644,6 +2702,13 @@ async function initChildPushNotifications(childId, childTeam, options = {}) {
                 refreshChildPushStatusUI();
                 console.warn("Push registrationError:", rawErr);
             });
+            const refreshFromPush = () => {
+                const now = Date.now();
+                if (now - lastPushRefreshAt < 10000) return;
+                lastPushRefreshAt = now;
+                checkUnreadNotifications();
+                checkEnvelopes();
+            };
             pushPlugin.addListener('pushNotificationReceived', (notif) => {
                 const cat = notif?.data?.category || 'general';
                 if (cat === 'deduction') {
@@ -2668,12 +2733,10 @@ async function initChildPushNotifications(childId, childTeam, options = {}) {
                         }]
                     }).catch(() => {});
                 }
-                checkUnreadNotifications();
-                checkEnvelopes();
+                refreshFromPush();
             });
             pushPlugin.addListener('pushNotificationActionPerformed', () => {
-                checkUnreadNotifications();
-                checkEnvelopes();
+                refreshFromPush();
             });
         }
 
@@ -2847,10 +2910,17 @@ async function checkPendingEnvelopesForChild(fromSnapshotOnly = false) {
     isCheckingPendingEnvelopes = true;
     try {
         const qPersonal = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
-        const qTeam = (currentChildTeam && currentChildTeam !== "بدون فريق")
+        const hasTeam = Boolean(currentChildTeam && currentChildTeam !== "بدون فريق");
+        const qTeamLimited = hasTeam
+            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]), orderBy("timestamp", "desc"), limit(15))
+            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"), orderBy("timestamp", "desc"), limit(15));
+        const qTeamFallback = hasTeam
             ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]))
             : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"));
-        const [snapPersonal, snapTeam] = await Promise.all([getDocs(qPersonal), getDocs(qTeam)]);
+        const [snapPersonal, snapTeam] = await Promise.all([
+            getDocs(qPersonal),
+            getDocs(qTeamLimited).catch(() => getDocs(qTeamFallback))
+        ]);
         latestPersonalEnvelopeSnap = snapPersonal;
         latestTeamEnvelopeSnap = snapTeam;
         const found = pickPendingEnvelopeFromSnapshots(snapPersonal, snapTeam);
@@ -3130,9 +3200,12 @@ async function enterChildDashboard(childId, childData) {
     loadChildTasks();
     checkUnreadNotifications();
     checkEnvelopes();
-    checkLiveUpdateForChild();
     setupRealtimeListeners();
-    initChildPushNotifications(currentChildId, currentChildTeam);
+    setTimeout(() => {
+        if (!currentChildId) return;
+        checkLiveUpdateForChild();
+        initChildPushNotifications(currentChildId, currentChildTeam);
+    }, 2500);
 }
 
 async function autoLogin() {
@@ -3147,7 +3220,7 @@ async function autoLogin() {
 
     try {
         const idTokenRes = await Promise.race([
-            user.getIdTokenResult(true),
+            user.getIdTokenResult(),
             new Promise((resolve) => setTimeout(() => resolve(null), 5000))
         ]);
         if (!idTokenRes) {
@@ -3375,6 +3448,38 @@ async function handleUnifiedLoginSubmit(e) {
 
 const childTeamDisplay = document.getElementById('child-team-display');
 
+const TEAM_CACHE_KEY = 'shine_team_cache_v1';
+const TEAM_CACHE_TTL_MS = 30 * 60 * 1000;
+
+function readTeamCache(teamName) {
+    if (!teamName || teamName === "بدون فريق") return null;
+    try {
+        const raw = localStorage.getItem(TEAM_CACHE_KEY);
+        if (!raw) return null;
+        const map = JSON.parse(raw);
+        const entry = map && typeof map === 'object' ? map[teamName] : null;
+        if (entry && entry.ts && (Date.now() - entry.ts < TEAM_CACHE_TTL_MS)) {
+            return entry;
+        }
+    } catch {}
+    return null;
+}
+
+function writeTeamCache(teamName, info) {
+    if (!teamName || teamName === "بدون فريق" || !info) return;
+    try {
+        const raw = localStorage.getItem(TEAM_CACHE_KEY);
+        const map = (raw ? JSON.parse(raw) : {}) || {};
+        map[teamName] = {
+            id: info.id || '',
+            leaderName: info.leaderName || "غير محدد",
+            teamCoins: Number(info.teamCoins) || 0,
+            ts: Date.now()
+        };
+        localStorage.setItem(TEAM_CACHE_KEY, JSON.stringify(map));
+    } catch {}
+}
+
 function populateChildData(data) {
     currentChildDataCache = data || null;
     const prevTeam = currentChildTeam;
@@ -3389,14 +3494,28 @@ function populateChildData(data) {
     if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
     if (currentChildTeam !== "بدون فريق") {
         if (!currentChildTeamId || prevTeam !== currentChildTeam) {
-            getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam))).then(snap => {
-                if (!snap.empty) {
-                    currentChildTeamId = snap.docs[0].id;
-                    currentTeamCoins = snap.docs[0].data().teamCoins || 0;
-                    childLeaderName.innerText = snap.docs[0].data().leaderName || "غير محدد";
-                    if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
-                }
-            }).catch(() => {});
+            const cachedTeam = readTeamCache(currentChildTeam);
+            if (cachedTeam) {
+                currentChildTeamId = cachedTeam.id || '';
+                currentTeamCoins = cachedTeam.teamCoins || 0;
+                childLeaderName.innerText = cachedTeam.leaderName || "غير محدد";
+                if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
+            } else {
+                getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam))).then(snap => {
+                    if (!snap.empty) {
+                        const info = {
+                            id: snap.docs[0].id,
+                            teamCoins: snap.docs[0].data().teamCoins || 0,
+                            leaderName: snap.docs[0].data().leaderName || "غير محدد"
+                        };
+                        currentChildTeamId = info.id;
+                        currentTeamCoins = info.teamCoins;
+                        childLeaderName.innerText = info.leaderName;
+                        if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
+                        writeTeamCache(currentChildTeam, info);
+                    }
+                }).catch(() => {});
+            }
         }
     } else {
         currentChildTeamId = "";
@@ -3523,8 +3642,9 @@ async function checkUnreadNotifications() {
     if (!currentChildId) return;
     try {
         const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("read", "==", false));
-        const snapshot = await getDocs(q);
-        if (snapshot.size > 0) { notifBadge.innerText = snapshot.size; notifBadge.style.display = 'block'; } else { notifBadge.style.display = 'none'; }
+        const snapshot = await getCountFromServer(q);
+        const count = snapshot.data().count;
+        if (count > 0) { notifBadge.innerText = count; notifBadge.style.display = 'block'; } else { notifBadge.style.display = 'none'; }
     } catch (e) {}
 }
 
@@ -3558,8 +3678,14 @@ async function loadChildTasks() {
     try {
     const today = new Date(); today.setHours(0,0,0,0);
     const [subSnap, tasksSnap, childDataResolved] = await Promise.all([
-        getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId))),
-        getDocs(collection(db, "Tasks")),
+        (async () => {
+            try {
+                return await getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId), where("timestamp", ">=", today), orderBy("timestamp", "desc"), limit(50)));
+            } catch {
+                return await getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId)));
+            }
+        })(),
+        getDocs(query(collection(db, "Tasks"), limit(300))),
         currentChildDataCache
             ? Promise.resolve(currentChildDataCache)
             : getDoc(doc(db, "Children", currentChildId)).then(s => (s.exists() ? s.data() : {}))
@@ -4062,8 +4188,8 @@ myInventoryBtn.addEventListener('click', async () => {
     if (teamInvEl) teamInvEl.innerHTML = SPINNER_HTML;
 
     try {
-        const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId));
-        const snap = await getDocs(q);
+        const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId), orderBy("timestamp", "desc"), limit(60));
+        const snap = await getDocs(q).catch(() => getDocs(query(collection(db, "Purchases"), where("childId", "==", currentChildId))));
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
@@ -4079,7 +4205,7 @@ myInventoryBtn.addEventListener('click', async () => {
         });
 
         if (currentChildTeam !== "بدون فريق" && teamInvEl) {
-            const tq = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"));
+            const tq = query(collection(db, "TeamPurchases"), where("teamName", "==", currentChildTeam), where("status", "==", "approved"), limit(60));
             const tsnap = await getDocs(tq);
             let tpurchases = []; tsnap.forEach(d => tpurchases.push(d.data()));
             tpurchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
@@ -4156,7 +4282,7 @@ leaderboardBtn.addEventListener('click', async () => {
         });
     };
 
-    if (cachedLeaderboardData && (Date.now() - cachedLeaderboardData.ts < 60000)) {
+    if (cachedLeaderboardData && (Date.now() - cachedLeaderboardData.ts < 300000)) {
         renderLb(cachedLeaderboardData.children, cachedLeaderboardData.teams);
         resetModalScroll(leaderboardModal);
         return;
@@ -4165,7 +4291,7 @@ leaderboardBtn.addEventListener('click', async () => {
     childrenLbList.innerHTML = SPINNER_HTML;
     teamsLbList.innerHTML = SPINNER_HTML;
     try {
-        const childrenSnap = await getDocs(collection(db, "LeaderboardPublic"));
+        const childrenSnap = await getDocs(query(collection(db, "LeaderboardPublic"), orderBy("xp", "desc"), limit(10)));
         const teamsSnap = (currentUserRole === 'leader' || currentUserRole === 'super')
             ? await getDocs(collection(db, "Teams"))
             : (currentChildTeam && currentChildTeam !== "بدون فريق"
@@ -4210,12 +4336,31 @@ async function loadTeamZoneData() {
     }
     
     try {
-        const teamSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
-        let leaderName = "غير محدد";
-        if (!teamSnap.empty) {
-            currentChildTeamId = teamSnap.docs[0].id;
-            currentTeamCoins = teamSnap.docs[0].data().teamCoins || 0;
-            leaderName = teamSnap.docs[0].data().leaderName || "غير محدد";
+        let cachedTeam = readTeamCache(currentChildTeam);
+        if (!cachedTeam && currentChildTeam && currentChildTeam !== "بدون فريق") {
+            try {
+                const tSnap = await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)));
+                if (!tSnap.empty) {
+                    const tData = tSnap.docs[0].data() || {};
+                    const info = {
+                        id: tSnap.docs[0].id,
+                        teamCoins: tData.teamCoins || 0,
+                        leaderName: tData.leaderName || "غير محدد"
+                    };
+                    writeTeamCache(currentChildTeam, info);
+                    cachedTeam = info;
+                    try {
+                        if (childLeaderName && info.leaderName && String(info.leaderName).trim()) {
+                            childLeaderName.innerText = info.leaderName;
+                        }
+                    } catch {}
+                }
+            } catch {}
+        }
+        let leaderName = (cachedTeam?.leaderName) || (childLeaderName?.innerText && childLeaderName.innerText !== "جاري التحميل..." ? childLeaderName.innerText : "غير محدد");
+        if (cachedTeam) {
+            currentChildTeamId = cachedTeam.id || currentChildTeamId;
+            currentTeamCoins = cachedTeam.teamCoins || 0;
         }
         teamCoinsValue.innerText = currentTeamCoins;
         if (teamLeaderDisplay) teamLeaderDisplay.innerText = leaderName;
@@ -4519,12 +4664,8 @@ async function updateLeaderPendingBadge() {
         const q = currentLeaderTeam === "All"
             ? query(collection(db, "Submissions"), where("status", "==", "pending"))
             : query(collection(db, "Submissions"), where("status", "==", "pending"), where("team", "==", currentLeaderTeam));
-        const snap = await getDocs(q);
-        let count = 0;
-        snap.forEach(d => {
-            const data = d.data();
-            if (currentLeaderTeam === "All" || data.team === currentLeaderTeam) count++;
-        });
+        const snap = await getCountFromServer(q);
+        const count = snap.data().count;
         const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
         if (leaderHubBadge) {
             leaderHubBadge.innerText = count;
@@ -4547,9 +4688,8 @@ async function checkLeaderNotifications() {
         const q = currentLeaderTeam === "All"
             ? query(collection(db, "LeaderNotifications"), where("read", "==", false))
             : query(collection(db, "LeaderNotifications"), where("read", "==", false), where("teamName", "in", [currentLeaderTeam, "All"]));
-        const snap = await getDocs(q);
-        let count = 0;
-        snap.forEach(d => { if (currentLeaderTeam === "All" || d.data().teamName === currentLeaderTeam || d.data().teamName === "All") count++; });
+        const snap = await getCountFromServer(q);
+        const count = snap.data().count;
         if (count > 0) { leaderNotifBadge.innerText = count; leaderNotifBadge.style.display = 'block'; } else { leaderNotifBadge.style.display = 'none'; }
     } catch (e) {}
 }
@@ -4826,6 +4966,21 @@ async function loadPendingTasks() {
     }
 }
 
+function removeReviewedPendingCard(btn) {
+    const card = btn?.closest('.leader-card');
+    if (card) card.remove();
+    const leaderHubBadge = document.getElementById('leader-pending-hub-badge');
+    if (leaderHubBadge) {
+        const current = parseInt(leaderHubBadge.innerText, 10) || 0;
+        const next = Math.max(0, current - 1);
+        leaderHubBadge.innerText = next;
+        leaderHubBadge.style.display = next > 0 ? 'inline-block' : 'none';
+    }
+    if (pendingList && pendingList.querySelectorAll('.leader-card').length === 0) {
+        pendingList.innerHTML = emptyStateHtml("عاش! مفيش مهام مستنية المراجعة دلوقتي", "check");
+    }
+}
+
 window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
     if (btn && btn.disabled) return;
     if (!(await shineConfirm("تأكيد الموافقة على المهمة؟"))) return;
@@ -4849,9 +5004,13 @@ window.approveTask = async (subId, childId, xp, coins, taskName, btn) => {
         ShineAudio.playTaskSuccess();
         triggerConfetti();
         alert("تمت الموافقة!");
-        if (leaderSection && leaderSection.style.display !== 'none') loadPendingTasks();
+        if (leaderSection && leaderSection.style.display !== 'none') removeReviewedPendingCard(btn);
         if (superAdminSection && superAdminSection.style.display !== 'none') loadSuperPendingTasks();
-    } catch (error) { triggerHaptic('error'); alert("خطأ: " + (error?.message || error)); }
+    } catch (error) {
+        triggerHaptic('error');
+        alert("خطأ: " + (error?.message || error));
+        if (leaderSection && leaderSection.style.display !== 'none') loadPendingTasks();
+    }
     finally {
         setButtonLoading(btn, false);
         rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
@@ -4877,9 +5036,13 @@ window.rejectTask = async (subId, childId, taskName, btn) => {
             return;
         }
         triggerHaptic('warning');
-        if (leaderSection && leaderSection.style.display !== 'none') loadPendingTasks();
+        if (leaderSection && leaderSection.style.display !== 'none') removeReviewedPendingCard(btn);
         if (superAdminSection && superAdminSection.style.display !== 'none') loadSuperPendingTasks();
-    } catch (error) { triggerHaptic('error'); alert("خطأ: " + (error?.message || error)); }
+    } catch (error) {
+        triggerHaptic('error');
+        alert("خطأ: " + (error?.message || error));
+        if (leaderSection && leaderSection.style.display !== 'none') loadPendingTasks();
+    }
     finally {
         setButtonLoading(btn, false);
         rowBtns.forEach(b => { if (b !== btn) b.disabled = false; });
@@ -6889,8 +7052,8 @@ let activeSecurityReqTab = 'devices';
 
 async function updateSuperSecurityRequestsBadge() {
     try {
-        const devSnap = await getDocs(query(collection(db, "DeviceRequests"), where("status", "==", "pending")));
-        const devCount = devSnap.size;
+        const devSnap = await getCountFromServer(query(collection(db, "DeviceRequests"), where("status", "==", "pending")));
+        const devCount = devSnap.data().count;
         const badge = document.getElementById('super-security-requests-badge');
         if (badge) {
             badge.innerText = devCount;
@@ -7045,8 +7208,8 @@ window.rejectDeviceRequest = async (reqId, btn) => {
 
 async function updateSuperPendingBadge() {
     try {
-        const snap = await getDocs(query(collection(db, "Submissions"), where("status", "==", "pending")));
-        const count = snap.size;
+        const snap = await getCountFromServer(query(collection(db, "Submissions"), where("status", "==", "pending")));
+        const count = snap.data().count;
         const superHubBadge = document.getElementById('super-pending-hub-badge');
         if (superHubBadge) {
             superHubBadge.innerText = count;
@@ -7237,10 +7400,18 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             deleteChildBtn.style.display = (currentViewingChildMode === 'super' && currentViewingChildUsername) ? 'block' : 'none';
         }
 
-        const subQuery = (currentViewingChildMode === 'leader' && currentLeaderTeam !== 'All')
+        const subQueryBase = (currentViewingChildMode === 'leader' && currentLeaderTeam !== 'All')
             ? query(collection(db, "Submissions"), where("childId", "==", childId), where("team", "==", currentLeaderTeam))
             : query(collection(db, "Submissions"), where("childId", "==", childId));
-        const subSnap = await getDocs(subQuery);
+        const subQueryLimited = (currentViewingChildMode === 'leader' && currentLeaderTeam !== 'All')
+            ? query(collection(db, "Submissions"), where("childId", "==", childId), where("team", "==", currentLeaderTeam), orderBy("timestamp", "desc"), limit(60))
+            : query(collection(db, "Submissions"), where("childId", "==", childId), orderBy("timestamp", "desc"), limit(60));
+        let subSnap;
+        try {
+            subSnap = await getDocs(subQueryLimited);
+        } catch {
+            subSnap = await getDocs(subQueryBase);
+        }
         let tasksHtml = "";
         if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; }
         else {
@@ -8401,40 +8572,13 @@ async function checkLiveUpdateForChild() {
     const closeBtn = document.getElementById('close-update-banner-btn');
     if (!banner || !verSpan) return;
 
-    const CACHE_KEY = 'shine_site_config_cache';
-    const CACHE_TTL = 60 * 1000; // 1 minute fresh check
     let data = null;
-
     try {
-        const raw = localStorage.getItem(CACHE_KEY);
-        if (raw) {
-            const parsed = JSON.parse(raw);
-            if (parsed && parsed.ts && (Date.now() - parsed.ts < CACHE_TTL)) {
-                data = parsed.data;
-            }
-        }
-    } catch {}
-
-    if (!data) {
-        try {
-            await authReady;
-            const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
-            if (siteSnap.exists()) {
-                const s = siteSnap.data() || {};
-                data = { tagline: s.tagline || "", description: s.description || "", liveVersion: s.liveVersion || "", liveApkUrl: s.liveApkUrl || "", liveReleaseNotes: s.liveReleaseNotes || "", liveUpdatedAt: s.liveUpdatedAt || "", draftVersion: s.draftVersion || "", draftApkUrl: s.draftApkUrl || "", draftReleaseNotes: s.draftReleaseNotes || "", draftUpdatedAt: s.draftUpdatedAt || "", apiBaseUrl: s.apiBaseUrl || "" };
-                const cleanApi = normalizeApiBaseUrl(data.apiBaseUrl);
-                if (cleanApi) {
-                    cachedSiteApiBaseUrl = cleanApi;
-                    try { localStorage.setItem('shine_api_base_url', cleanApi); } catch {}
-                }
-                try {
-                    localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
-                } catch {}
-            }
-        } catch {
-            return;
-        }
+        data = await getSiteConfigCached(SITE_CONFIG_CACHE_TTL_MS);
+    } catch {
+        return;
     }
+    if (!data) return;
 
     const liveVer = (data && data.liveVersion) ? String(data.liveVersion).trim() : "";
     const liveUrl = (data && data.liveApkUrl) ? String(data.liveApkUrl).trim() : "";

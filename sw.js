@@ -1,5 +1,5 @@
 // SHINE Service Worker for Web Notifications & Static Shell Only
-const SHELL_CACHE = 'shine-shell-v3';
+const SHELL_CACHE = 'shine-shell-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -77,12 +77,21 @@ self.addEventListener('fetch', (event) => {
   if (!SHELL_ALLOWLIST.has(url.pathname) && !(url.pathname.startsWith('/icons/') && url.pathname.endsWith('.svg'))) return;
 
   event.respondWith(
-    fetch(req).then((res) => {
-      if (res && res.status === 200) {
-        const copy = res.clone();
-        caches.open(SHELL_CACHE).then((c) => c.put(req, copy)).catch(() => {});
-      }
-      return res;
-    }).catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
+    caches.open(SHELL_CACHE).then((cache) =>
+      cache.match(req).then((cached) => {
+        const networkFetch = fetch(req).then((res) => {
+          if (res && res.status === 200) {
+            cache.put(req, res.clone()).catch(() => {});
+          }
+          return res;
+        }).catch(() => cached || cache.match('./index.html'));
+
+        if (cached) {
+          event.waitUntil(networkFetch.catch(() => {}));
+          return cached;
+        }
+        return networkFetch;
+      })
+    )
   );
 });
