@@ -2703,6 +2703,7 @@ html.light-theme .shine-logo>svg+svg{display:block}
 .header-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .header-identity h1 { margin: 0; font-size: 22px; line-height: 1.25; }
 .header-identity-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
+.header-identity-sub[role="button"] { cursor: pointer; }
 .exit-bottom-wrap {
     margin-top: 16px;
     display: flex;
@@ -2711,7 +2712,7 @@ html.light-theme .shine-logo>svg+svg{display:block}
 .layout-drag-handle { display: none; }
 .layout-edit .admin-hub-card,
 .layout-edit .header-identity,
-.layout-edit .icon-btn { position: relative; }
+.layout-edit .icon-btn { position: relative; touch-action: none; }
 .layout-edit .layout-drag-handle {
     display: inline-flex;
     align-items: center;
@@ -2746,6 +2747,43 @@ html.light-theme .shine-logo>svg+svg{display:block}
     font-size: 10px;
     z-index: 4;
 }
+.layout-edit .layout-as-card .layout-drag-handle {
+    top: 8px;
+    inset-inline-start: 8px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 14px;
+    z-index: 3;
+}
+.layout-edit .layout-as-icon .layout-drag-handle {
+    top: -7px;
+    inset-inline-start: -7px;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--xmas-gold);
+    color: #111;
+    font-size: 10px;
+    z-index: 4;
+}
+body.layout-dragging-active { overflow: hidden; touch-action: none; }
+.layout-drag-ghost { pointer-events: none; z-index: 9500; opacity: .92; transform-origin: center; box-shadow: 0 14px 34px rgba(0,0,0,.45); }
+.layout-placeholder { opacity: .35; outline: 2px dashed var(--xmas-gold); outline-offset: -2px; }
+.icon-btn-label { display: none; }
+.layout-as-card { width: 100%; height: auto; min-height: 0; justify-content: flex-start; gap: 10px; padding: 14px; border-radius: 16px; font-size: 14px; }
+.layout-as-card .icon-btn-label { display: inline; font-weight: 700; }
+.layout-as-icon { width: 46px; height: 46px; min-width: 46px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.layout-as-icon .hub-card-info { display: none; }
+.layout-as-icon .hub-card-icon { margin: 0; }
+.layout-size-small:not(.layout-as-card) { min-width: 36px; min-height: 36px; }
+.layout-size-large:not(.layout-as-card) { min-width: 54px; min-height: 54px; font-size: 19px; }
+.admin-hub-card.layout-size-small { padding: 10px; }
+.admin-hub-card.layout-size-small .hub-card-info p { display: none; }
+.layout-as-card.layout-size-small { padding: 10px 14px; font-size: 12.5px; }
+.layout-as-card.layout-size-large { padding: 18px 16px; font-size: 15.5px; }
 .layout-edit .layout-dragging {
     opacity: 0.72;
     transform: scale(1.02);
@@ -2787,12 +2825,25 @@ html.light-theme .shine-logo>svg+svg{display:block}
     display: flex;
     flex-direction: column;
     gap: 6px;
-    min-width: 140px;
+    min-width: 170px;
+    max-width: 240px;
     padding: 8px;
     border-radius: 12px;
     background: var(--surface-modal);
     border: 1px solid var(--border-subtle);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+#layout-icon-popover .layout-pop-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    margin: 2px 2px 0;
+    text-align: right;
+}
+#layout-icon-popover .layout-pop-row {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
 }
 #layout-icon-popover button {
     margin: 0;
@@ -2804,5 +2855,12 @@ html.light-theme .shine-logo>svg+svg{display:block}
     background: var(--btn-secondary-bg);
     color: var(--btn-secondary-text);
     cursor: pointer;
-    text-align: right;
+    text-align: center;
+    flex: 1 1 auto;
 }
+#layout-icon-popover button.active {
+    border-color: var(--xmas-gold);
+    color: var(--xmas-gold-text);
+    font-weight: 800;
+}
+

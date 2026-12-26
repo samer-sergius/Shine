@@ -165,11 +165,13 @@ const SCROLL_MEMORY_KEY = 'shine_scroll_memory_v1';
 const IDENTITY_CACHE_KEY = 'shine_identity_cache_v1';
 const IDENTITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const LAYOUT_KEY = 'shine_layout_prefs_v1';
+const ENV_NAME_KEY = 'shine_env_sender_name_v1';
 const DEFAULT_LAYOUT = {
     tabOrder: [],
     iconOrder: ['refresh', 'notif', 'prefs', 'exit'],
     iconSide: { refresh: 'end', notif: 'end', prefs: 'end', exit: 'end' },
-    exitPos: 'header',
+    place: {},
+    size: {},
     namePos: 'top',
 };
 const LEADER_TABS = [
@@ -209,6 +211,7 @@ let scrollRestoreTimers = [];
 let scrollRestoreEndTimer = null;
 let scrollSaveThrottleTimer = null;
 const defaultHubSnapshots = {};
+const defaultLayoutSnapshots = {};
 
 function getAccountScopeKey() {
     const role = String(currentUserRole || '').trim();
@@ -442,24 +445,147 @@ async function loadSuperIdentityData(force = false) {
     } catch {}
 }
 
+function cleanIdentityNamesList(names) {
+    return (Array.isArray(names) ? names : [])
+        .map(n => String(n || '').trim())
+        .filter(Boolean);
+}
+
 function renderIdentityBar() {
+    const applySubEl = (subEl, prefixText, names, scope) => {
+        if (!subEl) return;
+        const clean = cleanIdentityNamesList(names);
+        subEl.textContent = `${prefixText}${formatIdentityNames(clean)}`;
+        if (clean.length > 8) {
+            subEl.setAttribute('role', 'button');
+            subEl.setAttribute('tabindex', '0');
+            subEl.style.cursor = 'pointer';
+            subEl.dataset.namesScope = scope;
+        } else {
+            subEl.removeAttribute('role');
+            subEl.removeAttribute('tabindex');
+            subEl.style.cursor = '';
+            delete subEl.dataset.namesScope;
+        }
+    };
     const leaderNameEl = document.getElementById('leader-header-name');
     const leaderSubEl = document.getElementById('leader-header-sub');
     if (leaderNameEl) leaderNameEl.textContent = currentLeaderName || 'القائد';
     if (leaderSubEl) {
         const cached = getIdentityCache(`leader:${String(currentUserUsername || '').trim()}`);
-        const kidsText = formatIdentityNames(cached?.kids);
-        leaderSubEl.textContent = `الفريق: ${currentLeaderTeam || '—'} • المسؤول عنهم: ${kidsText}`;
+        applySubEl(leaderSubEl, `الفريق: ${currentLeaderTeam || '—'} • المسؤول عنهم: `, cached?.kids, 'leader');
     }
     const superNameEl = document.getElementById('super-header-name');
     const superSubEl = document.getElementById('super-header-sub');
     if (superNameEl) superNameEl.textContent = currentLeaderName || 'القائد الأعلى';
     if (superSubEl) {
         const cached = getIdentityCache(`super:${String(currentUserUsername || '').trim()}`);
-        const leadersText = formatIdentityNames(cached?.leaders);
-        superSubEl.textContent = `كل الفرق • القادة: ${leadersText}`;
+        applySubEl(superSubEl, `كل الفرق • القادة: `, cached?.leaders, 'super');
     }
 }
+
+function clearIdentityNamesModalList() {
+    const listEl = document.getElementById('identity-names-list');
+    if (listEl) listEl.innerHTML = '';
+}
+
+function openIdentityNamesModal(scope) {
+    const modal = document.getElementById('identity-names-modal');
+    const titleEl = document.getElementById('identity-names-title');
+    const listEl = document.getElementById('identity-names-list');
+    if (!modal || !listEl) return;
+    const isSuper = scope === 'super';
+    const cacheScope = `${isSuper ? 'super' : 'leader'}:${String(currentUserUsername || '').trim()}`;
+    const cached = getIdentityCache(cacheScope);
+    const names = cleanIdentityNamesList(isSuper ? cached?.leaders : cached?.kids);
+    if (titleEl) titleEl.textContent = isSuper ? 'كل القادة' : 'كل المسؤول عنهم';
+    listEl.innerHTML = '';
+    if (names.length === 0) {
+        const empty = document.createElement('div');
+        empty.style.cssText = 'padding:12px; color:var(--text-muted); text-align:center;';
+        empty.textContent = 'لا توجد أسماء محفوظة حالياً';
+        listEl.appendChild(empty);
+    } else {
+        names.forEach(name => {
+            const row = document.createElement('div');
+            row.style.cssText = 'padding:10px 12px; border-bottom:1px solid var(--border-subtle); text-align:right; font-weight:600; color:var(--text-main);';
+            row.textContent = name;
+            listEl.appendChild(row);
+        });
+    }
+    showShineModal(modal);
+}
+
+function closeIdentityNamesModal() {
+    const modal = document.getElementById('identity-names-modal');
+    if (!modal) return;
+    closeShineModal(modal, () => clearIdentityNamesModalList());
+}
+
+['leader', 'super'].forEach(prefix => {
+    const subEl = document.getElementById(`${prefix}-header-sub`);
+    const secId = prefix === 'super' ? 'super-admin-section' : 'leader-section';
+    if (!subEl) return;
+    subEl.addEventListener('click', (e) => {
+        const sec = document.getElementById(secId);
+        if (sec?.classList.contains('layout-edit')) return;
+        if (subEl.getAttribute('role') !== 'button') return;
+        e.stopPropagation();
+        triggerHaptic('open');
+        openIdentityNamesModal(subEl.dataset.namesScope || prefix);
+    });
+    subEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const sec = document.getElementById(secId);
+        if (sec?.classList.contains('layout-edit')) return;
+        if (subEl.getAttribute('role') !== 'button') return;
+        e.preventDefault();
+        triggerHaptic('open');
+        openIdentityNamesModal(subEl.dataset.namesScope || prefix);
+    });
+});
+document.getElementById('close-identity-names-btn')?.addEventListener('click', () => {
+    triggerHaptic('tap');
+    closeIdentityNamesModal();
+});
+
+// --- اسم الظرف للقائد الأعلى (localStorage لكل حساب) ---
+function readAllEnvSenderNames() {
+    try {
+        const raw = localStorage.getItem(ENV_NAME_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function getEnvSenderName() {
+    const acct = getAccountScopeKey();
+    if (!acct) return '';
+    const all = readAllEnvSenderNames();
+    return typeof all[acct] === 'string' ? all[acct].trim() : '';
+}
+
+function saveEnvSenderName(name) {
+    const acct = getAccountScopeKey();
+    if (!acct) return;
+    try {
+        const all = readAllEnvSenderNames();
+        all[acct] = String(name || '').trim();
+        localStorage.setItem(ENV_NAME_KEY, JSON.stringify(all));
+    } catch {}
+}
+
+document.getElementById('env-sender-name-save')?.addEventListener('click', () => {
+    const inputEl = document.getElementById('env-sender-name-input');
+    const statusEl = document.getElementById('env-sender-name-status');
+    const val = inputEl ? inputEl.value.trim() : '';
+    saveEnvSenderName(val);
+    if (inputEl) inputEl.value = val;
+    triggerHaptic('tap');
+    if (statusEl) statusEl.textContent = 'تم الحفظ';
+});
 
 // --- تخصيص شاشة القائد والقائد الأعلى (محرر سحب داخل الشاشة + localStorage لكل حساب) ---
 function readAllLayoutPrefs() {
@@ -472,16 +598,29 @@ function readAllLayoutPrefs() {
     }
 }
 
+function isIconKey(id) {
+    return ICON_ITEMS.some(i => i.key === id);
+}
+
+function getAllKnownLayoutIds() {
+    const ids = new Set();
+    ICON_ITEMS.forEach(i => ids.add(i.key));
+    LEADER_TABS.forEach(t => ids.add(t.id));
+    SUPER_TABS.forEach(t => ids.add(t.id));
+    ids.add('super-tab-vault');
+    return Array.from(ids);
+}
+
 function normalizeIconOrder(arr) {
-    const valid = ICON_ITEMS.map(i => i.key);
+    const valid = getAllKnownLayoutIds();
     const out = [];
     if (Array.isArray(arr)) {
         arr.forEach(k => {
             if (valid.includes(k) && !out.includes(k)) out.push(k);
         });
     }
-    valid.forEach(k => {
-        if (!out.includes(k)) out.push(k);
+    ICON_ITEMS.forEach(({ key }) => {
+        if (!out.includes(key)) out.push(key);
     });
     return out;
 }
@@ -489,11 +628,55 @@ function normalizeIconOrder(arr) {
 function normalizeIconSide(obj) {
     const out = { refresh: 'end', notif: 'end', prefs: 'end', exit: 'end' };
     if (obj && typeof obj === 'object') {
-        ICON_ITEMS.forEach(({ key }) => {
+        Object.keys(obj).forEach(key => {
             if (obj[key] === 'start' || obj[key] === 'end') out[key] = obj[key];
         });
     }
     return out;
+}
+
+function normalizePlace(obj, legacyExitPos) {
+    const validIds = getAllKnownLayoutIds();
+    const out = {};
+    if (obj && typeof obj === 'object') {
+        Object.keys(obj).forEach(key => {
+            if (!validIds.includes(key)) return;
+            const val = obj[key];
+            if (isIconKey(key)) {
+                if (val === 'header' || val === 'tab' || (key === 'exit' && val === 'bottom')) {
+                    out[key] = val;
+                }
+            } else if (val === 'hub' || val === 'header') {
+                out[key] = val;
+            }
+        });
+    }
+    if (!out.exit && legacyExitPos === 'bottom') {
+        out.exit = 'bottom';
+    }
+    return out;
+}
+
+function normalizeSize(obj) {
+    const validIds = getAllKnownLayoutIds();
+    const out = {};
+    if (obj && typeof obj === 'object') {
+        Object.keys(obj).forEach(key => {
+            if (!validIds.includes(key)) return;
+            if (obj[key] === 'small' || obj[key] === 'large') out[key] = obj[key];
+        });
+    }
+    return out;
+}
+
+function getEffectivePlace(prefs, id) {
+    const p = prefs?.place?.[id];
+    if (isIconKey(id)) {
+        if (p === 'header' || p === 'tab' || (id === 'exit' && p === 'bottom')) return p;
+        return 'header';
+    }
+    if (p === 'hub' || p === 'header') return p;
+    return 'hub';
 }
 
 function loadLayoutPrefs() {
@@ -504,7 +687,8 @@ function loadLayoutPrefs() {
         tabOrder: Array.isArray(saved.tabOrder) ? saved.tabOrder.filter(Boolean) : [],
         iconOrder: normalizeIconOrder(saved.iconOrder || DEFAULT_LAYOUT.iconOrder),
         iconSide: normalizeIconSide(saved.iconSide),
-        exitPos: saved.exitPos === 'bottom' ? 'bottom' : 'header',
+        place: normalizePlace(saved.place, saved.exitPos),
+        size: normalizeSize(saved.size),
         namePos: saved.namePos === 'bottom' ? 'bottom' : 'top',
     };
 }
@@ -518,7 +702,8 @@ function saveLayoutPrefs(p) {
             tabOrder: Array.isArray(p?.tabOrder) ? p.tabOrder.filter(Boolean) : [],
             iconOrder: normalizeIconOrder(p?.iconOrder || DEFAULT_LAYOUT.iconOrder),
             iconSide: normalizeIconSide(p?.iconSide),
-            exitPos: p?.exitPos === 'bottom' ? 'bottom' : 'header',
+            place: normalizePlace(p?.place, undefined),
+            size: normalizeSize(p?.size),
             namePos: p?.namePos === 'bottom' ? 'bottom' : 'top',
         };
         localStorage.setItem(LAYOUT_KEY, JSON.stringify(all));
@@ -527,6 +712,7 @@ function saveLayoutPrefs(p) {
 
 function getHubCardTabId(card) {
     if (!card) return '';
+    if (card.dataset?.layoutId) return card.dataset.layoutId;
     if (card.id === 'super-hub-vault-card') return 'super-tab-vault';
     const oc = String(card.getAttribute('onclick') || '');
     const m = oc.match(/open(?:Leader|Super)SubView\('([^']+)'\)/);
@@ -551,6 +737,60 @@ function getIconKeyFromBtn(btn, prefix) {
     return '';
 }
 
+function getLayoutItemId(el, prefix) {
+    if (!el) return '';
+    if (el.dataset?.layoutId) return el.dataset.layoutId;
+    const ik = getIconKeyFromBtn(el, prefix);
+    if (ik) return ik;
+    return getHubCardTabId(el);
+}
+
+function captureLayoutSnapshot(sectionEl, prefix) {
+    const hubId = `${prefix}-hub`;
+    const hub = document.getElementById(hubId);
+    const { rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
+    if (hub && !defaultHubSnapshots[hubId]) {
+        defaultHubSnapshots[hubId] = Array.from(hub.children);
+    }
+    if (!defaultLayoutSnapshots[prefix]) {
+        defaultLayoutSnapshots[prefix] = new Map();
+    }
+    const snapMap = defaultLayoutSnapshots[prefix];
+
+    ICON_ITEMS.forEach(({ key }) => {
+        const btn = document.getElementById(`${prefix}-${key}-btn`);
+        if (!btn) return;
+        btn.dataset.layoutId = key;
+        if (!snapMap.has(key) && btn.parentNode) {
+            snapMap.set(key, {
+                id: key,
+                el: btn,
+                parent: btn.parentNode,
+                index: Array.from(btn.parentNode.children).indexOf(btn),
+            });
+        }
+    });
+
+    const containers = [hub, rightWrap, endWrap, document.getElementById(`${prefix}-exit-bottom`)].filter(Boolean);
+    containers.forEach(c => {
+        c.querySelectorAll('.admin-hub-card').forEach(card => {
+            const tid = getHubCardTabId(card);
+            if (!tid) return;
+            card.dataset.layoutId = tid;
+            if (!snapMap.has(tid) && card.parentNode) {
+                snapMap.set(tid, {
+                    id: tid,
+                    el: card,
+                    parent: card.parentNode,
+                    index: Array.from(card.parentNode.children).indexOf(card),
+                });
+            }
+        });
+    });
+
+    return snapMap;
+}
+
 function applyLayoutPrefs() {
     if (currentUserRole !== 'leader' && currentUserRole !== 'super') return;
     const isSuper = currentUserRole === 'super';
@@ -558,42 +798,57 @@ function applyLayoutPrefs() {
     const sectionId = isSuper ? 'super-admin-section' : 'leader-section';
     const hubId = `${prefix}-hub`;
     const sectionEl = document.getElementById(sectionId);
+    if (!sectionEl) return;
+
     const prefs = loadLayoutPrefs();
-
     const hub = document.getElementById(hubId);
-    if (hub) {
-        if (!defaultHubSnapshots[hubId]) {
-            defaultHubSnapshots[hubId] = Array.from(hub.children);
-        }
-        const currentCards = Array.from(hub.querySelectorAll('.admin-hub-card'));
-        const catTitles = Array.from(hub.querySelectorAll('.hub-category-title'));
+    const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
+    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
+    const snapMap = captureLayoutSnapshot(sectionEl, prefix);
 
-        if (prefs.tabOrder.length > 0) {
-            catTitles.forEach(t => { t.style.display = 'none'; });
-            const cardMap = new Map();
-            currentCards.forEach(card => {
-                const tid = getHubCardTabId(card);
-                if (tid) cardMap.set(tid, card);
-            });
-            const placed = new Set();
-            prefs.tabOrder.forEach(tid => {
-                const card = cardMap.get(tid);
-                if (card) {
-                    hub.appendChild(card);
-                    placed.add(card);
-                }
-            });
-            currentCards.forEach(card => {
-                if (!placed.has(card)) hub.appendChild(card);
-            });
+    // تنظيف الكلاسات المؤقتة لكل عنصر لضمان idempotency
+    snapMap.forEach(({ id, el }) => {
+        if (!el) return;
+        el.classList.remove('layout-as-card', 'layout-as-icon', 'layout-size-small', 'layout-size-large');
+        const sz = prefs.size[id];
+        if (sz === 'small') el.classList.add('layout-size-small');
+        else if (sz === 'large') el.classList.add('layout-size-large');
+    });
+
+    const hubItems = [];
+    const headerItems = [];
+    let exitBottomEl = null;
+
+    snapMap.forEach(({ id, el }) => {
+        if (!el) return;
+        const place = getEffectivePlace(prefs, id);
+        if (id === 'exit' && place === 'bottom') {
+            exitBottomEl = el;
+        } else if (place === 'header') {
+            if (!isIconKey(id)) el.classList.add('layout-as-icon');
+            headerItems.push({ id, el });
         } else {
-            const snap = defaultHubSnapshots[hubId];
-            snap.forEach(node => {
-                if (node && node.parentNode === hub) hub.appendChild(node);
+            if (isIconKey(id)) el.classList.add('layout-as-card');
+            hubItems.push({ id, el });
+        }
+    });
+
+    const hasCustomPlacement = Object.keys(prefs.place).some(id => {
+        const defaultPlace = isIconKey(id) ? 'header' : 'hub';
+        return getEffectivePlace(prefs, id) !== defaultPlace && !(id === 'exit' && getEffectivePlace(prefs, id) === 'bottom');
+    });
+
+    // ترتيب الهب
+    if (hub) {
+        const catTitles = Array.from(hub.querySelectorAll('.hub-category-title'));
+        if (prefs.tabOrder.length === 0 && !hasCustomPlacement) {
+            const snapChildren = defaultHubSnapshots[hubId] || [];
+            snapChildren.forEach(node => {
+                if (node) hub.appendChild(node);
             });
             catTitles.forEach(t => { t.style.display = ''; });
             const vaultCard = document.getElementById('super-hub-vault-card');
-            if (isSuper && vaultCard && !snap.includes(vaultCard)) {
+            if (isSuper && vaultCard && !snapChildren.includes(vaultCard) && getEffectivePlace(prefs, 'super-tab-vault') === 'hub') {
                 const settingsCard = Array.from(hub.querySelectorAll('.admin-hub-card')).find(el =>
                     getHubCardTabId(el) === 'super-tab-settings'
                 );
@@ -603,38 +858,52 @@ function applyLayoutPrefs() {
                     hub.appendChild(vaultCard);
                 }
             }
+        } else {
+            catTitles.forEach(t => { t.style.display = 'none'; });
+            const byId = new Map(hubItems.map(x => [x.id, x.el]));
+            const placed = new Set();
+            prefs.tabOrder.forEach(id => {
+                const el = byId.get(id);
+                if (el && !placed.has(id)) {
+                    hub.appendChild(el);
+                    placed.add(id);
+                }
+            });
+            hubItems.forEach(({ id, el }) => {
+                if (!placed.has(id)) hub.appendChild(el);
+            });
         }
     }
 
-    const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
-    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
-    const iconBtns = {
-        refresh: document.getElementById(`${prefix}-refresh-btn`),
-        notif: document.getElementById(`${prefix}-notif-btn`),
-        prefs: document.getElementById(`${prefix}-prefs-btn`),
-        exit: document.getElementById(`${prefix}-exit-btn`),
-    };
+    // ترتيب الهيدر (يمين أو شمال)
     if (rightWrap && endWrap) {
-        prefs.iconOrder.forEach(key => {
-            if (key === 'exit' && prefs.exitPos === 'bottom') return;
-            const btn = iconBtns[key];
-            if (!btn) return;
-            if (prefs.iconSide[key] === 'start') {
-                rightWrap.appendChild(btn);
-            } else {
-                endWrap.appendChild(btn);
-            }
+        const byId = new Map(headerItems.map(x => [x.id, x.el]));
+        const placed = new Set();
+        prefs.iconOrder.forEach(id => {
+            const el = byId.get(id);
+            if (!el || placed.has(id)) return;
+            placed.add(id);
+            if (prefs.iconSide[id] === 'start') rightWrap.appendChild(el);
+            else endWrap.appendChild(el);
+        });
+        headerItems.forEach(({ id, el }) => {
+            if (placed.has(id)) return;
+            if (prefs.iconSide[id] === 'start') rightWrap.appendChild(el);
+            else endWrap.appendChild(el);
         });
     }
+
+    // زر الخروج أسفل الصفحة
     if (bottomWrap) {
-        if (prefs.exitPos === 'bottom' && iconBtns.exit) {
-            bottomWrap.appendChild(iconBtns.exit);
+        if (exitBottomEl) {
+            bottomWrap.appendChild(exitBottomEl);
             bottomWrap.style.display = 'flex';
         } else {
             bottomWrap.style.display = 'none';
         }
     }
 
+    // موضع عنوان الاسم
     const titleEl = document.getElementById(`${prefix}-header-title`);
     if (titleEl && hub && hub.parentNode && headerBar) {
         if (prefs.namePos === 'bottom') {
@@ -653,53 +922,113 @@ function closeIconPositionPopover() {
     document.getElementById('layout-icon-popover')?.remove();
 }
 
-function openIconPositionPopover(btn, iconKey) {
+function refreshLayoutEditHandles(sectionEl, prefix) {
+    if (!sectionEl) return;
+    const hub = document.getElementById(`${prefix}-hub`);
+    const titleEl = document.getElementById(`${prefix}-header-title`);
+    const { rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
+    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
+    hub?.querySelectorAll(':scope > [data-layout-id]').forEach(attachDragHandle);
+    attachDragHandle(titleEl);
+    [rightWrap, endWrap, bottomWrap].forEach(w => {
+        w?.querySelectorAll(':scope > [data-layout-id]').forEach(attachDragHandle);
+    });
+}
+
+function openItemSettingsPopover(itemId, el) {
     closeIconPositionPopover();
+    if (!el) return;
+    const isSuper = currentUserRole === 'super';
+    const prefix = isSuper ? 'super' : 'leader';
+    const sectionEl = document.getElementById(isSuper ? 'super-admin-section' : 'leader-section');
+    const prefs = loadLayoutPrefs();
+
     const pop = document.createElement('div');
     pop.id = 'layout-icon-popover';
 
-    const makeOpt = (label, onClick) => {
+    const addSectionLabel = (text) => {
+        const lbl = document.createElement('div');
+        lbl.className = 'layout-pop-label';
+        lbl.textContent = text;
+        pop.appendChild(lbl);
+    };
+
+    const makeRow = () => {
+        const row = document.createElement('div');
+        row.className = 'layout-pop-row';
+        pop.appendChild(row);
+        return row;
+    };
+
+    const applyUpdate = (mutateFn) => {
+        const next = loadLayoutPrefs();
+        mutateFn(next);
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        refreshLayoutEditHandles(sectionEl, prefix);
+    };
+
+    const makeOpt = (row, label, isActive, onClick) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = label;
+        if (isActive) b.classList.add('active');
         b.addEventListener('click', (e) => {
             e.preventDefault();
             e.stopPropagation();
             triggerHaptic('tap');
-            onClick();
+            applyUpdate(onClick);
             closeIconPositionPopover();
         });
-        return b;
+        row.appendChild(b);
     };
 
-    pop.appendChild(makeOpt('يمين', () => {
-        const next = loadLayoutPrefs();
-        next.iconSide[iconKey] = 'start';
-        if (iconKey === 'exit') next.exitPos = 'header';
-        saveLayoutPrefs(next);
-        applyLayoutPrefs();
-    }));
-    pop.appendChild(makeOpt('شمال', () => {
-        const next = loadLayoutPrefs();
-        next.iconSide[iconKey] = 'end';
-        if (iconKey === 'exit') next.exitPos = 'header';
-        saveLayoutPrefs(next);
-        applyLayoutPrefs();
-    }));
-    if (iconKey === 'exit') {
-        pop.appendChild(makeOpt('تحت في آخر الصفحة', () => {
-            const next = loadLayoutPrefs();
-            next.exitPos = 'bottom';
-            saveLayoutPrefs(next);
-            applyLayoutPrefs();
-        }));
+    if (itemId === '__name__') {
+        addSectionLabel('المكان');
+        const r = makeRow();
+        makeOpt(r, 'فوق الهب', prefs.namePos !== 'bottom', (next) => { next.namePos = 'top'; });
+        makeOpt(r, 'تحت الهب', prefs.namePos === 'bottom', (next) => { next.namePos = 'bottom'; });
+    } else {
+        const curPlace = getEffectivePlace(prefs, itemId);
+        const curSize = prefs.size[itemId] || (curPlace === 'header' || curPlace === 'bottom' ? 'small' : 'large');
+        const curSide = prefs.iconSide[itemId] === 'start' ? 'start' : 'end';
+
+        addSectionLabel('المكان');
+        const placeRow = makeRow();
+        makeOpt(placeRow, 'في الهيدر', curPlace === 'header', (next) => {
+            next.place[itemId] = 'header';
+            if (!next.iconOrder.includes(itemId)) next.iconOrder.push(itemId);
+            if (!next.iconSide[itemId]) next.iconSide[itemId] = 'end';
+        });
+        makeOpt(placeRow, 'كارت في الشاشة', curPlace === 'tab' || curPlace === 'hub', (next) => {
+            next.place[itemId] = isIconKey(itemId) ? 'tab' : 'hub';
+            if (next.tabOrder.length > 0 && !next.tabOrder.includes(itemId)) next.tabOrder.push(itemId);
+        });
+        if (itemId === 'exit') {
+            makeOpt(placeRow, 'تحت في آخر الصفحة', curPlace === 'bottom', (next) => {
+                next.place.exit = 'bottom';
+            });
+        }
+
+        addSectionLabel('الحجم');
+        const sizeRow = makeRow();
+        makeOpt(sizeRow, 'صغير', curSize === 'small', (next) => { next.size[itemId] = 'small'; });
+        makeOpt(sizeRow, 'كبير', curSize === 'large', (next) => { next.size[itemId] = 'large'; });
+
+        if (curPlace === 'header') {
+            addSectionLabel('الجهة');
+            const sideRow = makeRow();
+            makeOpt(sideRow, 'يمين', curSide === 'start', (next) => { next.iconSide[itemId] = 'start'; });
+            makeOpt(sideRow, 'شمال', curSide === 'end', (next) => { next.iconSide[itemId] = 'end'; });
+        }
     }
 
     document.body.appendChild(pop);
-    const rect = btn.getBoundingClientRect();
-    const popW = pop.offsetWidth || 150;
+    const rect = el.getBoundingClientRect();
+    const popW = pop.offsetWidth || 190;
+    const popH = pop.offsetHeight || 160;
     const left = Math.max(8, Math.min(window.innerWidth - popW - 8, rect.left + (rect.width - popW) / 2));
-    const top = Math.max(8, Math.min(window.innerHeight - (pop.offsetHeight || 120) - 90, rect.bottom + 8));
+    const top = Math.max(8, Math.min(window.innerHeight - popH - 92, rect.bottom + 8));
     pop.style.left = `${Math.round(left)}px`;
     pop.style.top = `${Math.round(top)}px`;
 }
@@ -737,6 +1066,18 @@ function makeSortable(container, axis, options = {}) {
         return { closest, insertAfter };
     };
 
+    const scheduleGhostMove = (state) => {
+        if (!state || !state.ghost || state.rafPending) return;
+        state.rafPending = true;
+        state.rafId = requestAnimationFrame(() => {
+            state.rafPending = false;
+            if (!state.ghost) return;
+            const dx = state.lastX - state.startX;
+            const dy = state.lastY - state.startY;
+            state.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+        });
+    };
+
     const onPointerDown = (e) => {
         const handle = e.target.closest(handleSelector);
         const item = itemSelector ? e.target.closest(itemSelector) : (handle ? handle.parentElement : null);
@@ -751,7 +1092,12 @@ function makeSortable(container, axis, options = {}) {
             handle: handle || item,
             startX: e.clientX,
             startY: e.clientY,
+            lastX: e.clientX,
+            lastY: e.clientY,
             moved: false,
+            ghost: null,
+            rafId: 0,
+            rafPending: false,
         };
         try { activeState.handle.setPointerCapture(e.pointerId); } catch {}
         e.preventDefault();
@@ -760,23 +1106,41 @@ function makeSortable(container, axis, options = {}) {
 
     const onPointerMove = (e) => {
         if (!activeState || e.pointerId !== activeState.pointerId) return;
-        const dx = e.clientX - activeState.startX;
-        const dy = e.clientY - activeState.startY;
-        if (!activeState.moved && Math.hypot(dx, dy) < 8) return;
-        if (!activeState.moved) {
-            activeState.moved = true;
-            activeState.item.classList.add('layout-dragging');
+        const state = activeState;
+        state.lastX = e.clientX;
+        state.lastY = e.clientY;
+        const dx = state.lastX - state.startX;
+        const dy = state.lastY - state.startY;
+        if (!state.moved && Math.hypot(dx, dy) < 8) return;
+        if (!state.moved) {
+            state.moved = true;
+            const rect = state.item.getBoundingClientRect();
+            const ghost = state.item.cloneNode(true);
+            ghost.classList.add('layout-drag-ghost');
+            ghost.style.position = 'fixed';
+            ghost.style.left = `${rect.left}px`;
+            ghost.style.top = `${rect.top}px`;
+            ghost.style.width = `${rect.width}px`;
+            ghost.style.height = `${rect.height}px`;
+            ghost.style.margin = '0';
+            ghost.style.pointerEvents = 'none';
+            ghost.style.zIndex = '9500';
+            document.body.appendChild(ghost);
+            state.ghost = ghost;
+            state.item.classList.add('layout-placeholder');
+            document.body.classList.add('layout-dragging-active');
             triggerHaptic('tap');
         }
-        const dropTarget = getDropContainer ? getDropContainer(e, activeState.item) : container;
-        if (dropTarget && dropTarget !== activeState.item) {
+        scheduleGhostMove(state);
+        const dropTarget = getDropContainer ? getDropContainer(e, state.item) : container;
+        if (dropTarget && dropTarget !== state.item) {
             const clientPos = axis === 'x' ? e.clientX : e.clientY;
-            const { closest, insertAfter } = findNearest(dropTarget, clientPos, activeState.item);
+            const { closest, insertAfter } = findNearest(dropTarget, clientPos, state.item);
             if (closest) {
                 const ref = insertAfter ? closest.nextSibling : closest;
-                if (ref !== activeState.item) dropTarget.insertBefore(activeState.item, ref);
-            } else if (activeState.item.parentNode !== dropTarget) {
-                dropTarget.appendChild(activeState.item);
+                if (ref !== state.item) dropTarget.insertBefore(state.item, ref);
+            } else if (state.item.parentNode !== dropTarget) {
+                dropTarget.appendChild(state.item);
             }
         }
         e.preventDefault();
@@ -786,8 +1150,12 @@ function makeSortable(container, axis, options = {}) {
         if (!activeState || e.pointerId !== activeState.pointerId) return;
         const state = activeState;
         activeState = null;
+        if (state.rafId) cancelAnimationFrame(state.rafId);
+        state.ghost?.remove();
+        state.ghost = null;
+        state.item.classList.remove('layout-placeholder');
+        document.body.classList.remove('layout-dragging-active');
         try { state.handle.releasePointerCapture(e.pointerId); } catch {}
-        state.item.classList.remove('layout-dragging');
         if (cancelled) return;
         if (!state.moved) {
             if (typeof onTap === 'function') onTap(state.item, e);
@@ -805,6 +1173,13 @@ function makeSortable(container, axis, options = {}) {
     container.addEventListener('pointercancel', onPointerCancel);
 
     return () => {
+        if (activeState) {
+            if (activeState.rafId) cancelAnimationFrame(activeState.rafId);
+            activeState.ghost?.remove();
+            activeState.item.classList.remove('layout-placeholder');
+            document.body.classList.remove('layout-dragging-active');
+            activeState = null;
+        }
         container.removeEventListener('pointerdown', onPointerDown);
         container.removeEventListener('pointermove', onPointerMove);
         container.removeEventListener('pointerup', onPointerUp);
@@ -825,6 +1200,9 @@ function endLayoutEdit() {
     closeIconPositionPopover();
     layoutEditCleanup.forEach(fn => { try { fn(); } catch {} });
     layoutEditCleanup = [];
+    document.body.classList.remove('layout-dragging-active');
+    document.querySelectorAll('.layout-drag-ghost').forEach(el => el.remove());
+    document.querySelectorAll('.layout-placeholder').forEach(el => el.classList.remove('layout-placeholder'));
     ['leader-section', 'super-admin-section'].forEach(id => {
         document.getElementById(id)?.classList.remove('layout-edit');
     });
@@ -848,17 +1226,13 @@ function enterLayoutEdit() {
     }
 
     endLayoutEdit();
+    applyLayoutPrefs();
     sectionEl.classList.add('layout-edit');
 
     const titleEl = document.getElementById(`${prefix}-header-title`);
     const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
     const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
-
-    hub.querySelectorAll('.admin-hub-card').forEach(attachDragHandle);
-    attachDragHandle(titleEl);
-    [rightWrap, endWrap, bottomWrap].forEach(w => {
-        w?.querySelectorAll('.icon-btn').forEach(attachDragHandle);
-    });
+    refreshLayoutEditHandles(sectionEl, prefix);
 
     // منع فتح التابات أو تنفيذ الأيقونات أثناء وضع التحرير
     const clickBlocker = (e) => {
@@ -872,66 +1246,125 @@ function enterLayoutEdit() {
 
     const outsidePopoverClose = (e) => {
         const pop = document.getElementById('layout-icon-popover');
-        if (pop && !pop.contains(e.target) && !e.target.closest('.icon-btn')) {
+        if (pop && !pop.contains(e.target) && !e.target.closest('[data-layout-id]') && !e.target.closest('.header-identity')) {
             closeIconPositionPopover();
         }
     };
     document.addEventListener('click', outsidePopoverClose, true);
     layoutEditCleanup.push(() => document.removeEventListener('click', outsidePopoverClose, true));
 
-    // 1. سحب وترتيب كروت الهب
+    // 1. سحب وترتيب كروت الهب (وأيقونات متحولة لكروت) أو نقرها لفتح الإعدادات
     layoutEditCleanup.push(makeSortable(hub, 'y', {
-        itemSelector: '.admin-hub-card',
-        getItems: (c) => Array.from(c.querySelectorAll('.admin-hub-card')),
+        itemSelector: '[data-layout-id]',
+        allowDirectDrag: true,
+        getItems: (c) => Array.from(c.querySelectorAll(':scope > [data-layout-id]')),
+        onTap: (item) => {
+            const id = getLayoutItemId(item, prefix);
+            if (id) openItemSettingsPopover(id, item);
+        },
         onEnd: () => {
-            const ids = Array.from(hub.querySelectorAll('.admin-hub-card'))
-                .map(card => getHubCardTabId(card))
+            const ids = Array.from(hub.querySelectorAll(':scope > [data-layout-id]'))
+                .map(item => getLayoutItemId(item, prefix))
                 .filter(Boolean);
             const next = loadLayoutPrefs();
             next.tabOrder = ids;
             saveLayoutPrefs(next);
             applyLayoutPrefs();
-            hub.querySelectorAll('.admin-hub-card').forEach(attachDragHandle);
+            refreshLayoutEditHandles(sectionEl, prefix);
         }
     }));
 
-    // 2. سحب عنوان الاسم بين أعلى الهب وأسفله
+    // 2. سحب عنوان الاسم بين أعلى الهب وأسفله أو نقره لفتح الإعدادات
     if (titleEl) {
         let titleDrag = null;
+        const scheduleTitleGhost = (state) => {
+            if (!state.ghost || state.rafPending) return;
+            state.rafPending = true;
+            state.rafId = requestAnimationFrame(() => {
+                state.rafPending = false;
+                if (!state.ghost) return;
+                const dx = state.lastX - state.startX;
+                const dy = state.lastY - state.startY;
+                state.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
+            });
+        };
         const onTitleDown = (e) => {
-            const handle = e.target.closest('.layout-drag-handle');
-            if (!handle || !titleEl.contains(handle)) return;
             closeIconPositionPopover();
-            titleDrag = { pointerId: e.pointerId, startY: e.clientY, moved: false };
-            try { handle.setPointerCapture(e.pointerId); } catch {}
-            titleEl.classList.add('layout-dragging');
+            titleDrag = {
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                lastX: e.clientX,
+                lastY: e.clientY,
+                moved: false,
+                ghost: null,
+                rafId: 0,
+                rafPending: false,
+            };
+            try { titleEl.setPointerCapture(e.pointerId); } catch {}
             e.preventDefault();
             e.stopPropagation();
         };
         const onTitleMove = (e) => {
             if (!titleDrag || e.pointerId !== titleDrag.pointerId) return;
-            if (Math.abs(e.clientY - titleDrag.startY) >= 8) titleDrag.moved = true;
+            titleDrag.lastX = e.clientX;
+            titleDrag.lastY = e.clientY;
+            if (!titleDrag.moved && Math.hypot(e.clientX - titleDrag.startX, e.clientY - titleDrag.startY) >= 8) {
+                titleDrag.moved = true;
+                const rect = titleEl.getBoundingClientRect();
+                const ghost = titleEl.cloneNode(true);
+                ghost.classList.add('layout-drag-ghost');
+                ghost.style.position = 'fixed';
+                ghost.style.left = `${rect.left}px`;
+                ghost.style.top = `${rect.top}px`;
+                ghost.style.width = `${rect.width}px`;
+                ghost.style.height = `${rect.height}px`;
+                ghost.style.margin = '0';
+                ghost.style.pointerEvents = 'none';
+                ghost.style.zIndex = '9500';
+                document.body.appendChild(ghost);
+                titleDrag.ghost = ghost;
+                titleEl.classList.add('layout-placeholder');
+                document.body.classList.add('layout-dragging-active');
+                triggerHaptic('tap');
+            }
+            if (titleDrag.moved) scheduleTitleGhost(titleDrag);
             e.preventDefault();
         };
         const onTitleUp = (e) => {
             if (!titleDrag || e.pointerId !== titleDrag.pointerId) return;
-            const moved = titleDrag.moved;
+            const state = titleDrag;
             titleDrag = null;
-            titleEl.classList.remove('layout-dragging');
-            if (!moved) return;
+            if (state.rafId) cancelAnimationFrame(state.rafId);
+            state.ghost?.remove();
+            titleEl.classList.remove('layout-placeholder');
+            document.body.classList.remove('layout-dragging-active');
+            try { titleEl.releasePointerCapture(e.pointerId); } catch {}
+            if (e.type === 'pointercancel') return;
+            if (!state.moved) {
+                openItemSettingsPopover('__name__', titleEl);
+                return;
+            }
             const hubRect = hub.getBoundingClientRect();
             const midY = hubRect.top + hubRect.height / 2;
             const next = loadLayoutPrefs();
             next.namePos = e.clientY > midY ? 'bottom' : 'top';
             saveLayoutPrefs(next);
             applyLayoutPrefs();
-            attachDragHandle(titleEl);
+            refreshLayoutEditHandles(sectionEl, prefix);
         };
         titleEl.addEventListener('pointerdown', onTitleDown);
         titleEl.addEventListener('pointermove', onTitleMove);
         titleEl.addEventListener('pointerup', onTitleUp);
         titleEl.addEventListener('pointercancel', onTitleUp);
         layoutEditCleanup.push(() => {
+            if (titleDrag) {
+                if (titleDrag.rafId) cancelAnimationFrame(titleDrag.rafId);
+                titleDrag.ghost?.remove();
+                titleEl.classList.remove('layout-placeholder');
+                document.body.classList.remove('layout-dragging-active');
+                titleDrag = null;
+            }
             titleEl.removeEventListener('pointerdown', onTitleDown);
             titleEl.removeEventListener('pointermove', onTitleMove);
             titleEl.removeEventListener('pointerup', onTitleUp);
@@ -939,10 +1372,10 @@ function enterLayoutEdit() {
         });
     }
 
-    // 3. سحب أو نقر أيقونات الهيدر
+    // 3. سحب أو نقر عناصر الهيدر (أيقونات وتابات متحولة لأيقونات)
     if (headerBar) {
         layoutEditCleanup.push(makeSortable(headerBar, 'x', {
-            itemSelector: '.icon-btn',
+            itemSelector: '[data-layout-id]',
             allowDirectDrag: true,
             getDropContainer: (e) => {
                 if (!rightWrap || !endWrap) return endWrap || rightWrap;
@@ -950,36 +1383,34 @@ function enterLayoutEdit() {
                 const midX = r.left + r.width / 2;
                 return e.clientX >= midX ? rightWrap : endWrap;
             },
-            getItems: (c) => Array.from(c.querySelectorAll('.icon-btn')),
-            onTap: (btn) => {
-                const key = getIconKeyFromBtn(btn, prefix);
-                if (key) openIconPositionPopover(btn, key);
+            getItems: (c) => Array.from(c.querySelectorAll(':scope > [data-layout-id]')),
+            onTap: (item) => {
+                const id = getLayoutItemId(item, prefix);
+                if (id) openItemSettingsPopover(id, item);
             },
             onEnd: () => {
                 const next = loadLayoutPrefs();
                 const order = [];
-                rightWrap?.querySelectorAll('.icon-btn').forEach(btn => {
-                    const k = getIconKeyFromBtn(btn, prefix);
-                    if (k) {
-                        next.iconSide[k] = 'start';
-                        if (k === 'exit') next.exitPos = 'header';
-                        order.push(k);
+                rightWrap?.querySelectorAll(':scope > [data-layout-id]').forEach(el => {
+                    const id = getLayoutItemId(el, prefix);
+                    if (id) {
+                        next.iconSide[id] = 'start';
+                        next.place[id] = 'header';
+                        order.push(id);
                     }
                 });
-                endWrap?.querySelectorAll('.icon-btn').forEach(btn => {
-                    const k = getIconKeyFromBtn(btn, prefix);
-                    if (k) {
-                        next.iconSide[k] = 'end';
-                        if (k === 'exit') next.exitPos = 'header';
-                        order.push(k);
+                endWrap?.querySelectorAll(':scope > [data-layout-id]').forEach(el => {
+                    const id = getLayoutItemId(el, prefix);
+                    if (id) {
+                        next.iconSide[id] = 'end';
+                        next.place[id] = 'header';
+                        order.push(id);
                     }
                 });
                 next.iconOrder = normalizeIconOrder(order);
                 saveLayoutPrefs(next);
                 applyLayoutPrefs();
-                [rightWrap, endWrap, bottomWrap].forEach(w => {
-                    w?.querySelectorAll('.icon-btn').forEach(attachDragHandle);
-                });
+                refreshLayoutEditHandles(sectionEl, prefix);
             }
         }));
     }
@@ -987,10 +1418,10 @@ function enterLayoutEdit() {
     // النقر على زرار الخروج لو كان أسفل الصفحة يفتح نفس القائمة
     if (bottomWrap) {
         const onBottomTap = (e) => {
-            const btn = e.target.closest('.icon-btn');
+            const btn = e.target.closest('[data-layout-id]');
             if (!btn) return;
-            const key = getIconKeyFromBtn(btn, prefix);
-            if (key) openIconPositionPopover(btn, key);
+            const id = getLayoutItemId(btn, prefix);
+            if (id) openItemSettingsPopover(id, btn);
         };
         bottomWrap.addEventListener('click', onBottomTap);
         layoutEditCleanup.push(() => bottomWrap.removeEventListener('click', onBottomTap));
@@ -1000,7 +1431,7 @@ function enterLayoutEdit() {
     const editBar = document.createElement('div');
     editBar.id = 'layout-edit-bar';
     editBar.innerHTML = `
-        <p class="layout-edit-hint">اسحب الكروت من المقبض لترتيبها، واسحب الأيقونات يمين أو شمال</p>
+        <p class="layout-edit-hint">اسحب العناصر للترتيب أو اضغط على أي عنصر لتغيير مكانه وحجمه</p>
         <button type="button" id="layout-edit-done">تم</button>
         <button type="button" id="layout-edit-reset" class="prefs-test-secondary-btn">استعادة الوضع الافتراضي</button>
     `;
@@ -1016,15 +1447,12 @@ function enterLayoutEdit() {
             tabOrder: [],
             iconOrder: DEFAULT_LAYOUT.iconOrder.slice(),
             iconSide: { ...DEFAULT_LAYOUT.iconSide },
-            exitPos: 'header',
+            place: {},
+            size: {},
             namePos: 'top',
         });
         applyLayoutPrefs();
-        hub.querySelectorAll('.admin-hub-card').forEach(attachDragHandle);
-        attachDragHandle(titleEl);
-        [rightWrap, endWrap, bottomWrap].forEach(w => {
-            w?.querySelectorAll('.icon-btn').forEach(attachDragHandle);
-        });
+        refreshLayoutEditHandles(sectionEl, prefix);
         closeIconPositionPopover();
     });
 }
@@ -7898,7 +8326,7 @@ window.sendEnvelopeFromSuperSection = async function(btn) {
     let envData = {
         target: targetType,
         senderRole: 'super',
-        senderName: 'القائد الأعلى',
+        senderName: getEnvSenderName() || 'القائد الأعلى',
         message: message || "مفاجأة خاصة وهدية من القائد الأعلى!",
         read: false,
         claimed: false,
@@ -8794,7 +9222,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
 
     const isSuper = currentViewingChildMode === 'super';
     const senderRole = isSuper ? 'super' : 'leader';
-    const senderName = isSuper ? 'القائد الأعلى' : (currentLeaderName || 'القائد');
+    const senderName = isSuper ? (getEnvSenderName() || 'القائد الأعلى') : (currentLeaderName || 'القائد');
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -10646,6 +11074,9 @@ function syncPrefsUI() {
     document.querySelectorAll('.leader-only-pref-card').forEach(el => {
         el.style.display = isLeaderOrSuperActive ? 'flex' : 'none';
     });
+    document.querySelectorAll('.super-only-pref-card').forEach(el => {
+        el.style.display = currentUserRole === 'super' ? 'flex' : 'none';
+    });
     if (isChildActive) {
         syncChildReminderPrefsUI();
     }
@@ -10794,6 +11225,12 @@ window.openPrefsSubView = function(subId) {
     if (target) target.style.display = 'block';
     if (subId === 'prefs-sub-reminders') syncChildReminderPrefsUI();
     else if (subId === 'prefs-sub-account') loadChildAccountPrefsUI();
+    else if (subId === 'prefs-sub-envname') {
+        const inputEl = document.getElementById('env-sender-name-input');
+        const statusEl = document.getElementById('env-sender-name-status');
+        if (inputEl) inputEl.value = getEnvSenderName();
+        if (statusEl) statusEl.textContent = '';
+    }
     if (prefsBody) restoreScrollFor(subId, prefsBody);
 };
 
@@ -11101,6 +11538,7 @@ document.addEventListener('keydown', (e) => {
         'notif-modal',
         'leader-notif-modal',
         'team-pick-modal',
+        'identity-names-modal',
         'points-modal',
         'env-modal'
     ];
@@ -11111,6 +11549,8 @@ document.addEventListener('keydown', (e) => {
                 closeTaskModalCleanly();
             } else if (id === 'preferences-modal') {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(el));
+            } else if (id === 'identity-names-modal') {
+                closeIdentityNamesModal();
             } else {
                 closeShineModal(el);
             }
@@ -11173,11 +11613,12 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
-            const otherModalIds = ['picker-modal', 'team-pick-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
+            const otherModalIds = ['picker-modal', 'team-pick-modal', 'identity-names-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
             for (const id of otherModalIds) {
                 const el = document.getElementById(id);
                 if (el && el.style.display === 'flex') {
-                    closeShineModal(el);
+                    if (id === 'identity-names-modal') closeIdentityNamesModal();
+                    else closeShineModal(el);
                     return;
                 }
             }
