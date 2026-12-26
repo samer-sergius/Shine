@@ -2697,3 +2697,64 @@ html.light-theme .shine-logo>svg+svg{display:block}
 #login-btn{background-image:linear-gradient(135deg,#e0c48c,#c6a66b 55%,#a8894f);}
 .tagline-x{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;line-height:1;}
 .tagline-x .tagline-star{width:18px;height:27px;flex:0 0 auto;color:var(--xmas-gold-text);}
+
+/* ===== بار الهوية وتخصيص شاشة القائد ===== */
+.identity-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 13.5px;
+    text-align: right;
+    line-height: 1.5;
+    margin: 10px 0 12px;
+}
+.layout-order-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: 13px;
+    text-align: right;
+}
+.layout-order-row:last-child {
+    margin-bottom: 0;
+}
+.layout-order-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+}
+.layout-order-arrow {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    margin: 0;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--btn-secondary-bg);
+    color: var(--btn-secondary-text);
+    font-size: 13px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.layout-order-arrow:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.exit-bottom-wrap {
+    margin-top: 16px;
+    display: flex;
+    justify-content: center;
+}
+

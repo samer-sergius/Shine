@@ -161,6 +161,639 @@ const customAlertBtn = document.getElementById('custom-alert-ok-btn');
 
 // --- نظام التفضيلات والأصوات الكريسماس (ShineAudio & Theme) ---
 const PREFS_STORAGE_KEY = 'shine_prefs_v2';
+const SCROLL_MEMORY_KEY = 'shine_scroll_memory_v1';
+const IDENTITY_CACHE_KEY = 'shine_identity_cache_v1';
+const IDENTITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const LAYOUT_KEY = 'shine_layout_prefs_v1';
+const DEFAULT_LAYOUT = { tabOrder: [], iconOrder: ['refresh', 'notif', 'prefs', 'exit'], exitPos: 'top', namePos: 'top' };
+const LEADER_TABS = [
+    { id: 'tab-pending', label: 'موافقات المهام المعلقة' },
+    { id: 'tab-children', label: 'أطفال الفرقة والبيانات' },
+    { id: 'tab-envelopes', label: 'إرسال الظروف والهدايا' },
+    { id: 'tab-push-notifs', label: 'إرسال إشعارات للأبطال' },
+    { id: 'tab-purchases', label: 'طلبات المشتريات والتسليم' },
+    { id: 'tab-archive', label: 'الأرشيف وتقارير CSV' },
+];
+const SUPER_TABS = [
+    { id: 'super-tab-pending', label: 'موافقات المهام المعلقة' },
+    { id: 'super-tab-security-requests', label: 'طلبات الأجهزة وسجل التدقيق' },
+    { id: 'super-tab-purchases', label: 'سجل المشتريات والتسليم' },
+    { id: 'super-tab-children', label: 'إدارة الأبطال' },
+    { id: 'super-tab-envelopes', label: 'إرسال الظروف والهدايا' },
+    { id: 'super-tab-push-notifs', label: 'إرسال إشعارات النظام' },
+    { id: 'super-tab-teams', label: 'إدارة الفرق والمجموعات' },
+    { id: 'super-tab-leaders', label: 'إدارة القادة والمشرفين' },
+    { id: 'super-tab-tasks', label: 'إدارة المهام والواجبات' },
+    { id: 'super-tab-store', label: 'متجر الهدايا (السوق)' },
+    { id: 'super-tab-levels', label: 'المستويات والرتب' },
+    { id: 'super-tab-archive', label: 'الأرشيف وسجل العمليات' },
+    { id: 'super-tab-usage', label: 'التخزين الخاص وصلاحية الصور' },
+    { id: 'super-tab-settings', label: 'إعدادات النظام وإصدار الـ APK' },
+];
+const ICON_ITEMS = [
+    { key: 'refresh', label: 'تحديث البيانات' },
+    { key: 'notif', label: 'الإشعارات' },
+    { key: 'prefs', label: 'الإعدادات' },
+    { key: 'exit', label: 'الخروج' },
+];
+
+// --- ذاكرة مكان الوقوف (Scroll Memory) ---
+let isRestoringScroll = false;
+let scrollRestoreTimers = [];
+let scrollRestoreEndTimer = null;
+let scrollSaveThrottleTimer = null;
+const defaultHubSnapshots = {};
+
+function getAccountScopeKey() {
+    const role = String(currentUserRole || '').trim();
+    const user = String(currentUserUsername || '').trim();
+    if (!role) return '';
+    return `${role}:${user}`;
+}
+
+function readAllScrollMemory() {
+    try {
+        const raw = localStorage.getItem(SCROLL_MEMORY_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function saveScrollNow(viewKey, y) {
+    if (!viewKey) return;
+    const acct = getAccountScopeKey();
+    if (!acct) return;
+    const numY = Math.max(0, Math.round(Number(y) || 0));
+    try {
+        const all = readAllScrollMemory();
+        if (!all[acct] || typeof all[acct] !== 'object') all[acct] = {};
+        all[acct][viewKey] = numY;
+        localStorage.setItem(SCROLL_MEMORY_KEY, JSON.stringify(all));
+    } catch {}
+}
+
+function getSavedScroll(viewKey) {
+    if (!viewKey) return 0;
+    const acct = getAccountScopeKey();
+    if (!acct) return 0;
+    const all = readAllScrollMemory();
+    const v = Number(all?.[acct]?.[viewKey]);
+    return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function currentScrollView() {
+    const prefsMod = document.getElementById('preferences-modal');
+    if (prefsMod && prefsMod.style.display === 'flex') {
+        const body = prefsMod.querySelector('.fullpage-modal-body');
+        if (!body) return null;
+        const openSub = Array.from(prefsMod.querySelectorAll('.prefs-subview'))
+            .find(s => s.style.display && s.style.display !== 'none');
+        return { key: openSub ? openSub.id : 'prefs-hub', el: body };
+    }
+    const leaderSec = document.getElementById('leader-section');
+    if (leaderSec && leaderSec.style.display && leaderSec.style.display !== 'none') {
+        const hub = document.getElementById('leader-hub');
+        if (hub && hub.style.display && hub.style.display !== 'none') {
+            return { key: 'leader-hub', el: window };
+        }
+        const openTab = Array.from(leaderSec.querySelectorAll('.tab-content'))
+            .find(t => t.style.display && t.style.display !== 'none');
+        if (openTab) return { key: openTab.id, el: window };
+        return { key: 'leader-hub', el: window };
+    }
+    const superSec = document.getElementById('super-admin-section');
+    if (superSec && superSec.style.display && superSec.style.display !== 'none') {
+        const hub = document.getElementById('super-hub');
+        if (hub && hub.style.display && hub.style.display !== 'none') {
+            return { key: 'super-hub', el: window };
+        }
+        const openTab = Array.from(superSec.querySelectorAll('.tab-content'))
+            .find(t => t.style.display && t.style.display !== 'none');
+        if (openTab) return { key: openTab.id, el: window };
+        return { key: 'super-hub', el: window };
+    }
+    return null;
+}
+
+function getScrollOffset(el) {
+    if (!el) return 0;
+    if (el === window) {
+        return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+    }
+    return el.scrollTop || 0;
+}
+
+function saveCurrentScrollView() {
+    if (isRestoringScroll) return;
+    const cur = currentScrollView();
+    if (!cur) return;
+    saveScrollNow(cur.key, getScrollOffset(cur.el));
+}
+
+function cancelScrollRestore() {
+    scrollRestoreTimers.forEach(t => clearTimeout(t));
+    scrollRestoreTimers = [];
+    if (scrollRestoreEndTimer) {
+        clearTimeout(scrollRestoreEndTimer);
+        scrollRestoreEndTimer = null;
+    }
+    isRestoringScroll = false;
+}
+
+function restoreScrollFor(viewKey, el) {
+    if (!viewKey || !el) return;
+    cancelScrollRestore();
+    const targetY = getSavedScroll(viewKey);
+    isRestoringScroll = true;
+
+    const applyY = () => {
+        if (!isRestoringScroll) return;
+        try {
+            if (el === window) window.scrollTo(0, targetY);
+            else el.scrollTop = targetY;
+        } catch {}
+    };
+
+    applyY();
+    if (targetY > 0) {
+        scrollRestoreTimers.push(setTimeout(applyY, 150));
+        scrollRestoreTimers.push(setTimeout(applyY, 500));
+    }
+    scrollRestoreEndTimer = setTimeout(() => {
+        isRestoringScroll = false;
+        scrollRestoreTimers = [];
+        scrollRestoreEndTimer = null;
+    }, 700);
+}
+
+function bindScrollMemoryListeners() {
+    const onScroll = () => {
+        if (isRestoringScroll) return;
+        if (scrollSaveThrottleTimer) return;
+        scrollSaveThrottleTimer = setTimeout(() => {
+            scrollSaveThrottleTimer = null;
+            saveCurrentScrollView();
+        }, 200);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const prefsBody = document.querySelector('#preferences-modal .fullpage-modal-body');
+    if (prefsBody) prefsBody.addEventListener('scroll', onScroll, { passive: true });
+
+    const stopRestoreOnUserInput = () => {
+        if (isRestoringScroll) cancelScrollRestore();
+    };
+    window.addEventListener('touchstart', stopRestoreOnUserInput, { passive: true });
+    window.addEventListener('wheel', stopRestoreOnUserInput, { passive: true });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) saveCurrentScrollView();
+    });
+    window.addEventListener('pagehide', () => {
+        saveCurrentScrollView();
+    });
+}
+
+// --- كاش وبار هوية القائد والقائد الأعلى (7 أيام) ---
+function readAllIdentityCache() {
+    try {
+        const raw = localStorage.getItem(IDENTITY_CACHE_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function getIdentityCache(scope) {
+    if (!scope) return null;
+    const all = readAllIdentityCache();
+    const entry = all[scope];
+    return entry && typeof entry === 'object' ? entry : null;
+}
+
+function setIdentityCache(scope, list) {
+    if (!scope) return;
+    try {
+        const all = readAllIdentityCache();
+        const safeList = Array.isArray(list) ? list : [];
+        if (scope.startsWith('super:')) {
+            all[scope] = { at: Date.now(), leaders: safeList };
+        } else {
+            all[scope] = { at: Date.now(), kids: safeList };
+        }
+        localStorage.setItem(IDENTITY_CACHE_KEY, JSON.stringify(all));
+    } catch {}
+}
+
+function formatIdentityNames(names) {
+    const clean = (Array.isArray(names) ? names : [])
+        .map(n => String(n || '').trim())
+        .filter(Boolean);
+    if (clean.length === 0) return '—';
+    if (clean.length <= 8) return clean.join('، ');
+    return `${clean.slice(0, 8).join('، ')} و ${clean.length - 8} غيرهم`;
+}
+
+async function loadLeaderIdentityData(force = false) {
+    const scope = `leader:${String(currentUserUsername || '').trim()}`;
+    const cached = getIdentityCache(scope);
+    if (!force && cached && Number(cached.at) > 0 && (Date.now() - Number(cached.at)) < IDENTITY_CACHE_TTL_MS) {
+        return;
+    }
+    try {
+        const snap = currentLeaderTeam === 'All'
+            ? await getDocs(query(collection(db, 'Children'), limit(50)))
+            : await getDocs(query(collection(db, 'Children'), where('team', '==', currentLeaderTeam)));
+        const kids = [];
+        snap.forEach(d => {
+            const c = d.data() || {};
+            if (c.active === false) return;
+            const name = String(c.name || '').trim();
+            if (name) kids.push(name);
+        });
+        setIdentityCache(scope, kids);
+    } catch {}
+}
+
+async function loadSuperIdentityData(force = false) {
+    const scope = `super:${String(currentUserUsername || '').trim()}`;
+    const cached = getIdentityCache(scope);
+    if (!force && cached && Number(cached.at) > 0 && (Date.now() - Number(cached.at)) < IDENTITY_CACHE_TTL_MS) {
+        return;
+    }
+    try {
+        const snap = await getDocs(collection(db, 'Leaders'));
+        const leaders = [];
+        snap.forEach(d => {
+            const l = d.data() || {};
+            if (l.active === false) return;
+            const name = String(l.displayName || l.name || l.username || '').trim();
+            if (name) leaders.push(name);
+        });
+        setIdentityCache(scope, leaders);
+    } catch {}
+}
+
+function renderIdentityBar() {
+    const leaderBar = document.getElementById('leader-identity-bar');
+    if (leaderBar) {
+        const cached = getIdentityCache(`leader:${String(currentUserUsername || '').trim()}`);
+        const kidsText = formatIdentityNames(cached?.kids);
+        leaderBar.innerHTML = `
+            <div>القائد: <strong>${escapeHtml(currentLeaderName || '—')}</strong> • الفريق: <strong>${escapeHtml(currentLeaderTeam || '—')}</strong></div>
+            <div>المسؤول عنهم: ${escapeHtml(kidsText)}</div>
+        `;
+    }
+    const superBar = document.getElementById('super-identity-bar');
+    if (superBar) {
+        const cached = getIdentityCache(`super:${String(currentUserUsername || '').trim()}`);
+        const leadersText = formatIdentityNames(cached?.leaders);
+        superBar.innerHTML = `
+            <div>القائد الأعلى: <strong>${escapeHtml(currentLeaderName || '—')}</strong> • كل الفرق</div>
+            <div>القادة: ${escapeHtml(leadersText)}</div>
+        `;
+    }
+}
+
+// --- تخصيص شاشة القائد والقائد الأعلى (localStorage لكل حساب) ---
+function readAllLayoutPrefs() {
+    try {
+        const raw = localStorage.getItem(LAYOUT_KEY);
+        const parsed = raw ? JSON.parse(raw) : {};
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+        return {};
+    }
+}
+
+function normalizeIconOrder(arr) {
+    const valid = ICON_ITEMS.map(i => i.key);
+    const out = [];
+    if (Array.isArray(arr)) {
+        arr.forEach(k => {
+            if (valid.includes(k) && !out.includes(k)) out.push(k);
+        });
+    }
+    valid.forEach(k => {
+        if (!out.includes(k)) out.push(k);
+    });
+    return out;
+}
+
+function loadLayoutPrefs() {
+    const acct = getAccountScopeKey();
+    const all = readAllLayoutPrefs();
+    const saved = (acct && all[acct] && typeof all[acct] === 'object') ? all[acct] : {};
+    return {
+        tabOrder: Array.isArray(saved.tabOrder) ? saved.tabOrder.filter(Boolean) : [],
+        iconOrder: normalizeIconOrder(saved.iconOrder || DEFAULT_LAYOUT.iconOrder),
+        exitPos: saved.exitPos === 'bottom' ? 'bottom' : 'top',
+        namePos: saved.namePos === 'bottom' ? 'bottom' : 'top',
+    };
+}
+
+function saveLayoutPrefs(p) {
+    const acct = getAccountScopeKey();
+    if (!acct) return;
+    try {
+        const all = readAllLayoutPrefs();
+        all[acct] = {
+            tabOrder: Array.isArray(p?.tabOrder) ? p.tabOrder.filter(Boolean) : [],
+            iconOrder: normalizeIconOrder(p?.iconOrder || DEFAULT_LAYOUT.iconOrder),
+            exitPos: p?.exitPos === 'bottom' ? 'bottom' : 'top',
+            namePos: p?.namePos === 'bottom' ? 'bottom' : 'top',
+        };
+        localStorage.setItem(LAYOUT_KEY, JSON.stringify(all));
+    } catch {}
+}
+
+function getHubCardTabId(card) {
+    if (!card) return '';
+    if (card.id === 'super-hub-vault-card') return 'super-tab-vault';
+    const oc = String(card.getAttribute('onclick') || '');
+    const m = oc.match(/open(?:Leader|Super)SubView\('([^']+)'\)/);
+    return m ? m[1] : '';
+}
+
+function applyLayoutPrefs() {
+    if (currentUserRole !== 'leader' && currentUserRole !== 'super') return;
+    const isSuper = currentUserRole === 'super';
+    const prefix = isSuper ? 'super' : 'leader';
+    const sectionId = isSuper ? 'super-admin-section' : 'leader-section';
+    const hubId = `${prefix}-hub`;
+    const prefs = loadLayoutPrefs();
+
+    const hub = document.getElementById(hubId);
+    if (hub) {
+        if (!defaultHubSnapshots[hubId]) {
+            defaultHubSnapshots[hubId] = Array.from(hub.children);
+        }
+        const currentCards = Array.from(hub.querySelectorAll('.admin-hub-card'));
+        const catTitles = Array.from(hub.querySelectorAll('.hub-category-title'));
+
+        if (prefs.tabOrder.length > 0) {
+            catTitles.forEach(t => { t.style.display = 'none'; });
+            const cardMap = new Map();
+            currentCards.forEach(card => {
+                const tid = getHubCardTabId(card);
+                if (tid) cardMap.set(tid, card);
+            });
+            const placed = new Set();
+            prefs.tabOrder.forEach(tid => {
+                const card = cardMap.get(tid);
+                if (card) {
+                    hub.appendChild(card);
+                    placed.add(card);
+                }
+            });
+            currentCards.forEach(card => {
+                if (!placed.has(card)) hub.appendChild(card);
+            });
+        } else {
+            const snap = defaultHubSnapshots[hubId];
+            snap.forEach(node => {
+                if (node && node.parentNode === hub) hub.appendChild(node);
+            });
+            catTitles.forEach(t => { t.style.display = ''; });
+            const vaultCard = document.getElementById('super-hub-vault-card');
+            if (isSuper && vaultCard && !snap.includes(vaultCard)) {
+                const settingsCard = Array.from(hub.querySelectorAll('.admin-hub-card')).find(el =>
+                    getHubCardTabId(el) === 'super-tab-settings'
+                );
+                if (settingsCard && settingsCard.parentNode === hub) {
+                    hub.insertBefore(vaultCard, settingsCard);
+                } else {
+                    hub.appendChild(vaultCard);
+                }
+            }
+        }
+    }
+
+    const iconsWrap = document.querySelector(`#${sectionId} .header-icons`);
+    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
+    const iconBtns = {
+        refresh: document.getElementById(`${prefix}-refresh-btn`),
+        notif: document.getElementById(`${prefix}-notif-btn`),
+        prefs: document.getElementById(`${prefix}-prefs-btn`),
+        exit: document.getElementById(`${prefix}-exit-btn`),
+    };
+    if (iconsWrap) {
+        prefs.iconOrder.forEach(key => {
+            if (key === 'exit' && prefs.exitPos === 'bottom') return;
+            const btn = iconBtns[key];
+            if (btn) iconsWrap.appendChild(btn);
+        });
+    }
+    if (bottomWrap) {
+        if (prefs.exitPos === 'bottom' && iconBtns.exit) {
+            bottomWrap.appendChild(iconBtns.exit);
+            bottomWrap.style.display = 'flex';
+        } else {
+            bottomWrap.style.display = 'none';
+        }
+    }
+
+    const bar = document.getElementById(`${prefix}-identity-bar`);
+    if (bar && hub && hub.parentNode) {
+        if (prefs.namePos === 'bottom') {
+            hub.parentNode.insertBefore(bar, hub.nextSibling);
+        } else {
+            hub.parentNode.insertBefore(bar, hub);
+        }
+    }
+}
+
+function getEffectiveTabListForRole() {
+    const base = currentUserRole === 'super' ? SUPER_TABS : LEADER_TABS;
+    const prefs = loadLayoutPrefs();
+    if (!prefs.tabOrder.length) return base.slice();
+    const map = new Map(base.map(t => [t.id, t]));
+    const ordered = [];
+    prefs.tabOrder.forEach(id => {
+        if (map.has(id)) {
+            ordered.push(map.get(id));
+            map.delete(id);
+        }
+    });
+    map.forEach(t => ordered.push(t));
+    return ordered;
+}
+
+function moveArrayItem(arr, index, delta) {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= arr.length) return arr;
+    const copy = arr.slice();
+    const [moved] = copy.splice(index, 1);
+    copy.splice(nextIdx, 0, moved);
+    return copy;
+}
+
+function renderLayoutCustomizer() {
+    if (currentUserRole !== 'leader' && currentUserRole !== 'super') return;
+    const prefs = loadLayoutPrefs();
+
+    const tabListEl = document.getElementById('layout-tab-order-list');
+    if (tabListEl) {
+        const tabs = getEffectiveTabListForRole();
+        tabListEl.innerHTML = '';
+        tabs.forEach((tab, idx) => {
+            const row = document.createElement('div');
+            row.className = 'layout-order-row';
+            const label = document.createElement('span');
+            label.textContent = tab.label;
+            const actions = document.createElement('div');
+            actions.className = 'layout-order-actions';
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.id = `layout-tab-up-${tab.id}`;
+            upBtn.className = 'layout-order-arrow';
+            upBtn.textContent = '▲';
+            upBtn.disabled = idx === 0;
+            upBtn.setAttribute('aria-label', `تحريك ${tab.label} لأعلى`);
+            upBtn.addEventListener('click', () => {
+                triggerHaptic('tap');
+                const ids = tabs.map(t => t.id);
+                const next = loadLayoutPrefs();
+                next.tabOrder = moveArrayItem(ids, idx, -1);
+                saveLayoutPrefs(next);
+                applyLayoutPrefs();
+                renderLayoutCustomizer();
+            });
+
+            const downBtn = document.createElement('button');
+            downBtn.type = 'button';
+            downBtn.id = `layout-tab-down-${tab.id}`;
+            downBtn.className = 'layout-order-arrow';
+            downBtn.textContent = '▼';
+            downBtn.disabled = idx === tabs.length - 1;
+            downBtn.setAttribute('aria-label', `تحريك ${tab.label} لأسفل`);
+            downBtn.addEventListener('click', () => {
+                triggerHaptic('tap');
+                const ids = tabs.map(t => t.id);
+                const next = loadLayoutPrefs();
+                next.tabOrder = moveArrayItem(ids, idx, 1);
+                saveLayoutPrefs(next);
+                applyLayoutPrefs();
+                renderLayoutCustomizer();
+            });
+
+            actions.appendChild(upBtn);
+            actions.appendChild(downBtn);
+            row.appendChild(label);
+            row.appendChild(actions);
+            tabListEl.appendChild(row);
+        });
+    }
+
+    const iconListEl = document.getElementById('layout-icon-order-list');
+    if (iconListEl) {
+        const iconMap = new Map(ICON_ITEMS.map(i => [i.key, i]));
+        const icons = normalizeIconOrder(prefs.iconOrder).map(k => iconMap.get(k));
+        iconListEl.innerHTML = '';
+        icons.forEach((item, idx) => {
+            const row = document.createElement('div');
+            row.className = 'layout-order-row';
+            const label = document.createElement('span');
+            label.textContent = item.label;
+            const actions = document.createElement('div');
+            actions.className = 'layout-order-actions';
+
+            const upBtn = document.createElement('button');
+            upBtn.type = 'button';
+            upBtn.id = `layout-icon-up-${item.key}`;
+            upBtn.className = 'layout-order-arrow';
+            upBtn.textContent = '▲';
+            upBtn.disabled = idx === 0;
+            upBtn.setAttribute('aria-label', `تحريك ${item.label} لأعلى`);
+            upBtn.addEventListener('click', () => {
+                triggerHaptic('tap');
+                const keys = icons.map(i => i.key);
+                const next = loadLayoutPrefs();
+                next.iconOrder = moveArrayItem(keys, idx, -1);
+                saveLayoutPrefs(next);
+                applyLayoutPrefs();
+                renderLayoutCustomizer();
+            });
+
+            const downBtn = document.createElement('button');
+            downBtn.type = 'button';
+            downBtn.id = `layout-icon-down-${item.key}`;
+            downBtn.className = 'layout-order-arrow';
+            downBtn.textContent = '▼';
+            downBtn.disabled = idx === icons.length - 1;
+            downBtn.setAttribute('aria-label', `تحريك ${item.label} لأسفل`);
+            downBtn.addEventListener('click', () => {
+                triggerHaptic('tap');
+                const keys = icons.map(i => i.key);
+                const next = loadLayoutPrefs();
+                next.iconOrder = moveArrayItem(keys, idx, 1);
+                saveLayoutPrefs(next);
+                applyLayoutPrefs();
+                renderLayoutCustomizer();
+            });
+
+            actions.appendChild(upBtn);
+            actions.appendChild(downBtn);
+            row.appendChild(label);
+            row.appendChild(actions);
+            iconListEl.appendChild(row);
+        });
+    }
+
+    document.getElementById('layout-exit-top')?.classList.toggle('on', prefs.exitPos !== 'bottom');
+    document.getElementById('layout-exit-bottom')?.classList.toggle('on', prefs.exitPos === 'bottom');
+    document.getElementById('layout-name-top')?.classList.toggle('on', prefs.namePos !== 'bottom');
+    document.getElementById('layout-name-bottom')?.classList.toggle('on', prefs.namePos === 'bottom');
+}
+
+function bindLayoutCustomizerButtons() {
+    document.getElementById('layout-exit-top')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.exitPos = 'top';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        renderLayoutCustomizer();
+    });
+    document.getElementById('layout-exit-bottom')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.exitPos = 'bottom';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        renderLayoutCustomizer();
+    });
+    document.getElementById('layout-name-top')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.namePos = 'top';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        renderLayoutCustomizer();
+    });
+    document.getElementById('layout-name-bottom')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.namePos = 'bottom';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        renderLayoutCustomizer();
+    });
+    document.getElementById('layout-reset-btn')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        saveLayoutPrefs({
+            tabOrder: [],
+            iconOrder: DEFAULT_LAYOUT.iconOrder.slice(),
+            exitPos: 'top',
+            namePos: 'top',
+        });
+        applyLayoutPrefs();
+        renderLayoutCustomizer();
+    });
+}
 const DEFAULT_PREFS = {
     masterEnabled: true,
     bgmEnabled: true,
@@ -3714,10 +4347,20 @@ window.logoutUser = async () => {
 
 function showSection(section) {
     loginSection.style.display = 'none'; dashboardSection.style.display = 'none'; leaderSection.style.display = 'none'; superAdminSection.style.display = 'none';
-    if (section === 'dashboard') dashboardSection.style.display = 'block';
-    if (section === 'leader') leaderSection.style.display = 'block';
-    if (section === 'super') superAdminSection.style.display = 'block';
-    window.scrollTo(0, 0);
+    if (section === 'dashboard') {
+        dashboardSection.style.display = 'block';
+        window.scrollTo(0, 0);
+    } else if (section === 'leader') {
+        leaderSection.style.display = 'block';
+        const cur = currentScrollView();
+        restoreScrollFor(cur ? cur.key : 'leader-hub', window);
+    } else if (section === 'super') {
+        superAdminSection.style.display = 'block';
+        const cur = currentScrollView();
+        restoreScrollFor(cur ? cur.key : 'super-hub', window);
+    } else {
+        window.scrollTo(0, 0);
+    }
 }
 
 
@@ -4636,27 +5279,33 @@ closeTeamZoneBtn.addEventListener('click', () => closeShineModal(teamZoneModal))
 
 // --- دوال التنقل في لوحة القائد (Leader Hub) وإرسال الظروف ---
 window.showLeaderHub = function() {
+    saveCurrentScrollView();
     clearAllPressedStates(true);
     const hub = document.getElementById('leader-hub');
     if (hub) hub.style.display = 'flex';
+    const idBar = document.getElementById('leader-identity-bar');
+    if (idBar) idBar.style.display = 'flex';
     document.querySelectorAll('#leader-section .tab-content').forEach(el => {
         el.style.display = 'none';
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    restoreScrollFor('leader-hub', window);
 };
 
 window.openLeaderSubView = function(tabId) {
+    saveCurrentScrollView();
     triggerHaptic('open');
     clearAllPressedStates(true);
     const hub = document.getElementById('leader-hub');
     if (hub) hub.style.display = 'none';
+    const idBar = document.getElementById('leader-identity-bar');
+    if (idBar) idBar.style.display = 'none';
     document.querySelectorAll('#leader-section .tab-content').forEach(el => {
         el.style.display = 'none';
     });
     const target = document.getElementById(tabId);
     if (target) {
         target.style.display = 'block';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        restoreScrollFor(tabId, window);
         if (tabId === 'tab-envelopes') {
             loadLeaderEnvelopeFormData();
             loadLeaderEnvelopesHistory();
@@ -4885,9 +5534,12 @@ function loginLeader() {
     saveSession('leader', { team: currentLeaderTeam, name: currentLeaderName });
     showSection('leader');
     showLeaderHub();
+    renderIdentityBar();
+    loadLeaderIdentityData(false).then(() => renderIdentityBar());
     runCleanup();
     checkLeaderNotifications();
     updateLeaderPendingBadge();
+    applyLayoutPrefs();
 }
 
 async function checkLeaderNotifications() {
@@ -6791,16 +7443,20 @@ function renderVaultView() {
 
 // --- دوال التنقل في لوحة القائد الأعلى (Super Hub) وإرسال الظروف ---
 window.showSuperHub = function() {
+    saveCurrentScrollView();
     clearAllPressedStates(true);
     const hub = document.getElementById('super-hub');
     if (hub) hub.style.display = 'flex';
+    const idBar = document.getElementById('super-identity-bar');
+    if (idBar) idBar.style.display = 'flex';
     document.querySelectorAll('#super-admin-section .tab-content').forEach(el => {
         el.style.display = 'none';
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    restoreScrollFor('super-hub', window);
 };
 
 window.openSuperSubView = function(tabId) {
+    saveCurrentScrollView();
     triggerHaptic('open');
     clearAllPressedStates(true);
     if (tabId === 'super-tab-vault') {
@@ -6812,13 +7468,15 @@ window.openSuperSubView = function(tabId) {
     }
     const hub = document.getElementById('super-hub');
     if (hub) hub.style.display = 'none';
+    const idBar = document.getElementById('super-identity-bar');
+    if (idBar) idBar.style.display = 'none';
     document.querySelectorAll('#super-admin-section .tab-content').forEach(el => {
         el.style.display = 'none';
     });
     const target = document.getElementById(tabId);
     if (target) {
         target.style.display = 'block';
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        restoreScrollFor(tabId, window);
         if (tabId === 'super-tab-envelopes') {
             loadSuperEnvelopeFormData();
             loadSuperEnvelopesHistory();
@@ -7432,10 +8090,13 @@ function loginSuperAdmin() {
     ensureVaultUiMounted();
     showSection('super');
     showSuperHub();
+    renderIdentityBar();
+    loadSuperIdentityData(false).then(() => renderIdentityBar());
     runCleanup();
     updateSuperPendingBadge();
     checkLeaderNotifications();
     updateSuperSecurityRequestsBadge();
+    applyLayoutPrefs();
 }
 
 async function loadSuperPendingTasks() {
@@ -9585,7 +10246,7 @@ if (leaderRefreshBtn) {
         triggerHaptic('tap');
         leaderRefreshBtn.classList.add('refreshing');
         try {
-            const tasks = [checkLeaderNotifications(), updateLeaderPendingBadge()];
+            const tasks = [checkLeaderNotifications(), updateLeaderPendingBadge(), loadLeaderIdentityData(true).then(() => renderIdentityBar())];
             const visibleSub = Array.from(document.querySelectorAll('#leader-section .tab-content'))
                 .find(el => el.style.display && el.style.display !== 'none');
             if (visibleSub) {
@@ -9612,7 +10273,7 @@ if (superRefreshBtn) {
         triggerHaptic('tap');
         superRefreshBtn.classList.add('refreshing');
         try {
-            const tasks = [updateSuperPendingBadge(), updateSuperSecurityRequestsBadge(), checkLeaderNotifications()];
+            const tasks = [updateSuperPendingBadge(), updateSuperSecurityRequestsBadge(), checkLeaderNotifications(), loadSuperIdentityData(true).then(() => renderIdentityBar())];
             const visibleSub = Array.from(document.querySelectorAll('#super-admin-section .tab-content'))
                 .find(el => el.style.display && el.style.display !== 'none');
             if (visibleSub) {
@@ -9751,6 +10412,10 @@ function syncPrefsUI() {
     document.querySelectorAll('.child-only-pref-card').forEach(el => {
         el.style.display = isChildActive ? 'flex' : 'none';
     });
+    const isLeaderOrSuperActive = currentUserRole === 'leader' || currentUserRole === 'super';
+    document.querySelectorAll('.leader-only-pref-card').forEach(el => {
+        el.style.display = isLeaderOrSuperActive ? 'flex' : 'none';
+    });
     if (isChildActive) {
         syncChildReminderPrefsUI();
     }
@@ -9869,17 +10534,25 @@ document.getElementById('pref-change-pwd-btn')?.addEventListener('click', async 
 
 window.showPrefsHub = function() {
     ensureChildRemindersCompleteBeforeExit(() => {
+        const prefsBody = preferencesModal?.querySelector('.fullpage-modal-body');
+        if (preferencesModal && preferencesModal.style.display === 'flex') {
+            saveCurrentScrollView();
+        }
         clearAllPressedStates(true);
         const hub = document.getElementById('prefs-hub');
         if (hub) hub.style.display = 'flex';
         document.querySelectorAll('#preferences-modal .prefs-subview').forEach(el => {
             el.style.display = 'none';
         });
-        resetModalScroll(preferencesModal);
+        if (prefsBody) restoreScrollFor('prefs-hub', prefsBody);
     });
 };
 
 window.openPrefsSubView = function(subId) {
+    const prefsBody = preferencesModal?.querySelector('.fullpage-modal-body');
+    if (preferencesModal && preferencesModal.style.display === 'flex') {
+        saveCurrentScrollView();
+    }
     triggerHaptic('open');
     clearAllPressedStates(true);
     const hub = document.getElementById('prefs-hub');
@@ -9891,7 +10564,8 @@ window.openPrefsSubView = function(subId) {
     if (target) target.style.display = 'block';
     if (subId === 'prefs-sub-reminders') syncChildReminderPrefsUI();
     else if (subId === 'prefs-sub-account') loadChildAccountPrefsUI();
-    resetModalScroll(preferencesModal);
+    else if (subId === 'prefs-sub-layout') renderLayoutCustomizer();
+    if (prefsBody) restoreScrollFor(subId, prefsBody);
 };
 
 document.querySelectorAll('.prefs-trigger-btn').forEach(btn => {
@@ -10295,6 +10969,8 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
 }
 
 // تفعيل روابط ومشاركات صفحة التحميل وبوابة التطبيق
+bindScrollMemoryListeners();
+bindLayoutCustomizerButtons();
 initPortalLinks();
 const verTagEl = document.getElementById('app-version-tag');
 if (verTagEl) verTagEl.innerText = "الإصدار " + APP_VERSION;
