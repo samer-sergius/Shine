@@ -2698,63 +2698,111 @@ html.light-theme .shine-logo>svg+svg{display:block}
 .tagline-x{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;line-height:1;}
 .tagline-x .tagline-star{width:18px;height:27px;flex:0 0 auto;color:var(--xmas-gold-text);}
 
-/* ===== بار الهوية وتخصيص شاشة القائد ===== */
-.identity-bar {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    font-size: 13.5px;
-    text-align: right;
-    line-height: 1.5;
-    margin: 10px 0 12px;
-}
-.layout-order-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 10px;
-    margin-bottom: 6px;
-    border-radius: 10px;
-    background: var(--surface-subtle);
-    border: 1px solid var(--border-subtle);
-    font-size: 13px;
-    text-align: right;
-}
-.layout-order-row:last-child {
-    margin-bottom: 0;
-}
-.layout-order-actions {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-}
-.layout-order-arrow {
-    width: 36px;
-    height: 36px;
-    min-width: 36px;
-    min-height: 36px;
-    padding: 0;
-    margin: 0;
-    border-radius: 8px;
-    border: 1px solid var(--border-subtle);
-    background: var(--btn-secondary-bg);
-    color: var(--btn-secondary-text);
-    font-size: 13px;
-    font-weight: 700;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-}
-.layout-order-arrow:disabled {
-    opacity: 0.35;
-    cursor: default;
-}
+/* ===== عنوان الهوية ومحرر الترتيب داخل الشاشة ===== */
+.header-icons:empty { display: none; }
+.header-identity { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.header-identity h1 { margin: 0; font-size: 22px; line-height: 1.25; }
+.header-identity-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
 .exit-bottom-wrap {
     margin-top: 16px;
     display: flex;
     justify-content: center;
 }
-
+.layout-drag-handle { display: none; }
+.layout-edit .admin-hub-card,
+.layout-edit .header-identity,
+.layout-edit .icon-btn { position: relative; }
+.layout-edit .layout-drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: grab;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.layout-edit .admin-hub-card .layout-drag-handle {
+    position: absolute;
+    inset-inline-start: 8px;
+    top: 8px;
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: rgba(0, 0, 0, 0.45);
+    color: #fff;
+    font-size: 14px;
+    z-index: 3;
+}
+.layout-edit .icon-btn .layout-drag-handle,
+.layout-edit .header-identity .layout-drag-handle {
+    position: absolute;
+    top: -7px;
+    inset-inline-start: -7px;
+    width: 18px;
+    height: 18px;
+    border-radius: 6px;
+    background: var(--xmas-gold);
+    color: #111;
+    font-size: 10px;
+    z-index: 4;
+}
+.layout-edit .layout-dragging {
+    opacity: 0.72;
+    transform: scale(1.02);
+    outline: 2px dashed var(--xmas-gold);
+    z-index: 20;
+}
+#layout-edit-bar {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+    background: var(--surface-modal);
+    border-top: 1px solid var(--border-subtle);
+    flex-wrap: wrap;
+}
+#layout-edit-bar .layout-edit-hint {
+    flex: 1 1 100%;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin: 0;
+    text-align: right;
+    line-height: 1.4;
+}
+#layout-edit-bar button {
+    flex: 1;
+    margin: 0;
+    min-height: 38px;
+    padding: 7px 12px;
+    font-size: 12.5px;
+}
+.layout-edit { padding-bottom: 84px; }
+#layout-icon-popover {
+    position: fixed;
+    z-index: 9100;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 140px;
+    padding: 8px;
+    border-radius: 12px;
+    background: var(--surface-modal);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+#layout-icon-popover button {
+    margin: 0;
+    padding: 8px 10px;
+    min-height: 34px;
+    font-size: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--btn-secondary-bg);
+    color: var(--btn-secondary-text);
+    cursor: pointer;
+    text-align: right;
+}
