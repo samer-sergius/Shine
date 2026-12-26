@@ -1,5 +1,5 @@
 // SHINE Service Worker for Web Notifications & Static Shell Only
-const SHELL_CACHE = 'shine-shell-v17';
+const SHELL_CACHE = 'shine-shell-v18';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

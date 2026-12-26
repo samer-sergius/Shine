@@ -164,8 +164,9 @@ const PREFS_STORAGE_KEY = 'shine_prefs_v2';
 const SCROLL_MEMORY_KEY = 'shine_scroll_memory_v1';
 const IDENTITY_CACHE_KEY = 'shine_identity_cache_v1';
 const IDENTITY_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const LAYOUT_KEY = 'shine_layout_prefs_v1';
-const ENV_NAME_KEY = 'shine_env_sender_name_v1';
+const LAYOUT_KEY = 'shine_layout_prefs_v2';
+try { localStorage.removeItem('shine_layout_prefs_v1'); } catch {}
+const SUPER_NAME_KEY = 'shine_super_name_v1';
 const DEFAULT_LAYOUT = {
     tabOrder: [],
     iconOrder: ['refresh', 'notif', 'prefs', 'exit'],
@@ -173,7 +174,16 @@ const DEFAULT_LAYOUT = {
     place: {},
     size: {},
     namePos: 'top',
+    groupMode: 'separate',
 };
+
+function cleanupStaleDragArtifacts() {
+    document.querySelectorAll('.layout-drag-ghost').forEach(el => el.remove());
+    document.querySelectorAll('.layout-placeholder').forEach(el => el.classList.remove('layout-placeholder'));
+    document.body?.classList.remove('layout-dragging-active');
+    document.getElementById('layout-drop-marker')?.remove();
+}
+cleanupStaleDragArtifacts();
 const LEADER_TABS = [
     { id: 'tab-pending', label: 'موافقات المهام المعلقة' },
     { id: 'tab-children', label: 'أطفال الفرقة والبيانات' },
@@ -451,22 +461,28 @@ function cleanIdentityNamesList(names) {
         .filter(Boolean);
 }
 
+function updateSubTruncateState(subEl, count) {
+    if (!subEl) return;
+    const truncated = subEl.scrollWidth > subEl.clientWidth + 2;
+    if (truncated || count > 8) {
+        subEl.setAttribute('role', 'button');
+        subEl.setAttribute('tabindex', '0');
+        subEl.style.cursor = 'pointer';
+    } else {
+        subEl.removeAttribute('role');
+        subEl.removeAttribute('tabindex');
+        subEl.style.cursor = count > 0 ? 'pointer' : '';
+    }
+}
+
 function renderIdentityBar() {
     const applySubEl = (subEl, prefixText, names, scope) => {
         if (!subEl) return;
         const clean = cleanIdentityNamesList(names);
         subEl.textContent = `${prefixText}${formatIdentityNames(clean)}`;
-        if (clean.length > 8) {
-            subEl.setAttribute('role', 'button');
-            subEl.setAttribute('tabindex', '0');
-            subEl.style.cursor = 'pointer';
-            subEl.dataset.namesScope = scope;
-        } else {
-            subEl.removeAttribute('role');
-            subEl.removeAttribute('tabindex');
-            subEl.style.cursor = '';
-            delete subEl.dataset.namesScope;
-        }
+        subEl.dataset.namesScope = scope;
+        updateSubTruncateState(subEl, clean.length);
+        requestAnimationFrame(() => updateSubTruncateState(subEl, clean.length));
     };
     const leaderNameEl = document.getElementById('leader-header-name');
     const leaderSubEl = document.getElementById('leader-header-sub');
@@ -477,7 +493,7 @@ function renderIdentityBar() {
     }
     const superNameEl = document.getElementById('super-header-name');
     const superSubEl = document.getElementById('super-header-sub');
-    if (superNameEl) superNameEl.textContent = currentLeaderName || 'القائد الأعلى';
+    if (superNameEl) superNameEl.textContent = getSuperDisplayName() || currentLeaderName || 'القائد الأعلى';
     if (superSubEl) {
         const cached = getIdentityCache(`super:${String(currentUserUsername || '').trim()}`);
         applySubEl(superSubEl, `كل الفرق • القادة: `, cached?.leaders, 'super');
@@ -489,15 +505,20 @@ function clearIdentityNamesModalList() {
     if (listEl) listEl.innerHTML = '';
 }
 
+function getIdentityNamesForScope(scope) {
+    const isSuper = scope === 'super';
+    const cacheScope = `${isSuper ? 'super' : 'leader'}:${String(currentUserUsername || '').trim()}`;
+    const cached = getIdentityCache(cacheScope);
+    return cleanIdentityNamesList(isSuper ? cached?.leaders : cached?.kids);
+}
+
 function openIdentityNamesModal(scope) {
     const modal = document.getElementById('identity-names-modal');
     const titleEl = document.getElementById('identity-names-title');
     const listEl = document.getElementById('identity-names-list');
     if (!modal || !listEl) return;
     const isSuper = scope === 'super';
-    const cacheScope = `${isSuper ? 'super' : 'leader'}:${String(currentUserUsername || '').trim()}`;
-    const cached = getIdentityCache(cacheScope);
-    const names = cleanIdentityNamesList(isSuper ? cached?.leaders : cached?.kids);
+    const names = getIdentityNamesForScope(scope);
     if (titleEl) titleEl.textContent = isSuper ? 'كل القادة' : 'كل المسؤول عنهم';
     listEl.innerHTML = '';
     if (names.length === 0) {
@@ -529,19 +550,21 @@ function closeIdentityNamesModal() {
     subEl.addEventListener('click', (e) => {
         const sec = document.getElementById(secId);
         if (sec?.classList.contains('layout-edit')) return;
-        if (subEl.getAttribute('role') !== 'button') return;
+        const scope = subEl.dataset.namesScope || prefix;
+        if (getIdentityNamesForScope(scope).length === 0) return;
         e.stopPropagation();
         triggerHaptic('open');
-        openIdentityNamesModal(subEl.dataset.namesScope || prefix);
+        openIdentityNamesModal(scope);
     });
     subEl.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         const sec = document.getElementById(secId);
         if (sec?.classList.contains('layout-edit')) return;
-        if (subEl.getAttribute('role') !== 'button') return;
+        const scope = subEl.dataset.namesScope || prefix;
+        if (getIdentityNamesForScope(scope).length === 0) return;
         e.preventDefault();
         triggerHaptic('open');
-        openIdentityNamesModal(subEl.dataset.namesScope || prefix);
+        openIdentityNamesModal(scope);
     });
 });
 document.getElementById('close-identity-names-btn')?.addEventListener('click', () => {
@@ -549,10 +572,10 @@ document.getElementById('close-identity-names-btn')?.addEventListener('click', (
     closeIdentityNamesModal();
 });
 
-// --- اسم الظرف للقائد الأعلى (localStorage لكل حساب) ---
-function readAllEnvSenderNames() {
+// --- اسم القائد الأعلى (localStorage لكل حساب) ---
+function readAllSuperNames() {
     try {
-        const raw = localStorage.getItem(ENV_NAME_KEY);
+        const raw = localStorage.getItem(SUPER_NAME_KEY);
         const parsed = raw ? JSON.parse(raw) : {};
         return parsed && typeof parsed === 'object' ? parsed : {};
     } catch {
@@ -560,29 +583,30 @@ function readAllEnvSenderNames() {
     }
 }
 
-function getEnvSenderName() {
+function getSuperDisplayName() {
     const acct = getAccountScopeKey();
     if (!acct) return '';
-    const all = readAllEnvSenderNames();
+    const all = readAllSuperNames();
     return typeof all[acct] === 'string' ? all[acct].trim() : '';
 }
 
-function saveEnvSenderName(name) {
+function saveSuperDisplayName(name) {
     const acct = getAccountScopeKey();
     if (!acct) return;
     try {
-        const all = readAllEnvSenderNames();
+        const all = readAllSuperNames();
         all[acct] = String(name || '').trim();
-        localStorage.setItem(ENV_NAME_KEY, JSON.stringify(all));
+        localStorage.setItem(SUPER_NAME_KEY, JSON.stringify(all));
     } catch {}
 }
 
-document.getElementById('env-sender-name-save')?.addEventListener('click', () => {
-    const inputEl = document.getElementById('env-sender-name-input');
-    const statusEl = document.getElementById('env-sender-name-status');
+document.getElementById('super-name-save')?.addEventListener('click', () => {
+    const inputEl = document.getElementById('super-name-input');
+    const statusEl = document.getElementById('super-name-status');
     const val = inputEl ? inputEl.value.trim() : '';
-    saveEnvSenderName(val);
+    saveSuperDisplayName(val);
     if (inputEl) inputEl.value = val;
+    renderIdentityBar();
     triggerHaptic('tap');
     if (statusEl) statusEl.textContent = 'تم الحفظ';
 });
@@ -690,6 +714,7 @@ function loadLayoutPrefs() {
         place: normalizePlace(saved.place, saved.exitPos),
         size: normalizeSize(saved.size),
         namePos: saved.namePos === 'bottom' ? 'bottom' : 'top',
+        groupMode: saved.groupMode === 'together' ? 'together' : 'separate',
     };
 }
 
@@ -705,6 +730,7 @@ function saveLayoutPrefs(p) {
             place: normalizePlace(p?.place, undefined),
             size: normalizeSize(p?.size),
             namePos: p?.namePos === 'bottom' ? 'bottom' : 'top',
+            groupMode: p?.groupMode === 'together' ? 'together' : 'separate',
         };
         localStorage.setItem(LAYOUT_KEY, JSON.stringify(all));
     } catch {}
@@ -791,6 +817,24 @@ function captureLayoutSnapshot(sectionEl, prefix) {
     return snapMap;
 }
 
+function groupIconIdsContiguous(ids) {
+    const icons = ids.filter(id => isIconKey(id));
+    if (icons.length <= 1) return ids;
+    const out = [];
+    let inserted = false;
+    ids.forEach(id => {
+        if (isIconKey(id)) {
+            if (!inserted) {
+                icons.forEach(ik => out.push(ik));
+                inserted = true;
+            }
+        } else {
+            out.push(id);
+        }
+    });
+    return out;
+}
+
 function applyLayoutPrefs() {
     if (currentUserRole !== 'leader' && currentUserRole !== 'super') return;
     const isSuper = currentUserRole === 'super';
@@ -804,9 +848,15 @@ function applyLayoutPrefs() {
     const hub = document.getElementById(hubId);
     const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
     const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
+    const titleEl = document.getElementById(`${prefix}-header-title`);
     const snapMap = captureLayoutSnapshot(sectionEl, prefix);
 
-    // تنظيف الكلاسات المؤقتة لكل عنصر لضمان idempotency
+    // ثبّت ترتيب حاويات الهيدر الأساسية دائماً
+    if (rightWrap) rightWrap.style.order = '0';
+    if (titleEl) titleEl.style.order = '1';
+    if (endWrap) endWrap.style.order = '2';
+
+    // تنظيف الكلاسات المؤقتة وتطبيق الحجم لكل عنصر لضمان idempotency
     snapMap.forEach(({ id, el }) => {
         if (!el) return;
         el.classList.remove('layout-as-card', 'layout-as-icon', 'layout-size-small', 'layout-size-large');
@@ -838,85 +888,113 @@ function applyLayoutPrefs() {
         return getEffectivePlace(prefs, id) !== defaultPlace && !(id === 'exit' && getEffectivePlace(prefs, id) === 'bottom');
     });
 
-    // ترتيب الهب
+    // ترتيب الهب بالـ CSS order (نقل العنصر فقط لو تغيرت حاويته)
     if (hub) {
         const catTitles = Array.from(hub.querySelectorAll('.hub-category-title'));
         if (prefs.tabOrder.length === 0 && !hasCustomPlacement) {
             const snapChildren = defaultHubSnapshots[hubId] || [];
-            snapChildren.forEach(node => {
-                if (node) hub.appendChild(node);
+            snapChildren.forEach((node, idx) => {
+                if (!node) return;
+                if (node.parentNode !== hub) hub.appendChild(node);
+                node.style.order = String(idx * 2);
             });
             catTitles.forEach(t => { t.style.display = ''; });
             const vaultCard = document.getElementById('super-hub-vault-card');
-            if (isSuper && vaultCard && !snapChildren.includes(vaultCard) && getEffectivePlace(prefs, 'super-tab-vault') === 'hub') {
-                const settingsCard = Array.from(hub.querySelectorAll('.admin-hub-card')).find(el =>
-                    getHubCardTabId(el) === 'super-tab-settings'
-                );
-                if (settingsCard && settingsCard.parentNode === hub) {
-                    hub.insertBefore(vaultCard, settingsCard);
-                } else {
-                    hub.appendChild(vaultCard);
+            if (isSuper && vaultCard && getEffectivePlace(prefs, 'super-tab-vault') === 'hub') {
+                if (vaultCard.parentNode !== hub) hub.appendChild(vaultCard);
+                if (!snapChildren.includes(vaultCard)) {
+                    const settingsCard = Array.from(hub.querySelectorAll('.admin-hub-card')).find(el =>
+                        getHubCardTabId(el) === 'super-tab-settings'
+                    );
+                    const sOrder = settingsCard ? parseInt(settingsCard.style.order || '0', 10) : snapChildren.length * 2;
+                    vaultCard.style.order = String(Math.max(0, sOrder - 1));
                 }
             }
         } else {
             catTitles.forEach(t => { t.style.display = 'none'; });
             const byId = new Map(hubItems.map(x => [x.id, x.el]));
-            const placed = new Set();
+            const orderedIds = [];
             prefs.tabOrder.forEach(id => {
-                const el = byId.get(id);
-                if (el && !placed.has(id)) {
-                    hub.appendChild(el);
-                    placed.add(id);
-                }
+                if (byId.has(id) && !orderedIds.includes(id)) orderedIds.push(id);
             });
-            hubItems.forEach(({ id, el }) => {
-                if (!placed.has(id)) hub.appendChild(el);
+            hubItems.forEach(({ id }) => {
+                if (!orderedIds.includes(id)) orderedIds.push(id);
+            });
+            orderedIds.forEach((id, idx) => {
+                const el = byId.get(id);
+                if (!el) return;
+                if (el.parentNode !== hub) hub.appendChild(el);
+                el.style.order = String(idx);
             });
         }
     }
 
-    // ترتيب الهيدر (يمين أو شمال)
+    // ترتيب الهيدر (يمين أو شمال) بالـ CSS order ودعم groupMode === 'together'
     if (rightWrap && endWrap) {
         const byId = new Map(headerItems.map(x => [x.id, x.el]));
+        const startIds = [];
+        const endIds = [];
+        const pushBySide = (id) => {
+            if (prefs.iconSide[id] === 'start') startIds.push(id);
+            else endIds.push(id);
+        };
         const placed = new Set();
         prefs.iconOrder.forEach(id => {
-            const el = byId.get(id);
-            if (!el || placed.has(id)) return;
+            if (!byId.has(id) || placed.has(id)) return;
             placed.add(id);
-            if (prefs.iconSide[id] === 'start') rightWrap.appendChild(el);
-            else endWrap.appendChild(el);
+            pushBySide(id);
         });
-        headerItems.forEach(({ id, el }) => {
+        headerItems.forEach(({ id }) => {
             if (placed.has(id)) return;
-            if (prefs.iconSide[id] === 'start') rightWrap.appendChild(el);
-            else endWrap.appendChild(el);
+            placed.add(id);
+            pushBySide(id);
+        });
+
+        const finalStartIds = prefs.groupMode === 'together' ? groupIconIdsContiguous(startIds) : startIds;
+        const finalEndIds = prefs.groupMode === 'together' ? groupIconIdsContiguous(endIds) : endIds;
+
+        finalStartIds.forEach((id, idx) => {
+            const el = byId.get(id);
+            if (!el) return;
+            if (el.parentNode !== rightWrap) rightWrap.appendChild(el);
+            el.style.order = String(idx);
+        });
+        finalEndIds.forEach((id, idx) => {
+            const el = byId.get(id);
+            if (!el) return;
+            if (el.parentNode !== endWrap) endWrap.appendChild(el);
+            el.style.order = String(idx);
         });
     }
 
     // زر الخروج أسفل الصفحة
     if (bottomWrap) {
         if (exitBottomEl) {
-            bottomWrap.appendChild(exitBottomEl);
+            if (exitBottomEl.parentNode !== bottomWrap) bottomWrap.appendChild(exitBottomEl);
+            exitBottomEl.style.order = '0';
             bottomWrap.style.display = 'flex';
         } else {
             bottomWrap.style.display = 'none';
         }
     }
 
-    // موضع عنوان الاسم
-    const titleEl = document.getElementById(`${prefix}-header-title`);
+    // موضع عنوان الاسم (نقل فقط لو تغيرت الحاوية)
     if (titleEl && hub && hub.parentNode && headerBar) {
         if (prefs.namePos === 'bottom') {
-            hub.parentNode.insertBefore(titleEl, hub.nextSibling);
-        } else if (endWrap) {
-            headerBar.insertBefore(titleEl, endWrap);
+            if (titleEl.parentNode !== hub.parentNode || titleEl.previousElementSibling !== hub) {
+                hub.parentNode.insertBefore(titleEl, hub.nextSibling);
+            }
         } else {
-            headerBar.appendChild(titleEl);
+            if (titleEl.parentNode !== headerBar) {
+                if (endWrap) headerBar.insertBefore(titleEl, endWrap);
+                else headerBar.appendChild(titleEl);
+            }
         }
     }
 }
 
 let layoutEditCleanup = [];
+let activeDragCleanup = null;
 
 function closeIconPositionPopover() {
     document.getElementById('layout-icon-popover')?.remove();
@@ -1033,6 +1111,12 @@ function openItemSettingsPopover(itemId, el) {
     pop.style.top = `${Math.round(top)}px`;
 }
 
+function getOrderedItemsInContainer(c, selector) {
+    if (!c) return [];
+    const items = Array.from(c.querySelectorAll(selector));
+    return items.sort((a, b) => (parseInt(a.style.order || '0', 10) || 0) - (parseInt(b.style.order || '0', 10) || 0));
+}
+
 function makeSortable(container, axis, options = {}) {
     if (!container) return () => {};
     const {
@@ -1042,28 +1126,102 @@ function makeSortable(container, axis, options = {}) {
         onTap = null,
         getDropContainer = null,
         getItems = null,
+        getPlaceholderItems = null,
         allowDirectDrag = false,
     } = options;
 
     let activeState = null;
 
-    const findNearest = (targetContainer, clientPos, draggedItem) => {
-        const items = (getItems ? getItems(targetContainer) : Array.from(targetContainer.querySelectorAll(itemSelector)))
-            .filter(el => el !== draggedItem);
-        let closest = null;
-        let minDist = Infinity;
-        let insertAfter = false;
-        items.forEach(item => {
-            const r = item.getBoundingClientRect();
-            const center = axis === 'x' ? (r.left + r.width / 2) : (r.top + r.height / 2);
-            const dist = Math.abs(clientPos - center);
-            if (dist < minDist) {
-                minDist = dist;
-                closest = item;
-                insertAfter = axis === 'x' ? (clientPos < center) : (clientPos > center);
+    const getDropMarker = () => {
+        let marker = document.getElementById('layout-drop-marker');
+        if (!marker) {
+            marker = document.createElement('div');
+            marker.id = 'layout-drop-marker';
+            document.body.appendChild(marker);
+        }
+        return marker;
+    };
+
+    const computeInsertion = (targetContainer, clientPos, draggedItem) => {
+        const allItems = (getItems ? getItems(targetContainer) : Array.from(targetContainer.querySelectorAll(itemSelector)));
+        const others = allItems.filter(el => el !== draggedItem);
+        const containerRect = targetContainer.getBoundingClientRect();
+
+        if (others.length === 0) {
+            return {
+                insertIndex: 0,
+                markerRect: axis === 'x'
+                    ? { left: containerRect.left + containerRect.width / 2 - 1.5, top: containerRect.top + 4, width: 3, height: Math.max(32, containerRect.height - 8) }
+                    : { left: containerRect.left, top: containerRect.top, width: containerRect.width, height: 3 },
+            };
+        }
+
+        let insertIndex = others.length;
+        let markerRect = null;
+
+        if (axis === 'x') {
+            // RTL visual order: higher rect.right/center comes first (index 0 on right)
+            let closest = null;
+            let minDist = Infinity;
+            let afterClosest = false;
+            others.forEach((item, idx) => {
+                const r = item.getBoundingClientRect();
+                const center = r.left + r.width / 2;
+                const dist = Math.abs(clientPos - center);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = { item, idx, r, center };
+                    afterClosest = clientPos < center;
+                }
+            });
+            if (closest) {
+                insertIndex = afterClosest ? closest.idx + 1 : closest.idx;
+                const x = afterClosest ? closest.r.left - 4 : closest.r.right + 1;
+                markerRect = {
+                    left: x,
+                    top: closest.r.top + 2,
+                    width: 3,
+                    height: Math.max(28, closest.r.height - 4),
+                };
             }
-        });
-        return { closest, insertAfter };
+        } else {
+            let closest = null;
+            let minDist = Infinity;
+            let afterClosest = false;
+            others.forEach((item, idx) => {
+                const r = item.getBoundingClientRect();
+                const center = r.top + r.height / 2;
+                const dist = Math.abs(clientPos - center);
+                if (dist < minDist) {
+                    minDist = dist;
+                    closest = { item, idx, r, center };
+                    afterClosest = clientPos > center;
+                }
+            });
+            if (closest) {
+                insertIndex = afterClosest ? closest.idx + 1 : closest.idx;
+                const y = afterClosest ? closest.r.bottom + 2 : closest.r.top - 5;
+                markerRect = {
+                    left: containerRect.left,
+                    top: y,
+                    width: containerRect.width,
+                    height: 3,
+                };
+            }
+        }
+
+        return { insertIndex, markerRect };
+    };
+
+    const showDropMarker = (markerRect) => {
+        if (!markerRect) return;
+        const marker = getDropMarker();
+        if (axis === 'x') marker.classList.add('vertical');
+        else marker.classList.remove('vertical');
+        marker.style.left = `${Math.round(markerRect.left)}px`;
+        marker.style.top = `${Math.round(markerRect.top)}px`;
+        marker.style.width = `${Math.round(markerRect.width)}px`;
+        marker.style.height = `${Math.round(markerRect.height)}px`;
     };
 
     const scheduleGhostMove = (state) => {
@@ -1078,6 +1236,31 @@ function makeSortable(container, axis, options = {}) {
         });
     };
 
+    const detachGlobalListeners = () => {
+        document.removeEventListener('pointermove', onPointerMove);
+        document.removeEventListener('pointerup', onPointerUp);
+        document.removeEventListener('pointercancel', onPointerCancel);
+        document.removeEventListener('lostpointercapture', onPointerCancel);
+        document.removeEventListener('visibilitychange', onVisibilityChange);
+        window.removeEventListener('blur', onWindowBlur);
+    };
+
+    const cleanupDrag = () => {
+        detachGlobalListeners();
+        if (activeState?.rafId) cancelAnimationFrame(activeState.rafId);
+        activeState = null;
+        if (activeDragCleanup === cleanupDrag) activeDragCleanup = null;
+        cleanupStaleDragArtifacts();
+    };
+
+    const onVisibilityChange = () => {
+        if (document.hidden && activeState) cleanupDrag();
+    };
+
+    const onWindowBlur = () => {
+        if (activeState) cleanupDrag();
+    };
+
     const onPointerDown = (e) => {
         const handle = e.target.closest(handleSelector);
         const item = itemSelector ? e.target.closest(itemSelector) : (handle ? handle.parentElement : null);
@@ -1085,11 +1268,12 @@ function makeSortable(container, axis, options = {}) {
         if (!handle && !allowDirectDrag) return;
         if (handle && !item.contains(handle)) return;
 
+        if (activeDragCleanup) activeDragCleanup();
         closeIconPositionPopover();
+
         activeState = {
             pointerId: e.pointerId,
             item,
-            handle: handle || item,
             startX: e.clientX,
             startY: e.clientY,
             lastX: e.clientX,
@@ -1098,8 +1282,18 @@ function makeSortable(container, axis, options = {}) {
             ghost: null,
             rafId: 0,
             rafPending: false,
+            targetContainer: container,
+            insertIndex: 0,
         };
-        try { activeState.handle.setPointerCapture(e.pointerId); } catch {}
+        activeDragCleanup = cleanupDrag;
+
+        document.addEventListener('pointermove', onPointerMove, { passive: false });
+        document.addEventListener('pointerup', onPointerUp);
+        document.addEventListener('pointercancel', onPointerCancel);
+        document.addEventListener('lostpointercapture', onPointerCancel);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        window.addEventListener('blur', onWindowBlur);
+
         e.preventDefault();
         e.stopPropagation();
     };
@@ -1127,7 +1321,9 @@ function makeSortable(container, axis, options = {}) {
             ghost.style.zIndex = '9500';
             document.body.appendChild(ghost);
             state.ghost = ghost;
-            state.item.classList.add('layout-placeholder');
+
+            const placeholders = getPlaceholderItems ? getPlaceholderItems(state.item) : [state.item];
+            placeholders.forEach(el => el?.classList.add('layout-placeholder'));
             document.body.classList.add('layout-dragging-active');
             triggerHaptic('tap');
         }
@@ -1135,55 +1331,35 @@ function makeSortable(container, axis, options = {}) {
         const dropTarget = getDropContainer ? getDropContainer(e, state.item) : container;
         if (dropTarget && dropTarget !== state.item) {
             const clientPos = axis === 'x' ? e.clientX : e.clientY;
-            const { closest, insertAfter } = findNearest(dropTarget, clientPos, state.item);
-            if (closest) {
-                const ref = insertAfter ? closest.nextSibling : closest;
-                if (ref !== state.item) dropTarget.insertBefore(state.item, ref);
-            } else if (state.item.parentNode !== dropTarget) {
-                dropTarget.appendChild(state.item);
-            }
+            const { insertIndex, markerRect } = computeInsertion(dropTarget, clientPos, state.item);
+            state.targetContainer = dropTarget;
+            state.insertIndex = insertIndex;
+            showDropMarker(markerRect);
         }
         e.preventDefault();
     };
 
-    const finishPointer = (e, cancelled) => {
+    const onPointerUp = (e) => {
         if (!activeState || e.pointerId !== activeState.pointerId) return;
-        const state = activeState;
-        activeState = null;
-        if (state.rafId) cancelAnimationFrame(state.rafId);
-        state.ghost?.remove();
-        state.ghost = null;
-        state.item.classList.remove('layout-placeholder');
-        document.body.classList.remove('layout-dragging-active');
-        try { state.handle.releasePointerCapture(e.pointerId); } catch {}
-        if (cancelled) return;
-        if (!state.moved) {
-            if (typeof onTap === 'function') onTap(state.item, e);
+        const { item, moved, insertIndex, targetContainer } = activeState;
+        cleanupDrag();
+        if (!moved) {
+            if (typeof onTap === 'function') onTap(item, e);
             return;
         }
-        if (typeof onEnd === 'function') onEnd(state.item, e);
+        if (typeof onEnd === 'function') onEnd(item, insertIndex, targetContainer);
     };
 
-    const onPointerUp = (e) => finishPointer(e, false);
-    const onPointerCancel = (e) => finishPointer(e, true);
+    const onPointerCancel = (e) => {
+        if (!activeState || (e.pointerId !== undefined && e.pointerId !== activeState.pointerId)) return;
+        cleanupDrag();
+    };
 
     container.addEventListener('pointerdown', onPointerDown);
-    container.addEventListener('pointermove', onPointerMove);
-    container.addEventListener('pointerup', onPointerUp);
-    container.addEventListener('pointercancel', onPointerCancel);
 
     return () => {
-        if (activeState) {
-            if (activeState.rafId) cancelAnimationFrame(activeState.rafId);
-            activeState.ghost?.remove();
-            activeState.item.classList.remove('layout-placeholder');
-            document.body.classList.remove('layout-dragging-active');
-            activeState = null;
-        }
+        if (activeState) cleanupDrag();
         container.removeEventListener('pointerdown', onPointerDown);
-        container.removeEventListener('pointermove', onPointerMove);
-        container.removeEventListener('pointerup', onPointerUp);
-        container.removeEventListener('pointercancel', onPointerCancel);
     };
 }
 
@@ -1197,17 +1373,22 @@ function attachDragHandle(el) {
 }
 
 function endLayoutEdit() {
+    if (activeDragCleanup) activeDragCleanup();
     closeIconPositionPopover();
     layoutEditCleanup.forEach(fn => { try { fn(); } catch {} });
     layoutEditCleanup = [];
-    document.body.classList.remove('layout-dragging-active');
-    document.querySelectorAll('.layout-drag-ghost').forEach(el => el.remove());
-    document.querySelectorAll('.layout-placeholder').forEach(el => el.classList.remove('layout-placeholder'));
+    cleanupStaleDragArtifacts();
     ['leader-section', 'super-admin-section'].forEach(id => {
         document.getElementById(id)?.classList.remove('layout-edit');
     });
     document.querySelectorAll('.layout-drag-handle').forEach(el => el.remove());
     document.getElementById('layout-edit-bar')?.remove();
+}
+
+function syncGroupModeButtons() {
+    const mode = loadLayoutPrefs().groupMode;
+    document.getElementById('layout-group-together')?.classList.toggle('on', mode === 'together');
+    document.getElementById('layout-group-separate')?.classList.toggle('on', mode !== 'together');
 }
 
 function enterLayoutEdit() {
@@ -1253,28 +1434,32 @@ function enterLayoutEdit() {
     document.addEventListener('click', outsidePopoverClose, true);
     layoutEditCleanup.push(() => document.removeEventListener('click', outsidePopoverClose, true));
 
-    // 1. سحب وترتيب كروت الهب (وأيقونات متحولة لكروت) أو نقرها لفتح الإعدادات
+    // 1. سحب وترتيب كروت الهب (بدون نقل DOM أثناء السحب)
     layoutEditCleanup.push(makeSortable(hub, 'y', {
         itemSelector: '[data-layout-id]',
         allowDirectDrag: true,
-        getItems: (c) => Array.from(c.querySelectorAll(':scope > [data-layout-id]')),
+        getItems: (c) => getOrderedItemsInContainer(c, ':scope > [data-layout-id]'),
         onTap: (item) => {
             const id = getLayoutItemId(item, prefix);
             if (id) openItemSettingsPopover(id, item);
         },
-        onEnd: () => {
-            const ids = Array.from(hub.querySelectorAll(':scope > [data-layout-id]'))
-                .map(item => getLayoutItemId(item, prefix))
-                .filter(Boolean);
+        onEnd: (draggedItem, insertIndex) => {
+            const draggedId = getLayoutItemId(draggedItem, prefix);
+            if (!draggedId) return;
+            const orderedIds = getOrderedItemsInContainer(hub, ':scope > [data-layout-id]')
+                .map(el => getLayoutItemId(el, prefix))
+                .filter(id => id && id !== draggedId);
+            const idx = Math.max(0, Math.min(orderedIds.length, Number(insertIndex) || 0));
+            orderedIds.splice(idx, 0, draggedId);
             const next = loadLayoutPrefs();
-            next.tabOrder = ids;
+            next.tabOrder = orderedIds;
             saveLayoutPrefs(next);
             applyLayoutPrefs();
             refreshLayoutEditHandles(sectionEl, prefix);
         }
     }));
 
-    // 2. سحب عنوان الاسم بين أعلى الهب وأسفله أو نقره لفتح الإعدادات
+    // 2. سحب عنوان الاسم بين أعلى الهب وأسفله أو نقره لفتح الإعدادات (بدون setPointerCapture)
     if (titleEl) {
         let titleDrag = null;
         const scheduleTitleGhost = (state) => {
@@ -1288,7 +1473,25 @@ function enterLayoutEdit() {
                 state.ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0)`;
             });
         };
+        const detachTitleListeners = () => {
+            document.removeEventListener('pointermove', onTitleMove);
+            document.removeEventListener('pointerup', onTitleUp);
+            document.removeEventListener('pointercancel', onTitleCancel);
+            document.removeEventListener('lostpointercapture', onTitleCancel);
+            document.removeEventListener('visibilitychange', onTitleVis);
+            window.removeEventListener('blur', onTitleBlur);
+        };
+        const cleanupTitleDrag = () => {
+            detachTitleListeners();
+            if (titleDrag?.rafId) cancelAnimationFrame(titleDrag.rafId);
+            titleDrag = null;
+            if (activeDragCleanup === cleanupTitleDrag) activeDragCleanup = null;
+            cleanupStaleDragArtifacts();
+        };
+        const onTitleVis = () => { if (document.hidden && titleDrag) cleanupTitleDrag(); };
+        const onTitleBlur = () => { if (titleDrag) cleanupTitleDrag(); };
         const onTitleDown = (e) => {
+            if (activeDragCleanup) activeDragCleanup();
             closeIconPositionPopover();
             titleDrag = {
                 pointerId: e.pointerId,
@@ -1301,7 +1504,13 @@ function enterLayoutEdit() {
                 rafId: 0,
                 rafPending: false,
             };
-            try { titleEl.setPointerCapture(e.pointerId); } catch {}
+            activeDragCleanup = cleanupTitleDrag;
+            document.addEventListener('pointermove', onTitleMove, { passive: false });
+            document.addEventListener('pointerup', onTitleUp);
+            document.addEventListener('pointercancel', onTitleCancel);
+            document.addEventListener('lostpointercapture', onTitleCancel);
+            document.addEventListener('visibilitychange', onTitleVis);
+            window.addEventListener('blur', onTitleBlur);
             e.preventDefault();
             e.stopPropagation();
         };
@@ -1333,15 +1542,9 @@ function enterLayoutEdit() {
         };
         const onTitleUp = (e) => {
             if (!titleDrag || e.pointerId !== titleDrag.pointerId) return;
-            const state = titleDrag;
-            titleDrag = null;
-            if (state.rafId) cancelAnimationFrame(state.rafId);
-            state.ghost?.remove();
-            titleEl.classList.remove('layout-placeholder');
-            document.body.classList.remove('layout-dragging-active');
-            try { titleEl.releasePointerCapture(e.pointerId); } catch {}
-            if (e.type === 'pointercancel') return;
-            if (!state.moved) {
+            const moved = titleDrag.moved;
+            cleanupTitleDrag();
+            if (!moved) {
                 openItemSettingsPopover('__name__', titleEl);
                 return;
             }
@@ -1353,26 +1556,18 @@ function enterLayoutEdit() {
             applyLayoutPrefs();
             refreshLayoutEditHandles(sectionEl, prefix);
         };
+        const onTitleCancel = (e) => {
+            if (!titleDrag || (e.pointerId !== undefined && e.pointerId !== titleDrag.pointerId)) return;
+            cleanupTitleDrag();
+        };
         titleEl.addEventListener('pointerdown', onTitleDown);
-        titleEl.addEventListener('pointermove', onTitleMove);
-        titleEl.addEventListener('pointerup', onTitleUp);
-        titleEl.addEventListener('pointercancel', onTitleUp);
         layoutEditCleanup.push(() => {
-            if (titleDrag) {
-                if (titleDrag.rafId) cancelAnimationFrame(titleDrag.rafId);
-                titleDrag.ghost?.remove();
-                titleEl.classList.remove('layout-placeholder');
-                document.body.classList.remove('layout-dragging-active');
-                titleDrag = null;
-            }
+            if (titleDrag) cleanupTitleDrag();
             titleEl.removeEventListener('pointerdown', onTitleDown);
-            titleEl.removeEventListener('pointermove', onTitleMove);
-            titleEl.removeEventListener('pointerup', onTitleUp);
-            titleEl.removeEventListener('pointercancel', onTitleUp);
         });
     }
 
-    // 3. سحب أو نقر عناصر الهيدر (أيقونات وتابات متحولة لأيقونات)
+    // 3. سحب أو نقر عناصر الهيدر (دعم groupMode === 'together' أو 'separate')
     if (headerBar) {
         layoutEditCleanup.push(makeSortable(headerBar, 'x', {
             itemSelector: '[data-layout-id]',
@@ -1383,31 +1578,70 @@ function enterLayoutEdit() {
                 const midX = r.left + r.width / 2;
                 return e.clientX >= midX ? rightWrap : endWrap;
             },
-            getItems: (c) => Array.from(c.querySelectorAll(':scope > [data-layout-id]')),
+            getItems: (c) => getOrderedItemsInContainer(c, ':scope > [data-layout-id]'),
+            getPlaceholderItems: (draggedItem) => {
+                const draggedId = getLayoutItemId(draggedItem, prefix);
+                if (loadLayoutPrefs().groupMode === 'together' && isIconKey(draggedId)) {
+                    const allHeader = [
+                        ...getOrderedItemsInContainer(rightWrap, ':scope > [data-layout-id]'),
+                        ...getOrderedItemsInContainer(endWrap, ':scope > [data-layout-id]'),
+                    ];
+                    return allHeader.filter(el => isIconKey(getLayoutItemId(el, prefix)));
+                }
+                return [draggedItem];
+            },
             onTap: (item) => {
                 const id = getLayoutItemId(item, prefix);
                 if (id) openItemSettingsPopover(id, item);
             },
-            onEnd: () => {
+            onEnd: (draggedItem, insertIndex, targetContainer) => {
+                const draggedId = getLayoutItemId(draggedItem, prefix);
+                if (!draggedId) return;
                 const next = loadLayoutPrefs();
-                const order = [];
-                rightWrap?.querySelectorAll(':scope > [data-layout-id]').forEach(el => {
-                    const id = getLayoutItemId(el, prefix);
-                    if (id) {
-                        next.iconSide[id] = 'start';
+                const targetSide = targetContainer === rightWrap ? 'start' : 'end';
+
+                let startIds = getOrderedItemsInContainer(rightWrap, ':scope > [data-layout-id]')
+                    .map(el => getLayoutItemId(el, prefix)).filter(Boolean);
+                let endIds = getOrderedItemsInContainer(endWrap, ':scope > [data-layout-id]')
+                    .map(el => getLayoutItemId(el, prefix)).filter(Boolean);
+
+                if (next.groupMode === 'together' && isIconKey(draggedId)) {
+                    const movingBlock = [];
+                    const seen = new Set();
+                    next.iconOrder.forEach(id => {
+                        if (isIconKey(id) && (startIds.includes(id) || endIds.includes(id)) && !seen.has(id)) {
+                            movingBlock.push(id);
+                            seen.add(id);
+                        }
+                    });
+                    [...startIds, ...endIds].forEach(id => {
+                        if (isIconKey(id) && !seen.has(id)) {
+                            movingBlock.push(id);
+                            seen.add(id);
+                        }
+                    });
+                    startIds = startIds.filter(id => !isIconKey(id));
+                    endIds = endIds.filter(id => !isIconKey(id));
+                    const targetList = targetSide === 'start' ? startIds : endIds;
+                    const idx = Math.max(0, Math.min(targetList.length, Number(insertIndex) || 0));
+                    targetList.splice(idx, 0, ...movingBlock);
+                    movingBlock.forEach(id => {
+                        next.iconSide[id] = targetSide;
                         next.place[id] = 'header';
-                        order.push(id);
-                    }
-                });
-                endWrap?.querySelectorAll(':scope > [data-layout-id]').forEach(el => {
-                    const id = getLayoutItemId(el, prefix);
-                    if (id) {
-                        next.iconSide[id] = 'end';
-                        next.place[id] = 'header';
-                        order.push(id);
-                    }
-                });
-                next.iconOrder = normalizeIconOrder(order);
+                    });
+                } else {
+                    startIds = startIds.filter(id => id !== draggedId);
+                    endIds = endIds.filter(id => id !== draggedId);
+                    const targetList = targetSide === 'start' ? startIds : endIds;
+                    const idx = Math.max(0, Math.min(targetList.length, Number(insertIndex) || 0));
+                    targetList.splice(idx, 0, draggedId);
+                    next.iconSide[draggedId] = targetSide;
+                    next.place[draggedId] = 'header';
+                }
+
+                startIds.forEach(id => { next.iconSide[id] = 'start'; });
+                endIds.forEach(id => { next.iconSide[id] = 'end'; });
+                next.iconOrder = normalizeIconOrder([...startIds, ...endIds]);
                 saveLayoutPrefs(next);
                 applyLayoutPrefs();
                 refreshLayoutEditHandles(sectionEl, prefix);
@@ -1432,11 +1666,34 @@ function enterLayoutEdit() {
     editBar.id = 'layout-edit-bar';
     editBar.innerHTML = `
         <p class="layout-edit-hint">اسحب العناصر للترتيب أو اضغط على أي عنصر لتغيير مكانه وحجمه</p>
+        <div class="layout-group-row">
+            <button type="button" id="layout-group-together">الأربعة مع بعض</button>
+            <button type="button" id="layout-group-separate">كل واحد لوحده</button>
+        </div>
         <button type="button" id="layout-edit-done">تم</button>
         <button type="button" id="layout-edit-reset" class="prefs-test-secondary-btn">استعادة الوضع الافتراضي</button>
     `;
     document.body.appendChild(editBar);
+    syncGroupModeButtons();
 
+    document.getElementById('layout-group-together')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.groupMode = 'together';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        syncGroupModeButtons();
+        refreshLayoutEditHandles(sectionEl, prefix);
+    });
+    document.getElementById('layout-group-separate')?.addEventListener('click', () => {
+        triggerHaptic('tap');
+        const next = loadLayoutPrefs();
+        next.groupMode = 'separate';
+        saveLayoutPrefs(next);
+        applyLayoutPrefs();
+        syncGroupModeButtons();
+        refreshLayoutEditHandles(sectionEl, prefix);
+    });
     document.getElementById('layout-edit-done')?.addEventListener('click', () => {
         triggerHaptic('tap');
         endLayoutEdit();
@@ -1450,8 +1707,10 @@ function enterLayoutEdit() {
             place: {},
             size: {},
             namePos: 'top',
+            groupMode: 'separate',
         });
         applyLayoutPrefs();
+        syncGroupModeButtons();
         refreshLayoutEditHandles(sectionEl, prefix);
         closeIconPositionPopover();
     });
@@ -6193,6 +6452,7 @@ async function updateLeaderPendingBadge() {
 }
 
 function loginLeader() {
+    cleanupStaleDragArtifacts();
     saveSession('leader', { team: currentLeaderTeam, name: currentLeaderName });
     showSection('leader');
     showLeaderHub();
@@ -8326,7 +8586,7 @@ window.sendEnvelopeFromSuperSection = async function(btn) {
     let envData = {
         target: targetType,
         senderRole: 'super',
-        senderName: getEnvSenderName() || 'القائد الأعلى',
+        senderName: getSuperDisplayName() || 'القائد الأعلى',
         message: message || "مفاجأة خاصة وهدية من القائد الأعلى!",
         read: false,
         claimed: false,
@@ -8744,6 +9004,7 @@ async function updateSuperPendingBadge() {
 }
 
 function loginSuperAdmin() {
+    cleanupStaleDragArtifacts();
     saveSession('super', {});
     ensureVaultUiMounted();
     showSection('super');
@@ -9222,7 +9483,7 @@ window.sendEnhancedEnvelope = async (childId, btn) => {
 
     const isSuper = currentViewingChildMode === 'super';
     const senderRole = isSuper ? 'super' : 'leader';
-    const senderName = isSuper ? (getEnvSenderName() || 'القائد الأعلى') : (currentLeaderName || 'القائد');
+    const senderName = isSuper ? (getSuperDisplayName() || 'القائد الأعلى') : (currentLeaderName || 'القائد');
 
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -11225,10 +11486,10 @@ window.openPrefsSubView = function(subId) {
     if (target) target.style.display = 'block';
     if (subId === 'prefs-sub-reminders') syncChildReminderPrefsUI();
     else if (subId === 'prefs-sub-account') loadChildAccountPrefsUI();
-    else if (subId === 'prefs-sub-envname') {
-        const inputEl = document.getElementById('env-sender-name-input');
-        const statusEl = document.getElementById('env-sender-name-status');
-        if (inputEl) inputEl.value = getEnvSenderName();
+    else if (subId === 'prefs-sub-supername') {
+        const inputEl = document.getElementById('super-name-input');
+        const statusEl = document.getElementById('super-name-status');
+        if (inputEl) inputEl.value = getSuperDisplayName();
         if (statusEl) statusEl.textContent = '';
     }
     if (prefsBody) restoreScrollFor(subId, prefsBody);
