@@ -11123,6 +11123,7 @@ document.addEventListener('keydown', (e) => {
 if (window.Capacitor?.Plugins?.App?.addListener) {
     try {
         window.Capacitor.Plugins.App.addListener('backButton', () => {
+            if (document.getElementById('leader-section')?.classList.contains('layout-edit') || document.getElementById('super-admin-section')?.classList.contains('layout-edit')) { endLayoutEdit(); return; }
             const proofLb = document.getElementById('proof-lightbox');
             if (proofLb && proofLb.style.display === 'flex') { closeProofImageLightbox(); return; }
             if (customAlertModal && customAlertModal.style.display === 'flex') {
