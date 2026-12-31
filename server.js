@@ -989,6 +989,47 @@ export function createShineApp(options = {}) {
     res.json(cfgPayload);
   });
 
+  // --- Authenticated Bootstrap Bundle for Static/Shared Collections ---
+  app.get('/api/bootstrap', async (req, res) => {
+    const caller = await authenticateCaller(req, res);
+    if (!caller) return;
+    try {
+      const rawV = req.query?.v;
+      const strV = rawV !== undefined && rawV !== null ? String(rawV).trim() : '';
+      const clientV = strV !== '' && /^\d+$/.test(strV) ? Number(strV) : null;
+      const verDoc = await dbAdapter.getDoc('Settings', 'AppDataVersion').catch(() => null);
+      const parsedServerV = Number(verDoc?.v);
+      const serverV = Number.isFinite(parsedServerV) && parsedServerV > 0 ? Math.floor(parsedServerV) : 1;
+      if (clientV !== null && clientV === serverV) {
+        return res.json({ ok: true, unchanged: true, v: serverV });
+      }
+      const [tasks, storeItems, teamStoreItems, teams, levelConfigs] = await Promise.all([
+        dbAdapter.queryDocs('Tasks', [], 300),
+        dbAdapter.queryDocs('StoreItems', [], 200),
+        dbAdapter.queryDocs('TeamStoreItems', [], 200),
+        dbAdapter.queryDocs('Teams', [], 100),
+        dbAdapter.queryDocs('LevelConfigs', [], 100)
+      ]);
+      const teamsPublic = (teams || []).map(t => ({
+        id: t.id,
+        name: t.name || '',
+        leaderName: t.leaderName || ''
+      }));
+      return res.json({
+        ok: true,
+        unchanged: false,
+        v: serverV,
+        tasks,
+        storeItems,
+        teamStoreItems,
+        teams: teamsPublic,
+        levelConfigs
+      });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'تعذر تحميل حزمة البيانات.' });
+    }
+  });
+
   // --- Unified Login (Child, Leader, Super Admin — NO role tabs) ---
   app.post('/api/auth/login', async (req, res) => {
     const genericAuthFail = () =>

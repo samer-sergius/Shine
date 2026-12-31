@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy, startAfter, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth, signInWithCustomToken, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
 import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 
@@ -41,9 +41,6 @@ function getShineApiUrl(apiPath) {
     const cleanPath = apiPath.startsWith('/') ? apiPath : `/${apiPath}`;
     if (cachedSiteApiBaseUrl) {
         return `${cachedSiteApiBaseUrl}${cleanPath}`;
-    }
-    if (!isCapacitorNativeApp() && window.location.protocol.startsWith('http')) {
-        return cleanPath;
     }
     return `${DEFAULT_API_BASE_URL}${cleanPath}`;
 }
@@ -2927,18 +2924,141 @@ let currentUserRole = "";
 let editTaskId = null, editTeamId = null, editStoreId = null, editTeamStoreId = null, editLeaderId = null;
 
 // --- دوال مساعدة ---
+const BOOTSTRAP_CACHE_KEY = 'shine_bootstrap_v1';
+const BOOTSTRAP_TTL_MS = 30 * 60 * 1000;
+const ARCHIVE_PAGE_SIZE = 30;
+let cachedBootstrapData = null;
+let bootstrapSessionChecked = false;
+let bootstrapFetchPromise = null;
+let leaderArchiveLastDoc = null;
+let leaderArchiveHasMore = false;
+let leaderArchiveItems = [];
+let superArchiveLastDoc = null;
+let superArchiveHasMore = false;
+let superArchiveItems = [];
+
+function getThirtyDaysAgoDate() {
+    return new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+}
+
+function readBootstrapCache() {
+    try {
+        const raw = localStorage.getItem(BOOTSTRAP_CACHE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return null;
+        const d = parsed.data;
+        if (!d || !Array.isArray(d.tasks) || !Array.isArray(d.storeItems) || !Array.isArray(d.teamStoreItems) || !Array.isArray(d.teams) || !Array.isArray(d.levelConfigs)) {
+            return null;
+        }
+        return { v: Number(parsed.v) || 0, ts: Number(parsed.ts) || 0, data: d };
+    } catch {
+        return null;
+    }
+}
+
+function applyBootstrapToMemory(payload) {
+    if (!payload) return;
+    const levels = Array.isArray(payload.levelConfigs) ? payload.levelConfigs.slice() : [];
+    levels.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+    cachedLevelConfigs = levels;
+    if (Array.isArray(payload.storeItems) && Array.isArray(payload.teamStoreItems)) {
+        cachedStoreData = { ts: Date.now(), personal: payload.storeItems, team: payload.teamStoreItems };
+    }
+    if (Array.isArray(payload.teams)) {
+        cachedTeamsForPicker = payload.teams
+            .filter(t => t && t.name)
+            .map(t => ({ name: t.name, leaderName: t.leaderName || 'غير محدد' }));
+    }
+}
+
+function writeBootstrapCache(v, data, preserveTs = null) {
+    const entry = { v: Number(v) || 1, ts: preserveTs || Date.now(), data };
+    cachedBootstrapData = entry;
+    applyBootstrapToMemory(data);
+    try { localStorage.setItem(BOOTSTRAP_CACHE_KEY, JSON.stringify(entry)); } catch {}
+    return entry;
+}
+
+async function loadBootstrapData(force = false) {
+    if (!cachedBootstrapData) {
+        cachedBootstrapData = readBootstrapCache();
+    }
+    const cache = cachedBootstrapData;
+    const cacheFresh = Boolean(cache && cache.ts && (Date.now() - cache.ts < BOOTSTRAP_TTL_MS));
+    if (!force && bootstrapSessionChecked && cacheFresh) {
+        applyBootstrapToMemory(cache.data);
+        return cache.data;
+    }
+    if (bootstrapFetchPromise && !force) {
+        return bootstrapFetchPromise;
+    }
+    const task = (async () => {
+        try {
+            const shouldSendV = !force && cacheFresh && cache.v > 0;
+            const path = shouldSendV ? `/api/bootstrap?v=${encodeURIComponent(cache.v)}` : '/api/bootstrap';
+            const res = await shineApiRequest(path, { method: 'GET' });
+            if (res.ok && res.data?.ok) {
+                bootstrapSessionChecked = true;
+                if (res.data.unchanged && cache) {
+                    applyBootstrapToMemory(cache.data);
+                    return cache.data;
+                }
+                const payload = {
+                    tasks: Array.isArray(res.data.tasks) ? res.data.tasks : [],
+                    storeItems: Array.isArray(res.data.storeItems) ? res.data.storeItems : [],
+                    teamStoreItems: Array.isArray(res.data.teamStoreItems) ? res.data.teamStoreItems : [],
+                    teams: Array.isArray(res.data.teams)
+                        ? res.data.teams.map(t => ({ id: t?.id || '', name: t?.name || '', leaderName: t?.leaderName || '' }))
+                        : [],
+                    levelConfigs: Array.isArray(res.data.levelConfigs) ? res.data.levelConfigs : []
+                };
+                writeBootstrapCache(res.data.v || 1, payload);
+                return payload;
+            }
+        } catch (e) {
+            console.warn('Bootstrap fetch skipped:', e?.message || e);
+        } finally {
+            bootstrapFetchPromise = null;
+        }
+        if (cache) {
+            applyBootstrapToMemory(cache.data);
+            return cache.data;
+        }
+        return null;
+    })();
+    if (!force) bootstrapFetchPromise = task;
+    return task;
+}
+
+async function bumpAppDataVersion() {
+    try {
+        await setDoc(doc(db, "Settings", "AppDataVersion"), {
+            v: increment(1),
+            updatedAt: new Date()
+        }, { merge: true });
+        cachedBootstrapData = null;
+        bootstrapSessionChecked = false;
+        try { localStorage.removeItem(BOOTSTRAP_CACHE_KEY); } catch {}
+    } catch (e) {
+        console.warn("bumpAppDataVersion skipped:", e?.message || e);
+    }
+}
+
 let cachedLevelConfigs = [];
-async function fetchLevelConfigs() {
+async function fetchLevelConfigs(forceDirect = false) {
     await authReady;
+    if (!forceDirect) {
+        const boot = await loadBootstrapData();
+        if (boot && Array.isArray(boot.levelConfigs)) {
+            return;
+        }
+    }
     try {
         const snap = await getDocs(collection(db, "LevelConfigs"));
         cachedLevelConfigs = [];
         snap.forEach(d => cachedLevelConfigs.push({ id: d.id, ...d.data() }));
-        cachedLevelConfigs.sort((a, b) => {
-            const ta = a.timestamp?.toDate ? a.timestamp.toDate().getTime() : 0;
-            const tb = b.timestamp?.toDate ? b.timestamp.toDate().getTime() : 0;
-            return tb - ta;
-        });
+        cachedLevelConfigs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
     } catch(e) {}
 }
 
@@ -4753,12 +4873,13 @@ async function checkPendingEnvelopesForChild(fromSnapshotOnly = false) {
     try {
         const qPersonal = query(collection(db, "Envelopes"), where("childId", "==", currentChildId), where("read", "==", false));
         const hasTeam = Boolean(currentChildTeam && currentChildTeam !== "بدون فريق");
+        const thirtyDaysAgo = getThirtyDaysAgoDate();
         const qTeamLimited = hasTeam
-            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]), orderBy("timestamp", "desc"), limit(15))
-            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"), orderBy("timestamp", "desc"), limit(15));
+            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(15))
+            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(15));
         const qTeamFallback = hasTeam
-            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]))
-            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"));
+            ? query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentChildTeam, "All"]), limit(15))
+            : query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "==", "All"), limit(15));
         const [snapPersonal, snapTeam] = await Promise.all([
             getDocs(qPersonal),
             getDocs(qTeamLimited).catch(() => getDocs(qTeamFallback))
@@ -5500,7 +5621,7 @@ function populateChildData(data) {
     if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
     if (currentChildTeam !== "بدون فريق") {
         const teamToFetch = currentChildTeam;
-        getDocs(query(collection(db, "Teams"), where("name", "==", teamToFetch))).then(snap => {
+        getDocs(query(collection(db, "Teams"), where("name", "==", teamToFetch), limit(1))).then(snap => {
             if (currentChildTeam !== teamToFetch) return;
             if (!snap.empty) {
                 const td = snap.docs[0].data() || {};
@@ -5670,9 +5791,16 @@ notifBtn.addEventListener('click', async () => {
     showShineModal(notifModal);
     notifList.innerHTML = SPINNER_HTML;
     try {
-        const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId));
-        const snapshot = await getDocs(q);
-        let notifs = []; snapshot.forEach(doc => notifs.push({ id: doc.id, ...doc.data() }));
+        const thirtyDaysAgo = getThirtyDaysAgoDate();
+        const cutoffMs = thirtyDaysAgo.getTime();
+        const q = query(collection(db, "Notifications"), where("childId", "==", currentChildId), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(50));
+        const qBoundedFallback = query(collection(db, "Notifications"), where("childId", "==", currentChildId), limit(50));
+        const snapshot = await getDocs(q).catch(() => getDocs(qBoundedFallback));
+        let notifs = [];
+        snapshot.forEach(d => {
+            const data = d.data();
+            if (!data.timestamp || toMillis(data.timestamp) >= cutoffMs) notifs.push({ id: d.id, ...data });
+        });
         notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
         notifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي.. يومك سعيد!", "bell") : "";
         notifs.forEach(n => {
@@ -5695,14 +5823,14 @@ async function loadChildTasks() {
     try {
     const today = new Date(); today.setHours(0,0,0,0);
     const [subSnap, tasksSnap, childDataResolved] = await Promise.all([
+        getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId), where("timestamp", ">=", today), orderBy("timestamp", "desc"), limit(50))),
         (async () => {
-            try {
-                return await getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId), where("timestamp", ">=", today), orderBy("timestamp", "desc"), limit(50)));
-            } catch {
-                return await getDocs(query(collection(db, "Submissions"), where("childId", "==", currentChildId)));
+            const boot = await loadBootstrapData();
+            if (boot && Array.isArray(boot.tasks)) {
+                return boot.tasks.map(t => ({ id: t.id, data: () => t }));
             }
+            return await getDocs(query(collection(db, "Tasks"), limit(300)));
         })(),
-        getDocs(query(collection(db, "Tasks"), limit(300))),
         currentChildDataCache
             ? Promise.resolve(currentChildDataCache)
             : getDoc(doc(db, "Children", currentChildId)).then(s => (s.exists() ? s.data() : {}))
@@ -6036,7 +6164,7 @@ storeBtn.addEventListener('click', async () => {
         }
     };
 
-    if (cachedStoreData && (Date.now() - cachedStoreData.ts < 120000)) {
+    if (cachedStoreData && (Date.now() - cachedStoreData.ts < BOOTSTRAP_TTL_MS)) {
         renderStoreLists(cachedStoreData.personal, cachedStoreData.team);
         resetModalScroll(storeModal);
         return;
@@ -6045,6 +6173,13 @@ storeBtn.addEventListener('click', async () => {
     storeItemsContainer.innerHTML = SPINNER_HTML;
     if (teamStoreItemsEl) teamStoreItemsEl.innerHTML = SPINNER_HTML;
     try {
+        const boot = await loadBootstrapData();
+        if (boot && Array.isArray(boot.storeItems) && Array.isArray(boot.teamStoreItems)) {
+            cachedStoreData = { ts: Date.now(), personal: boot.storeItems, team: boot.teamStoreItems };
+            renderStoreLists(boot.storeItems, boot.teamStoreItems);
+            resetModalScroll(storeModal);
+            return;
+        }
         const [q, tq] = await Promise.all([
             getDocs(collection(db, "StoreItems")),
             getDocs(collection(db, "TeamStoreItems"))
@@ -6054,7 +6189,7 @@ storeBtn.addEventListener('click', async () => {
         cachedStoreData = { ts: Date.now(), personal, team };
         renderStoreLists(personal, team);
         resetModalScroll(storeModal);
-    } catch(e) { storeItemsContainer.innerHTML = "<p>خطأ: " + e.message + "</p>"; }
+    } catch(e) { storeItemsContainer.innerHTML = emptyStateHtml("تعذر التحميل حالياً، حاول مرة أخرى", "refresh"); }
 });
 closeStoreBtn.addEventListener('click', () => closeShineModal(storeModal));
 
@@ -6208,7 +6343,7 @@ myInventoryBtn.addEventListener('click', async () => {
 
     try {
         const q = query(collection(db, "Purchases"), where("childId", "==", currentChildId), orderBy("timestamp", "desc"), limit(60));
-        const snap = await getDocs(q).catch(() => getDocs(query(collection(db, "Purchases"), where("childId", "==", currentChildId))));
+        const snap = await getDocs(q);
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
@@ -6616,13 +6751,16 @@ async function loadLeaderEnvelopesHistory() {
     if (!container) return;
     container.innerHTML = SPINNER_HTML;
     try {
+        const thirtyDaysAgo = getThirtyDaysAgoDate();
+        const cutoffMs = thirtyDaysAgo.getTime();
         const snap = currentLeaderTeam === "All"
-            ? await getDocs(query(collection(db, "Envelopes"), orderBy("timestamp", "desc"), limit(50)))
-            : await getDocs(query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(50)));
+            ? await getDocs(query(collection(db, "Envelopes"), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(50)))
+            : await getDocs(query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentLeaderTeam, "All"]), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(50)))
+                .catch(() => getDocs(query(collection(db, "Envelopes"), where("target", "==", "team"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(50))));
         let envs = [];
         snap.forEach(d => {
             const data = d.data();
-            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") {
+            if ((currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") && (!data.timestamp || toMillis(data.timestamp) >= cutoffMs)) {
                 envs.push({ id: d.id, ...data });
             }
         });
@@ -6780,14 +6918,21 @@ leaderNotifBtn.addEventListener('click', async () => {
     showShineModal(leaderNotifModal);
     leaderNotifList.innerHTML = SPINNER_HTML;
     try {
-        const q = currentLeaderTeam === "All"
+        const thirtyDaysAgo = getThirtyDaysAgoDate();
+        const cutoffMs = thirtyDaysAgo.getTime();
+        const qPrimary = currentLeaderTeam === "All"
+            ? query(collection(db, "LeaderNotifications"), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(100))
+            : query(collection(db, "LeaderNotifications"), where("teamName", "in", [currentLeaderTeam, "All"]), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(100));
+        const qFallback = currentLeaderTeam === "All"
             ? query(collection(db, "LeaderNotifications"), limit(100))
             : query(collection(db, "LeaderNotifications"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(100));
-        const snap = await getDocs(q);
+        const snap = await getDocs(qPrimary).catch(() => getDocs(qFallback));
         let notifs = [];
         snap.forEach(d => {
             const data = d.data();
-            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") notifs.push({ id: d.id, ...data });
+            if ((currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") && (!data.timestamp || toMillis(data.timestamp) >= cutoffMs)) {
+                notifs.push({ id: d.id, ...data });
+            }
         });
         notifs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
         leaderNotifList.innerHTML = notifs.length === 0 ? emptyStateHtml("مفيش إشعارات جديدة دلوقتي", "bell") : "";
@@ -6806,24 +6951,60 @@ leaderNotifBtn.addEventListener('click', async () => {
 if (superNotifBtn) superNotifBtn.addEventListener('click', () => leaderNotifBtn.click());
 closeLeaderNotifBtn.addEventListener('click', () => closeShineModal(leaderNotifModal));
 
-async function loadLeaderArchive() {
-    leaderArchiveList.innerHTML = SPINNER_HTML;
+async function loadLeaderArchive(loadMore = false) {
+    if (!loadMore) {
+        leaderArchiveLastDoc = null;
+        leaderArchiveHasMore = false;
+        leaderArchiveItems = [];
+        leaderArchiveList.innerHTML = SPINNER_HTML;
+    }
+    const existingBtn = document.getElementById('leader-archive-load-more-btn');
+    if (loadMore && existingBtn) setButtonLoading(existingBtn, true, 'جاري التحميل...');
     try {
+        let usedFallback = false;
         const snap = currentLeaderTeam === "All"
-            ? await getDocs(query(collection(db, "Archives"), orderBy("timestamp", "desc"), limit(200)))
-            : await getDocs(query(collection(db, "Archives"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(100)));
-        let arch = [];
+            ? await getDocs(query(
+                collection(db, "Archives"),
+                orderBy("timestamp", "desc"),
+                ...(loadMore && leaderArchiveLastDoc ? [startAfter(leaderArchiveLastDoc)] : []),
+                limit(ARCHIVE_PAGE_SIZE)
+            ))
+            : await getDocs(query(
+                collection(db, "Archives"),
+                where("teamName", "in", [currentLeaderTeam, "All"]),
+                orderBy("timestamp", "desc"),
+                ...(loadMore && leaderArchiveLastDoc ? [startAfter(leaderArchiveLastDoc)] : []),
+                limit(ARCHIVE_PAGE_SIZE)
+            )).catch(() => {
+                usedFallback = true;
+                return getDocs(query(collection(db, "Archives"), where("teamName", "in", [currentLeaderTeam, "All"]), limit(ARCHIVE_PAGE_SIZE)));
+            });
+        const existingIds = new Set(leaderArchiveItems.map(x => x.id));
         snap.forEach(d => {
             const data = d.data();
-            if (currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") arch.push({ id: d.id, ...data });
+            if ((currentLeaderTeam === "All" || data.teamName === currentLeaderTeam || data.teamName === "All") && !existingIds.has(d.id)) {
+                leaderArchiveItems.push({ id: d.id, ...data });
+            }
         });
-        arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-        leaderArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
-        arch.forEach(a => {
+        leaderArchiveItems.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        leaderArchiveLastDoc = snap.docs[snap.docs.length - 1] || leaderArchiveLastDoc;
+        leaderArchiveHasMore = !usedFallback && snap.docs.length === ARCHIVE_PAGE_SIZE;
+        leaderArchiveList.innerHTML = leaderArchiveItems.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
+        leaderArchiveItems.forEach(a => {
             leaderArchiveList.innerHTML += `<div class="mini-task" style="flex-direction: column; align-items: flex-start;"><strong>${escapeHtml(a.action)}</strong><small>${escapeHtml(a.details)}</small><small style="color:var(--text-soft);">${getDateStr(a.timestamp)}</small></div>`;
         });
+        if (leaderArchiveHasMore) {
+            const moreBtn = document.createElement('button');
+            moreBtn.id = 'leader-archive-load-more-btn';
+            moreBtn.type = 'button';
+            moreBtn.textContent = 'حمّل أكتر';
+            moreBtn.style.cssText = 'width:100%; margin-top:8px; padding:10px; border-radius:10px; border:1px solid var(--border-subtle); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:700; cursor:pointer;';
+            moreBtn.addEventListener('click', () => loadLeaderArchive(true));
+            leaderArchiveList.appendChild(moreBtn);
+        }
     } catch (e) {
-        leaderArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
+        if (!loadMore) leaderArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
+        else if (existingBtn) setButtonLoading(existingBtn, false);
     }
 }
 
@@ -8822,7 +9003,8 @@ async function loadSuperEnvelopesHistory() {
     if (!container) return;
     container.innerHTML = SPINNER_HTML;
     try {
-        const snap = await getDocs(query(collection(db, "Envelopes"), orderBy("timestamp", "desc"), limit(100)));
+        const thirtyDaysAgo = getThirtyDaysAgoDate();
+        const snap = await getDocs(query(collection(db, "Envelopes"), where("timestamp", ">=", thirtyDaysAgo), orderBy("timestamp", "desc"), limit(100)));
         let envs = [];
         snap.forEach(d => {
             envs.push({ id: d.id, ...d.data() });
@@ -9421,16 +9603,32 @@ async function loadSuperPurchases() {
     }
 }
 
-async function loadSuperArchive() {
-    superArchiveList.innerHTML = SPINNER_HTML;
+async function loadSuperArchive(loadMore = false) {
+    if (!loadMore) {
+        superArchiveLastDoc = null;
+        superArchiveHasMore = false;
+        superArchiveItems = [];
+        superArchiveList.innerHTML = SPINNER_HTML;
+    }
+    const existingBtn = document.getElementById('super-archive-load-more-btn');
+    if (loadMore && existingBtn) setButtonLoading(existingBtn, true, 'جاري التحميل...');
     try {
-        const snap = await getDocs(query(collection(db, "Archives"), orderBy("timestamp", "desc"), limit(200)));
-        let arch = [];
-        snap.forEach(d => arch.push({ id: d.id, ...d.data() }));
-        arch.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        const snap = await getDocs(query(
+            collection(db, "Archives"),
+            orderBy("timestamp", "desc"),
+            ...(loadMore && superArchiveLastDoc ? [startAfter(superArchiveLastDoc)] : []),
+            limit(ARCHIVE_PAGE_SIZE)
+        ));
+        const existingIds = new Set(superArchiveItems.map(x => x.id));
+        snap.forEach(d => {
+            if (!existingIds.has(d.id)) superArchiveItems.push({ id: d.id, ...d.data() });
+        });
+        superArchiveItems.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+        superArchiveLastDoc = snap.docs[snap.docs.length - 1] || superArchiveLastDoc;
+        superArchiveHasMore = snap.docs.length === ARCHIVE_PAGE_SIZE;
 
-        superArchiveList.innerHTML = arch.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
-        arch.forEach(a => {
+        superArchiveList.innerHTML = superArchiveItems.length === 0 ? emptyStateHtml("الأرشيف فاضي حالياً", "archive") : "";
+        superArchiveItems.forEach(a => {
             superArchiveList.innerHTML += `
                 <div class="mini-task" style="flex-direction: column; align-items: flex-start;">
                     <strong>${escapeHtml(a.action)} - فريق: ${escapeHtml(a.teamName)}</strong>
@@ -9441,8 +9639,18 @@ async function loadSuperArchive() {
                     </div>
                 </div>`;
         });
+        if (superArchiveHasMore) {
+            const moreBtn = document.createElement('button');
+            moreBtn.id = 'super-archive-load-more-btn';
+            moreBtn.type = 'button';
+            moreBtn.textContent = 'حمّل أكتر';
+            moreBtn.style.cssText = 'width:100%; margin-top:8px; padding:10px; border-radius:10px; border:1px solid var(--border-subtle); background:var(--btn-secondary-bg); color:var(--btn-secondary-text); font-weight:700; cursor:pointer;';
+            moreBtn.addEventListener('click', () => loadSuperArchive(true));
+            superArchiveList.appendChild(moreBtn);
+        }
     } catch (e) {
-        superArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
+        if (!loadMore) superArchiveList.innerHTML = emptyStateHtml("تعذر تحميل الأرشيف حالياً", "refresh");
+        else if (existingBtn) setButtonLoading(existingBtn, false);
     }
 }
 
@@ -9489,27 +9697,23 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
             deleteChildBtn.style.display = (currentViewingChildMode === 'super' && currentViewingChildUsername) ? 'block' : 'none';
         }
 
-        const subQueryBase = (currentViewingChildMode === 'leader' && currentLeaderTeam !== 'All')
-            ? query(collection(db, "Submissions"), where("childId", "==", childId), where("team", "==", currentLeaderTeam))
-            : query(collection(db, "Submissions"), where("childId", "==", childId));
         const subQueryLimited = (currentViewingChildMode === 'leader' && currentLeaderTeam !== 'All')
             ? query(collection(db, "Submissions"), where("childId", "==", childId), where("team", "==", currentLeaderTeam), orderBy("timestamp", "desc"), limit(60))
             : query(collection(db, "Submissions"), where("childId", "==", childId), orderBy("timestamp", "desc"), limit(60));
-        let subSnap;
-        try {
-            subSnap = await getDocs(subQueryLimited);
-        } catch {
-            subSnap = await getDocs(subQueryBase);
-        }
         let tasksHtml = "";
-        if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; }
-        else {
-            let subs = []; subSnap.forEach(d => subs.push(d.data()));
-            subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
-            subs.forEach(s => {
-                let status = s.status === 'approved' ? `${shineIcon('check')} مقبولة` : (s.status === 'rejected' ? `${shineIcon('close')} مرفوضة` : `${shineIcon('clock')} معلقة`);
-                tasksHtml += `<div style="font-size:12px; border-bottom:1px solid var(--border-subtle); padding:5px 0;">${escapeHtml(s.taskName)} - ${status} <small style="color:var(--text-soft);">(${getDateStr(s.timestamp)})</small></div>`;
-            });
+        try {
+            const subSnap = await getDocs(subQueryLimited);
+            if (subSnap.empty) { tasksHtml = "<p>لا يوجد سجل مهام.</p>"; }
+            else {
+                let subs = []; subSnap.forEach(d => subs.push(d.data()));
+                subs.sort((a,b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+                subs.forEach(s => {
+                    let status = s.status === 'approved' ? `${shineIcon('check')} مقبولة` : (s.status === 'rejected' ? `${shineIcon('close')} مرفوضة` : `${shineIcon('clock')} معلقة`);
+                    tasksHtml += `<div style="font-size:12px; border-bottom:1px solid var(--border-subtle); padding:5px 0;">${escapeHtml(s.taskName)} - ${status} <small style="color:var(--text-soft);">(${getDateStr(s.timestamp)})</small></div>`;
+                });
+            }
+        } catch {
+            tasksHtml = "<p>تعذر التحميل حالياً.</p>";
         }
 
         const isSuperView = currentViewingChildMode === 'super';
@@ -10258,7 +10462,7 @@ if (pickerConfirmBtn) {
 }
 
 async function loadLevelConfigsList() {
-    await fetchLevelConfigs();
+    await fetchLevelConfigs(true);
     const container = document.getElementById('level-configs-list');
     if (!container) return;
     if (cachedLevelConfigs.length === 0) {
@@ -10278,6 +10482,7 @@ window.deleteLevelConfig = async (id) => {
     if (!(await shineConfirm("حذف إعداد المستوى ده؟"))) return;
     try {
         await deleteDoc(doc(db, "LevelConfigs", id));
+        await bumpAppDataVersion();
         loadLevelConfigsList();
     } catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
 };
@@ -10295,6 +10500,7 @@ window.saveLevelConfig = async () => {
     }
     try {
         await addDoc(collection(db, "LevelConfigs"), { targetType, targetVal, xpStep, timestamp: new Date() });
+        await bumpAppDataVersion();
         alert("تم حفظ إعداد المستوى بنجاح!");
         document.getElementById('level-target-val').value = "";
         await loadLevelConfigsList();
@@ -10325,8 +10531,8 @@ addTaskBtn.addEventListener('click', async () => {
     setButtonLoading(addTaskBtn, true, "جاري الحفظ...");
     try {
         const taskData = { name, xp, coins, type, recurring, taskDate, dayOfWeek, targetType, targetTeam, targetChildren };
-        if (editTaskId) { await updateDoc(doc(db, "Tasks", editTaskId), taskData); alert("تم تعديل المهمة!"); } 
-        else { await addDoc(collection(db, "Tasks"), taskData); alert("تمت الإضافة!"); }
+        if (editTaskId) { await updateDoc(doc(db, "Tasks", editTaskId), taskData); await bumpAppDataVersion(); alert("تم تعديل المهمة!"); } 
+        else { await addDoc(collection(db, "Tasks"), taskData); await bumpAppDataVersion(); alert("تمت الإضافة!"); }
         resetTaskForm(); loadAvailableTasks();
     } catch (error) { alert("خطأ: " + (error?.message || "تعذر الحفظ")); }
     finally { setButtonLoading(addTaskBtn, false); }
@@ -10404,7 +10610,7 @@ async function loadAvailableTasks() {
 }
 window.deleteTask = async (id) => {
     if (!(await shineConfirm("حذف هذه المهمة؟"))) return;
-    try { await deleteDoc(doc(db, "Tasks", id)); loadAvailableTasks(); }
+    try { await deleteDoc(doc(db, "Tasks", id)); await bumpAppDataVersion(); loadAvailableTasks(); }
     catch (e) { alert("خطأ أثناء الحذف: " + e.message); }
 };
 
@@ -10416,8 +10622,8 @@ addTeamBtn.addEventListener('click', async () => {
     if (!name || !leaderName) { triggerHaptic('error'); return alert("اكتب اسم الفرقة واسم القائد!"); }
     setButtonLoading(addTeamBtn, true, "جاري الحفظ...");
     try {
-        if (editTeamId) { await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName }); alert("تم تعديل الفرقة!"); }
-        else { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); alert("تمت الإضافة!"); }
+        if (editTeamId) { await updateDoc(doc(db, "Teams", editTeamId), { name, leaderName }); await bumpAppDataVersion(); alert("تم تعديل الفرقة!"); }
+        else { await addDoc(collection(db, "Teams"), { name, leaderName, totalXP: 0, teamCoins: 0 }); await bumpAppDataVersion(); alert("تمت الإضافة!"); }
         cachedTeamsForPicker = [];
         cachedLeaderboardData = null;
         triggerHaptic('coin');
@@ -10477,6 +10683,7 @@ window.deleteTeam = async (id) => {
     if (!(await shineConfirm("حذف الفرقة؟"))) return;
     try {
         await deleteDoc(doc(db, "Teams", id));
+        await bumpAppDataVersion();
         cachedTeamsForPicker = [];
         cachedLeaderboardData = null;
         triggerHaptic('warning');
@@ -10775,8 +10982,8 @@ addStoreItemBtn.addEventListener('click', async () => {
     if (!name || isNaN(price) || price < 0) { triggerHaptic('error'); return alert("اكتب الاسم والسعر الصحيح!"); }
     setButtonLoading(addStoreItemBtn, true, "جاري الحفظ...");
     try {
-        if (editStoreId) { await updateDoc(doc(db, "StoreItems", editStoreId), { name, price }); alert("تم التعديل!"); }
-        else { await addDoc(collection(db, "StoreItems"), { name, price }); alert("تمت الإضافة!"); }
+        if (editStoreId) { await updateDoc(doc(db, "StoreItems", editStoreId), { name, price }); await bumpAppDataVersion(); alert("تم التعديل!"); }
+        else { await addDoc(collection(db, "StoreItems"), { name, price }); await bumpAppDataVersion(); alert("تمت الإضافة!"); }
         cachedStoreData = null;
         triggerHaptic('coin');
         resetStoreForm(); loadAdminStore();
@@ -10826,6 +11033,7 @@ window.deleteStoreItem = async (id) => {
     if (!(await shineConfirm("حذف المنتج؟"))) return;
     try {
         await deleteDoc(doc(db, "StoreItems", id));
+        await bumpAppDataVersion();
         cachedStoreData = null;
         triggerHaptic('warning');
         loadAdminStore();
@@ -10840,8 +11048,8 @@ addTeamStoreItemBtn.addEventListener('click', async () => {
     if (!name || isNaN(price) || price < 0) { triggerHaptic('error'); return alert("اكتب الاسم والسعر الصحيح!"); }
     setButtonLoading(addTeamStoreItemBtn, true, "جاري الحفظ...");
     try {
-        if (editTeamStoreId) { await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price }); alert("تم التعديل!"); }
-        else { await addDoc(collection(db, "TeamStoreItems"), { name, price }); alert("تمت الإضافة!"); }
+        if (editTeamStoreId) { await updateDoc(doc(db, "TeamStoreItems", editTeamStoreId), { name, price }); await bumpAppDataVersion(); alert("تم التعديل!"); }
+        else { await addDoc(collection(db, "TeamStoreItems"), { name, price }); await bumpAppDataVersion(); alert("تمت الإضافة!"); }
         cachedStoreData = null;
         triggerHaptic('coin');
         resetTeamStoreForm(); loadAdminTeamStore();
@@ -10891,6 +11099,7 @@ window.deleteTeamStoreItem = async (id) => {
     if (!(await shineConfirm("حذف المنتج من سوق الفرقة؟"))) return;
     try {
         await deleteDoc(doc(db, "TeamStoreItems", id));
+        await bumpAppDataVersion();
         cachedStoreData = null;
         triggerHaptic('warning');
         loadAdminTeamStore();

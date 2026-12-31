@@ -969,6 +969,42 @@ export default {
         return jsonResponse(cfgPayload, 200, request, env);
       }
 
+      // Authenticated bootstrap bundle for static/shared collections
+      if (request.method === 'GET' && pathname === '/api/bootstrap') {
+        const auth = await authenticateCaller(request, env);
+        if (auth.error) return auth.error;
+        const rawV = url.searchParams.get('v');
+        const clientV = rawV !== null && rawV !== '' && /^\d+$/.test(rawV.trim()) ? Number(rawV.trim()) : null;
+        const verDoc = await fsGet(env, 'Settings', 'AppDataVersion').catch(() => null);
+        const parsedServerV = Number(verDoc?.v);
+        const serverV = Number.isFinite(parsedServerV) && parsedServerV > 0 ? Math.floor(parsedServerV) : 1;
+        if (clientV !== null && clientV === serverV) {
+          return jsonResponse({ ok: true, unchanged: true, v: serverV }, 200, request, env);
+        }
+        const [tasks, storeItems, teamStoreItems, teams, levelConfigs] = await Promise.all([
+          fsQuery(env, 'Tasks', [], 300),
+          fsQuery(env, 'StoreItems', [], 200),
+          fsQuery(env, 'TeamStoreItems', [], 200),
+          fsQuery(env, 'Teams', [], 100),
+          fsQuery(env, 'LevelConfigs', [], 100)
+        ]);
+        const teamsPublic = (teams || []).map(t => ({
+          id: t.id,
+          name: t.name || '',
+          leaderName: t.leaderName || ''
+        }));
+        return jsonResponse({
+          ok: true,
+          unchanged: false,
+          v: serverV,
+          tasks,
+          storeItems,
+          teamStoreItems,
+          teams: teamsPublic,
+          levelConfigs
+        }, 200, request, env);
+      }
+
       // Unified Login
       if (request.method === 'POST' && pathname === '/api/auth/login') {
         const genericFail = () => jsonResponse({ ok: false, error: 'اسم المستخدم أو كلمة المرور غير صحيحة.' }, 401, request, env);
