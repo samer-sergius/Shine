@@ -130,7 +130,24 @@ window.addEventListener('online', () => {
     enableNetwork(db).catch(() => {});
 });
 
-const APP_VERSION = "V.2.15";
+function detectAppVersionFromScript() {
+    try {
+        const scripts = Array.from(document.querySelectorAll('script[src]'));
+        for (const s of scripts) {
+            const src = s.getAttribute('src') || '';
+            if (/(?:^|\/)app\.js(?:\?|$)/.test(src)) {
+                const m = src.match(/[?&]v=(\d+(?:\.\d+)*)/);
+                if (m && m[1]) return `V.${m[1]}`;
+            }
+        }
+        if (typeof import.meta !== 'undefined' && import.meta?.url) {
+            const m = String(import.meta.url).match(/[?&]v=(\d+(?:\.\d+)*)/);
+            if (m && m[1]) return `V.${m[1]}`;
+        }
+    } catch {}
+    return "V.2.15";
+}
+const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
 
 // --- دوال تعقيم النصوص والروابط ---
@@ -5166,7 +5183,7 @@ async function enterChildDashboard(childId, childData) {
     setupRealtimeListeners();
     setTimeout(() => {
         if (!currentChildId) return;
-        checkLiveUpdateForChild();
+        checkMandatoryUpdate();
         initChildPushNotifications(currentChildId, currentChildTeam);
         if (canUseWebPush() && Notification.permission === 'granted') {
             registerWebPushTokenAfterLogin(currentChildId, null).catch(() => {});
@@ -5261,11 +5278,13 @@ async function autoLogin() {
             currentLeaderName = user.displayName || currentUserUsername || "القائد";
             saveSession('leader', { team: currentLeaderTeam, name: currentLeaderName });
             loginLeader();
+            checkMandatoryUpdate();
         } else if (role === 'super') {
             loadSettings().catch(() => {});
             currentLeaderTeam = "All";
             currentLeaderName = user.displayName || "القائد الأعلى";
             loginSuperAdmin();
+            checkMandatoryUpdate();
         }
     } catch (e) {
         console.warn("AutoLogin skipped:", e?.message || e);
@@ -5372,6 +5391,14 @@ async function handleUnifiedLoginSubmit(e) {
         if (!cachedLevelConfigs.length) await fetchLevelConfigs();
 
         if (data.role === 'child') {
+            forceUpdateLoginMode = false;
+            if (await checkMandatoryUpdate(true)) {
+                await signOut(shineAuth).catch(() => {});
+                clearSession();
+                currentUserRole = "";
+                currentChildId = "";
+                return;
+            }
             const devCheck = await verifyAndBindChildDevice();
             if (!devCheck.allowed) {
                 await signOut(shineAuth).catch(() => {});
@@ -5400,6 +5427,13 @@ async function handleUnifiedLoginSubmit(e) {
                 registerWebPushTokenAfterLogin(data.childId, webPushPermissionPromise).catch(() => {});
             }
         } else if (data.role === 'leader') {
+            forceUpdateLoginMode = false;
+            if (await checkMandatoryUpdate(true)) {
+                await signOut(shineAuth).catch(() => {});
+                clearSession();
+                currentUserRole = "";
+                return;
+            }
             loadSettings().catch(() => {});
             currentLeaderTeam = data.team || "All";
             currentLeaderName = data.displayName || currentUserUsername || "القائد";
@@ -5407,6 +5441,8 @@ async function handleUnifiedLoginSubmit(e) {
             triggerHaptic('celebration');
             loginLeader();
         } else if (data.role === 'super') {
+            forceUpdateLoginMode = false;
+            hideForceUpdateOverlay();
             loadSettings().catch(() => {});
             currentLeaderTeam = "All";
             currentLeaderName = data.displayName || "القائد الأعلى";
@@ -11162,56 +11198,194 @@ function isVersionOutdated(currentVer, latestVer) {
     return false;
 }
 
-async function checkLiveUpdateForChild() {
-    const banner = document.getElementById('app-update-banner');
-    const verSpan = document.getElementById('app-update-ver');
-    const closeBtn = document.getElementById('close-update-banner-btn');
-    if (!banner || !verSpan) return;
+const FORCE_UPDATE_CHECK_INTERVAL_MS = 5 * 60 * 1000;
+const APK_NOT_READY_MSG = "ملف النسخة الجديدة مش جاهز على الرابط ده. استنى البناء يخلص أو صحّح الرابط.";
+let forceUpdateIntervalId = null;
+let forceUpdateInFlight = false;
+let forceUpdateLoginMode = false;
+let forceUpdateTarget = { version: "", isPreview: false };
 
-    let data = null;
-    try {
-        data = await getSiteConfigCached(SITE_CONFIG_CACHE_TTL_MS);
-    } catch {
+function isForceUpdateVisible() {
+    const overlay = document.getElementById('force-update-overlay');
+    return Boolean(overlay && overlay.style.display === 'flex');
+}
+
+function showForceUpdateOverlay() {
+    const overlay = document.getElementById('force-update-overlay');
+    if (overlay) overlay.style.display = 'flex';
+}
+
+function hideForceUpdateOverlay() {
+    const overlay = document.getElementById('force-update-overlay');
+    if (overlay) overlay.style.display = 'none';
+}
+
+function shakeForceUpdateCard() {
+    triggerHaptic('envelopeShake', true);
+    const card = document.getElementById('force-update-card');
+    if (!card) return;
+    card.classList.remove('env-attention-shake');
+    void card.offsetWidth;
+    card.classList.add('env-attention-shake');
+}
+
+async function handleForceUpdateAction() {
+    const btn = document.getElementById('force-update-action-btn');
+    if (btn && btn.disabled) return;
+    if (isCapacitorNativeApp()) {
+        const basePortal = getPublicPortalUrl(forceUpdateTarget.isPreview);
+        const sep = basePortal.includes('?') ? '&' : '?';
+        const url = `${basePortal}${sep}v=${encodeURIComponent(forceUpdateTarget.version || APP_VERSION)}`;
+        const link = document.createElement('a');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
         return;
     }
-    if (!data) return;
-
-    const liveVer = (data && data.liveVersion) ? String(data.liveVersion).trim() : "";
-    const liveUrl = (data && data.liveApkUrl) ? String(data.liveApkUrl).trim() : "";
-
-    // الشرط المطلوب:
-    // لو الطفل على أحدث نسخة (أو أعلى منها): تختفي التاب فوراً
-    // لو نزل تعديل جديد برقم إصدار أحدث من نسخة الطفل الحالية: تظهر التاب فوراً
-    const needsUpdate = liveVer && liveUrl && isVersionOutdated(APP_VERSION, liveVer);
-
-    if (needsUpdate) {
-        let dismissedVer = "";
-        try { dismissedVer = localStorage.getItem('shine_dismissed_update') || ""; } catch {}
-
-        if (dismissedVer === liveVer) {
-            banner.style.display = 'none';
-        } else {
-            verSpan.innerText = liveVer;
-            const appUpdateLink = document.getElementById('app-update-link');
-            if (appUpdateLink) {
-                const basePortal = getPublicPortalUrl(false);
-                appUpdateLink.href = `${basePortal}?v=${encodeURIComponent(liveVer)}`;
-            }
-            banner.style.display = 'flex';
-        }
-    } else {
-        banner.style.display = 'none';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerText = 'جاري التحديث...';
     }
+    try {
+        if ('caches' in window && typeof caches.keys === 'function') {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(k => caches.delete(k).catch(() => false)));
+        }
+        if ('serviceWorker' in navigator && typeof navigator.serviceWorker.getRegistrations === 'function') {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(regs.map(r => r.update().catch(() => {}).then(() => r.unregister().catch(() => false))));
+        }
+        try { localStorage.removeItem(SITE_CONFIG_CACHE_KEY); } catch {}
+    } catch {}
+    window.location.reload();
+}
 
-    if (closeBtn && !closeBtn.dataset.bound) {
-        closeBtn.dataset.bound = "1";
-        closeBtn.addEventListener('click', () => {
-            banner.style.display = 'none';
-            if (liveVer) {
-                try { localStorage.setItem('shine_dismissed_update', liveVer); } catch {}
-            }
+function bindForceUpdateButton() {
+    const btn = document.getElementById('force-update-action-btn');
+    if (btn && btn.dataset.bound !== "1") {
+        btn.dataset.bound = "1";
+        btn.addEventListener('click', handleForceUpdateAction);
+    }
+    const loginLink = document.getElementById('force-update-login-link');
+    if (loginLink && loginLink.dataset.bound !== "1") {
+        loginLink.dataset.bound = "1";
+        loginLink.addEventListener('click', () => {
+            forceUpdateLoginMode = true;
+            hideForceUpdateOverlay();
+            showSection('login');
+            const userInput = document.getElementById('login-username');
+            if (userInput) setTimeout(() => userInput.focus(), 80);
         });
     }
+}
+
+async function checkMandatoryUpdate(forceOverride = false) {
+    const overlay = document.getElementById('force-update-overlay');
+    const verEl = document.getElementById('force-update-version');
+    const notesEl = document.getElementById('force-update-notes');
+    if (!overlay || !verEl) return false;
+
+    bindForceUpdateButton();
+
+    if (currentUserRole === 'super') {
+        forceUpdateLoginMode = false;
+        hideForceUpdateOverlay();
+        return false;
+    }
+
+    if (!forceOverride && forceUpdateLoginMode && !currentUserRole) {
+        return false;
+    }
+
+    if (forceUpdateInFlight) return isForceUpdateVisible();
+    forceUpdateInFlight = true;
+    try {
+        let data = null;
+        try {
+            const siteSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
+            if (!siteSnap.exists()) {
+                hideForceUpdateOverlay();
+                return false;
+            }
+            const s = siteSnap.data() || {};
+            data = {
+                tagline: s.tagline || "",
+                description: s.description || "",
+                liveVersion: s.liveVersion || "",
+                liveApkUrl: s.liveApkUrl || "",
+                liveReleaseNotes: s.liveReleaseNotes || "",
+                liveUpdatedAt: s.liveUpdatedAt || "",
+                draftVersion: s.draftVersion || "",
+                draftApkUrl: s.draftApkUrl || "",
+                draftReleaseNotes: s.draftReleaseNotes || "",
+                draftUpdatedAt: s.draftUpdatedAt || "",
+                apiBaseUrl: s.apiBaseUrl || ""
+            };
+            const apiBaseVal = normalizeApiBaseUrl(data.apiBaseUrl);
+            if (apiBaseVal) {
+                cachedSiteApiBaseUrl = apiBaseVal;
+                try { localStorage.setItem('shine_api_base_url', apiBaseVal); } catch {}
+            }
+            try { localStorage.setItem(SITE_CONFIG_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch {}
+        } catch {
+            // أوفلاين أو تعذّر قراءة الإصدار المنشور: لا تحبس المستخدم
+            return false;
+        }
+
+        if (currentUserRole === 'super') {
+            forceUpdateLoginMode = false;
+            hideForceUpdateOverlay();
+            return false;
+        }
+
+        const isLeader = currentUserRole === 'leader';
+        const targetVer = String(isLeader ? data.draftVersion : data.liveVersion || "").trim();
+        const targetUrl = String(isLeader ? data.draftApkUrl : data.liveApkUrl || "").trim();
+        const targetNotes = String(isLeader ? data.draftReleaseNotes : data.liveReleaseNotes || "").trim();
+        const needsUpdate = Boolean(
+            targetVer &&
+            targetUrl &&
+            isValidApkInputUrl(targetUrl) &&
+            isVersionOutdated(APP_VERSION, targetVer)
+        );
+
+        if (needsUpdate) {
+            forceUpdateTarget = { version: targetVer, isPreview: isLeader };
+            verEl.innerText = targetVer;
+            if (notesEl) {
+                if (targetNotes) {
+                    notesEl.innerText = targetNotes;
+                    notesEl.style.display = 'block';
+                } else {
+                    notesEl.innerText = '';
+                    notesEl.style.display = 'none';
+                }
+            }
+            const btn = document.getElementById('force-update-action-btn');
+            if (btn) {
+                btn.disabled = false;
+                btn.innerText = 'نزّل التحديث';
+            }
+            showForceUpdateOverlay();
+            return true;
+        } else {
+            hideForceUpdateOverlay();
+            return false;
+        }
+    } finally {
+        forceUpdateInFlight = false;
+    }
+}
+
+function startForceUpdateInterval() {
+    if (forceUpdateIntervalId) return;
+    forceUpdateIntervalId = setInterval(() => {
+        if (document.hidden || currentUserRole === 'super') return;
+        checkMandatoryUpdate();
+    }, FORCE_UPDATE_CHECK_INTERVAL_MS);
 }
 
 function getPublicPortalUrl(isPreview = false) {
@@ -11228,7 +11402,6 @@ function getPublicPortalUrl(isPreview = false) {
 function initPortalLinks() {
     const liveLink = document.getElementById('open-live-site-btn');
     const previewLink = document.getElementById('open-preview-site-btn');
-    const appUpdateLink = document.getElementById('app-update-link');
     const copyLiveBtn = document.getElementById('copy-live-link-btn');
     const copyPreviewBtn = document.getElementById('copy-preview-link-btn');
 
@@ -11237,7 +11410,6 @@ function initPortalLinks() {
 
     if (liveLink) liveLink.href = liveUrl;
     if (previewLink) previewLink.href = previewUrl;
-    if (appUpdateLink) appUpdateLink.href = liveUrl;
 
     const handleCopy = async (btn, url) => {
         try {
@@ -11324,11 +11496,12 @@ function isValidApkInputUrl(raw) {
 async function loadSiteConfigForAdmin() {
     const taglineEl = document.getElementById('site-tagline-input');
     const descEl = document.getElementById('site-desc-input');
-    const verEl = document.getElementById('site-apk-version-input');
+    const autoVerEl = document.getElementById('admin-auto-version-value');
     const urlEl = document.getElementById('site-apk-url-input');
     const notesEl = document.getElementById('site-apk-notes-input');
     const apiBaseEl = document.getElementById('site-api-base-input');
-    if (!taglineEl || !descEl || !verEl || !urlEl || !notesEl) return;
+    if (autoVerEl) autoVerEl.innerText = APP_VERSION;
+    if (!taglineEl || !descEl || !urlEl || !notesEl) return;
 
     try {
         const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
@@ -11336,7 +11509,6 @@ async function loadSiteConfigForAdmin() {
             const data = snap.data();
             taglineEl.value = data.tagline || "";
             descEl.value = data.description || "";
-            verEl.value = data.draftVersion || data.liveVersion || data.apkVersion || APP_VERSION;
             urlEl.value = data.draftApkUrl || data.liveApkUrl || data.apkUrl || "";
             notesEl.value = data.draftReleaseNotes || data.liveReleaseNotes || data.releaseNotes || "";
             if (apiBaseEl) {
@@ -11379,10 +11551,8 @@ if (fetchGhReleaseBtn) {
             if (!apkAsset || !apkAsset.browser_download_url) {
                 return alert("تم العثور على Release، لكن ملف الـ APK لم يُرفع داخله بعد (انتظر اكتمال الـ Action).");
             }
-            const verEl = document.getElementById('site-apk-version-input');
             const urlEl = document.getElementById('site-apk-url-input');
             const notesEl = document.getElementById('site-apk-notes-input');
-            if (rel.tag_name && verEl) verEl.value = rel.tag_name;
             if (urlEl) urlEl.value = apkAsset.browser_download_url;
             if (notesEl && rel.body) {
                 const alreadyFetchedThisTag = notesEl.dataset.fetchedTag === (rel.tag_name || "");
@@ -11391,7 +11561,7 @@ if (fetchGhReleaseBtn) {
                 }
                 notesEl.dataset.fetchedTag = rel.tag_name || "";
             }
-            alert(`تم جلب رابط آخر APK بنجاح (${rel.tag_name || "إصدار جديد"}) وملاحظات التحديث! تقدر تجربه أو تنشره للشباب.`);
+            alert(`تم جلب رابط آخر APK بنجاح (${rel.tag_name || "إصدار جديد"}) وملاحظات التحديث! عند الحفظ أو النشر سيتسجّل الإصدار الحالي تلقائياً (${APP_VERSION}).`);
         } catch (e) {
             alert("تعذر جلب التحديث من GitHub: " + (e.message || e));
         } finally {
@@ -11400,34 +11570,139 @@ if (fetchGhReleaseBtn) {
     });
 }
 
+async function checkApkUrlReachable(rawUrl) {
+    const clean = String(rawUrl || '').trim();
+    if (!clean || !isValidApkInputUrl(clean)) return false;
+
+    let resolvedUrl = clean;
+    try {
+        resolvedUrl = new URL(clean, window.location.href).href;
+    } catch {
+        return false;
+    }
+
+    const fetchWithTimeout = async (url, options = {}) => {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
+        try {
+            return await fetch(url, {
+                cache: 'no-store',
+                redirect: 'follow',
+                ...options,
+                signal: controller ? controller.signal : undefined
+            });
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    };
+
+    try {
+        const headRes = await fetchWithTimeout(resolvedUrl, { method: 'HEAD' });
+        if (headRes.ok) return true;
+        if (headRes.status === 405 || headRes.status === 403 || headRes.status === 501) {
+            const getRes = await fetchWithTimeout(resolvedUrl, {
+                method: 'GET',
+                headers: { Range: 'bytes=0-0' }
+            });
+            try { getRes.body?.cancel?.(); } catch {}
+            return getRes.ok || getRes.status === 206;
+        }
+        return false;
+    } catch {
+        // محاولة بديلة عبر GET خفيف
+        try {
+            const getRes = await fetchWithTimeout(resolvedUrl, {
+                method: 'GET',
+                headers: { Range: 'bytes=0-0' }
+            });
+            try { getRes.body?.cancel?.(); } catch {}
+            if (getRes.ok || getRes.status === 206) return true;
+            return false;
+        } catch {
+            // احتياطي لروابط GitHub Releases لو CORS منع الفحص المباشر
+            const ghMatch = resolvedUrl.match(/^https:\/\/github\.com\/([^\/]+)\/([^\/]+)\/releases\/download\/([^\/]+)\/([^?#]+)/i);
+            if (ghMatch) {
+                try {
+                    const [, owner, repo, rawTag, rawFile] = ghMatch;
+                    const tag = decodeURIComponent(rawTag);
+                    const fileName = decodeURIComponent(rawFile).toLowerCase();
+                    const apiRes = await fetchWithTimeout(
+                        `https://api.github.com/repos/${owner}/${repo}/releases/tags/${encodeURIComponent(tag)}`,
+                        { method: 'GET', headers: { Accept: 'application/vnd.github+json' } }
+                    );
+                    if (!apiRes.ok) return false;
+                    const rel = await apiRes.json();
+                    const assets = Array.isArray(rel?.assets) ? rel.assets : [];
+                    return assets.some(a =>
+                        String(a?.name || '').toLowerCase() === fileName &&
+                        (!a?.state || a.state === 'uploaded') &&
+                        Number(a?.size || 0) > 0
+                    );
+                } catch {
+                    return false;
+                }
+            }
+            return false;
+        }
+    }
+}
+
+async function confirmVersionNotDowngrade(targetVersion, mode) {
+    try {
+        const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
+        if (!snap.exists()) return true;
+        const s = snap.data() || {};
+        const prevVer = String(
+            mode === 'live'
+                ? (s.liveVersion || s.apkVersion || '')
+                : (s.draftVersion || s.liveVersion || s.apkVersion || '')
+        ).trim();
+        if (prevVer && !isVersionOutdated(prevVer, targetVersion)) {
+            const label = mode === 'live' ? 'المنشور للشباب' : 'المحفوظ للتجربة';
+            return await shineConfirm(
+                `رقم الإصدار الحالي (${targetVersion}) مش أحدث من الإصدار ${label} حالياً (${prevVer}). متأكد إنك عايز تكمل؟`,
+                { confirmText: 'متابعة', cancelText: 'إلغاء' }
+            );
+        }
+    } catch {}
+    return true;
+}
+
 const saveSiteConfigBtn = document.getElementById('save-site-config-btn');
 if (saveSiteConfigBtn) {
     saveSiteConfigBtn.addEventListener('click', async () => {
         if (saveSiteConfigBtn.disabled) return;
         const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
         const description = (document.getElementById('site-desc-input')?.value || "").trim();
-        const draftVersion = (document.getElementById('site-apk-version-input')?.value || "").trim();
+        const draftVersion = APP_VERSION;
         const draftApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
         const draftReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
         const rawApiBase = (document.getElementById('site-api-base-input')?.value || "").trim();
         const apiBaseUrl = normalizeApiBaseUrl(rawApiBase);
 
-        if (!isValidApkInputUrl(draftApkUrl)) {
-            return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
+        if (!draftApkUrl || !isValidApkInputUrl(draftApkUrl)) {
+            return alert(APK_NOT_READY_MSG);
         }
         if (rawApiBase && !apiBaseUrl) {
             return alert("رابط خادم الـ Push يجب أن يبدأ بـ https:// أو http://");
         }
 
-        setButtonLoading(saveSiteConfigBtn, true, "جاري الحفظ للتجربة...");
+        setButtonLoading(saveSiteConfigBtn, true, "جاري فحص ملف النسخة...");
         try {
+            const reachable = await checkApkUrlReachable(draftApkUrl);
+            if (!reachable) {
+                return alert(APK_NOT_READY_MSG);
+            }
+            const proceed = await confirmVersionNotDowngrade(draftVersion, 'draft');
+            if (!proceed) return;
+
             await setDoc(doc(db, "Settings", "SiteConfig"), {
                 tagline,
                 description,
-                draftVersion: draftVersion || APP_VERSION,
+                draftVersion,
                 draftApkUrl,
                 draftReleaseNotes,
-                draftReleaseNotesVersion: draftVersion || APP_VERSION,
+                draftReleaseNotesVersion: draftVersion,
                 apiBaseUrl,
                 draftUpdatedAt: new Date().toISOString()
             }, { merge: true });
@@ -11437,7 +11712,7 @@ if (saveSiteConfigBtn) {
                 else localStorage.removeItem('shine_api_base_url');
                 localStorage.removeItem('shine_site_config_cache');
             } catch {}
-            alert("تم حفظ البيانات في وضع التجربة للقادة فقط! الشباب لن يروا هذا التحديث إلا بعد الضغط على (اعتماد ونشر لكل الشباب).");
+            alert(`تم حفظ الإصدار ${draftVersion} في وضع التجربة للقادة فقط! الشباب لن يروا هذا التحديث إلا بعد الضغط على (اعتماد ونشر لكل الشباب).`);
         } catch (e) {
             alert("خطأ أثناء الحفظ: " + e.message);
         } finally {
@@ -11453,24 +11728,36 @@ if (publishLiveReleaseBtn) {
         if (publishLiveReleaseBtn.disabled) return;
         const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
         const description = (document.getElementById('site-desc-input')?.value || "").trim();
-        const liveVersion = (document.getElementById('site-apk-version-input')?.value || "").trim() || APP_VERSION;
+        const liveVersion = APP_VERSION;
         const liveApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
         const liveReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
         const rawApiBase = (document.getElementById('site-api-base-input')?.value || "").trim();
         const apiBaseUrl = normalizeApiBaseUrl(rawApiBase);
 
-        if (!liveApkUrl) {
-            return alert("من فضلك ضع رابط ملف الـ APK (أو اضغط جلب آخر APK من GitHub) قبل النشر للشباب.");
-        }
-        if (!isValidApkInputUrl(liveApkUrl)) {
-            return alert("من فضلك اكتب رابط APK صحيح يبدأ بـ https:// أو ./shine.apk");
+        if (!liveApkUrl || !isValidApkInputUrl(liveApkUrl)) {
+            return alert(APK_NOT_READY_MSG);
         }
         if (rawApiBase && !apiBaseUrl) {
             return alert("رابط خادم الـ Push يجب أن يبدأ بـ https:// أو http://");
         }
 
-        if (publishLiveReleaseBtn.dataset.armed !== "1") {
+        if (publishLiveReleaseBtn.dataset.armed !== "1" || publishLiveReleaseBtn.dataset.armedUrl !== liveApkUrl) {
+            setButtonLoading(publishLiveReleaseBtn, true, "جاري فحص ملف النسخة...");
+            let reachable = false;
+            let proceed = false;
+            try {
+                reachable = await checkApkUrlReachable(liveApkUrl);
+                if (!reachable) {
+                    return alert(APK_NOT_READY_MSG);
+                }
+                proceed = await confirmVersionNotDowngrade(liveVersion, 'live');
+                if (!proceed) return;
+            } finally {
+                setButtonLoading(publishLiveReleaseBtn, false);
+            }
+
             publishLiveReleaseBtn.dataset.armed = "1";
+            publishLiveReleaseBtn.dataset.armedUrl = liveApkUrl;
             publishLiveReleaseBtn.dataset.origArmHtml = publishLiveReleaseBtn.innerHTML;
             delete publishLiveReleaseBtn.dataset.origHtml;
             publishLiveReleaseBtn.innerHTML = `${shineIcon('rocket')} اضغط مرة تانية للتأكيد: نشر ${escapeHtml(liveVersion)} لكل الشباب الآن`;
@@ -11478,6 +11765,7 @@ if (publishLiveReleaseBtn) {
             clearTimeout(publishArmedTimer);
             publishArmedTimer = setTimeout(() => {
                 publishLiveReleaseBtn.dataset.armed = "0";
+                delete publishLiveReleaseBtn.dataset.armedUrl;
                 publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml || `${shineIcon('rocket')} اعتماد ونشر هذا الإصدار لكل الشباب الآن`;
                 publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
             }, 5000);
@@ -12475,9 +12763,20 @@ document.addEventListener('scroll', () => clearAllPressedStates(false), { captur
 window.addEventListener('blur', () => clearAllPressedStates(true));
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearAllPressedStates(true);
+    else checkMandatoryUpdate();
 });
 document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (isForceUpdateVisible()) {
+        shakeForceUpdateCard();
+        return;
+    }
+    if (forceUpdateLoginMode && !currentUserRole) {
+        forceUpdateLoginMode = false;
+        showForceUpdateOverlay();
+        shakeForceUpdateCard();
+        return;
+    }
     const proofLb = document.getElementById('proof-lightbox');
     if (proofLb && proofLb.style.display === 'flex') { closeProofImageLightbox(); return; }
     if (customAlertModal && customAlertModal.style.display === 'flex') {
@@ -12533,7 +12832,20 @@ document.addEventListener('keydown', (e) => {
 // معالجة زر الرجوع الفعلي في الأندرويد لحماية نافذة التذكير الإلزامية ونقاط التنقل والخروج
 if (window.Capacitor?.Plugins?.App?.addListener) {
     try {
+        window.Capacitor.Plugins.App.addListener('appStateChange', (state) => {
+            if (state?.isActive) checkMandatoryUpdate();
+        });
         window.Capacitor.Plugins.App.addListener('backButton', () => {
+            if (isForceUpdateVisible()) {
+                shakeForceUpdateCard();
+                return;
+            }
+            if (forceUpdateLoginMode && !currentUserRole) {
+                forceUpdateLoginMode = false;
+                showForceUpdateOverlay();
+                shakeForceUpdateCard();
+                return;
+            }
             if (document.getElementById('leader-section')?.classList.contains('layout-edit') || document.getElementById('super-admin-section')?.classList.contains('layout-edit')) { endLayoutEdit(); return; }
             const proofLb = document.getElementById('proof-lightbox');
             if (proofLb && proofLb.style.display === 'flex') { closeProofImageLightbox(); return; }
@@ -12615,4 +12927,8 @@ bindScrollMemoryListeners();
 initPortalLinks();
 const verTagEl = document.getElementById('app-version-tag');
 if (verTagEl) verTagEl.innerText = "الإصدار " + APP_VERSION;
+const autoVerTagEl = document.getElementById('admin-auto-version-value');
+if (autoVerTagEl) autoVerTagEl.innerText = APP_VERSION;
+checkMandatoryUpdate();
+startForceUpdateInterval();
 

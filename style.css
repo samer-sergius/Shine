@@ -1479,9 +1479,137 @@ body.anim-off .pop-feedback {
     animation: none !important;
 }
 
-#app-update-banner {
-    background: linear-gradient(135deg, rgba(78, 131, 105, 0.24), rgba(198, 166, 107, 0.18));
-    border: 1px solid rgba(198, 166, 107, 0.5);
+#force-update-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000 !important;
+    background: var(--bg-gradient);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: max(24px, env(safe-area-inset-top, 24px)) 20px max(24px, env(safe-area-inset-bottom, 24px));
+    box-sizing: border-box;
+    backdrop-filter: blur(10px);
+}
+#force-update-card {
+    width: 100%;
+    max-width: 390px;
+    background: var(--surface-modal);
+    border: 1.5px solid rgba(198, 166, 107, 0.5);
+    border-radius: 26px;
+    padding: 30px 24px 26px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    box-sizing: border-box;
+}
+.force-update-icon {
+    width: 70px;
+    height: 70px;
+    border-radius: 22px;
+    background: linear-gradient(135deg, rgba(198, 166, 107, 0.24), rgba(78, 131, 105, 0.24));
+    border: 1.5px solid rgba(198, 166, 107, 0.55);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--xmas-gold-text);
+    font-size: 32px;
+    box-shadow: 0 10px 26px rgba(198, 166, 107, 0.18);
+}
+.force-update-icon .shine-ico {
+    width: 34px;
+    height: 34px;
+}
+#force-update-title {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text-main);
+    line-height: 1.35;
+}
+#force-update-version {
+    display: inline-block;
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--xmas-gold-text);
+    background: rgba(198, 166, 107, 0.14);
+    border: 1px solid rgba(198, 166, 107, 0.4);
+    padding: 6px 14px;
+    border-radius: 10px;
+    letter-spacing: 0.4px;
+}
+#force-update-notes {
+    width: 100%;
+    max-height: 180px;
+    overflow-y: auto;
+    box-sizing: border-box;
+    text-align: right;
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text-muted);
+    background: var(--surface-card);
+    border: 1px solid var(--border-subtle);
+    border-radius: 14px;
+    padding: 12px 14px;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+#force-update-action-btn {
+    width: 100%;
+    margin-top: 6px;
+    padding: 14px 18px;
+    border: none;
+    border-radius: 14px;
+    background: var(--xmas-gold);
+    color: #0e2b22;
+    font-size: 16px;
+    font-weight: 800;
+    font-family: inherit;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(198, 166, 107, 0.28);
+    transition: transform 0.15s ease, opacity 0.15s ease;
+}
+#force-update-action-btn:active {
+    transform: scale(0.98);
+}
+#force-update-action-btn:disabled {
+    opacity: 0.72;
+    cursor: wait;
+}
+html.light-theme #force-update-card {
+    border: 3.5px solid transparent;
+    background-image: var(--surface-modal), var(--candy-stripes-lg);
+    background-origin: padding-box, border-box;
+    background-clip: padding-box, border-box;
+    box-shadow: 0 22px 52px rgba(37, 74, 60, 0.24);
+}
+html.light-theme #force-update-action-btn {
+    background: var(--xmas-green);
+    color: #f4efe2;
+    box-shadow: 0 10px 22px rgba(37, 74, 60, 0.25);
+}
+#force-update-login-link {
+    background: transparent;
+    border: none;
+    color: var(--text-soft);
+    font-size: 12px;
+    font-weight: 500;
+    font-family: inherit;
+    padding: 4px 10px;
+    margin-top: 2px;
+    cursor: pointer;
+    opacity: 0.78;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    transition: opacity 0.15s ease, color 0.15s ease;
+}
+#force-update-login-link:hover,
+#force-update-login-link:active {
+    opacity: 1;
+    color: var(--text-muted);
 }
 .prefs-test-secondary-btn {
     margin-top: 10px;
@@ -1573,7 +1701,6 @@ html.light-theme .fullpage-modal-header {
     background-clip: padding-box, border-box;
 }
 
-html.light-theme #app-update-banner,
 html.light-theme #admin-pin-area,
 html.light-theme .leader-card,
 html.light-theme .admin-section,
