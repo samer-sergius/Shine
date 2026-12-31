@@ -795,7 +795,7 @@ html.light-theme #my-inventory-btn {
     #back-to-app:hover, #submit-task-btn:hover { background: #c6a66b; }
 }
 
-#task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal, #picker-modal, #custom-alert-modal, #preferences-modal, #envelope-popup-modal, #step-up-2fa-modal {
+#task-modal, #notif-modal, #env-modal, #store-modal, #leaderboard-modal, #team-zone-modal, #my-inventory-modal, #team-inventory-modal, #leader-notif-modal, #child-profile-modal, #picker-modal, #custom-alert-modal, #preferences-modal, #envelope-popup-modal, #step-up-2fa-modal, #admin-leader-devices-modal {
     display: none;
     position: fixed;
     top: 0;
@@ -2905,3 +2905,235 @@ body.layout-dragging-active { overflow: hidden; touch-action: none; }
     .header-icons { gap: 5px; }
     .header-icons .icon-btn { min-width: 40px; min-height: 40px; padding: 6px 8px; }
 }
+
+/* ===== REY / LUMIO stacked currency display ===== */
+.store-currency-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    vertical-align: middle;
+}
+.currency-pair {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.05;
+    vertical-align: middle;
+}
+.currency-pair .currency-en {
+    font-family: 'Montserrat', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+}
+.currency-pair .currency-ar {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-muted);
+}
+
+/* ===== In-app daily reminder bottom-sheet time picker ===== */
+.day-time-row-clickable {
+    cursor: pointer;
+}
+.day-time-row-clickable:active {
+    transform: scale(0.99);
+}
+.day-time-display-btn {
+    min-width: 112px;
+    min-height: 40px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border-input);
+    background: var(--surface-input);
+    color: var(--text-main);
+    font-family: 'Alexandria', system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+.day-time-row.filled .day-time-display-btn {
+    border-color: rgba(78, 131, 105, 0.65);
+    color: var(--xmas-gold-text);
+}
+
+#shine-time-picker-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10500;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    background: rgba(4, 18, 13, 0.74);
+    backdrop-filter: blur(6px);
+    padding: 0;
+    box-sizing: border-box;
+}
+.shine-tp-sheet {
+    width: 100%;
+    max-width: 440px;
+    background: var(--surface-modal);
+    color: var(--text-main);
+    border-top: 1px solid var(--xmas-gold);
+    border-radius: 22px 22px 0 0;
+    padding: 14px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.45);
+    box-sizing: border-box;
+    font-family: 'Alexandria', system-ui, sans-serif;
+}
+.shine-tp-handle {
+    width: 40px;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--border-subtle);
+    margin: 0 auto 10px;
+}
+.shine-tp-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+.shine-tp-title {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 800;
+    color: var(--xmas-gold-text);
+}
+.shine-tp-preview {
+    font-size: 14px;
+    font-weight: 800;
+    color: var(--xmas-sky);
+    direction: ltr;
+}
+.shine-tp-labels {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.85fr;
+    gap: 8px;
+    margin-bottom: 6px;
+    text-align: center;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+}
+.shine-tp-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.85fr;
+    gap: 8px;
+    align-items: stretch;
+    margin-bottom: 14px;
+}
+.shine-tp-col {
+    max-height: 204px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    scrollbar-width: thin;
+}
+.shine-tp-ampm {
+    justify-content: center;
+    gap: 8px;
+}
+.shine-tp-item {
+    min-height: 36px;
+    padding: 6px 8px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-main);
+    font-family: 'Alexandria', system-ui, sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.shine-tp-item.active {
+    background: var(--xmas-green);
+    border-color: var(--xmas-gold);
+    color: #f4efe2;
+}
+.shine-tp-actions {
+    display: flex;
+    gap: 8px;
+}
+.shine-tp-actions button {
+    flex: 1;
+    min-height: 44px;
+    border-radius: 12px;
+    font-family: 'Alexandria', system-ui, sans-serif;
+    font-size: 13.5px;
+    font-weight: 800;
+    cursor: pointer;
+    border: 1px solid var(--border-subtle);
+    margin: 0;
+}
+.shine-tp-confirm {
+    background: var(--xmas-gold);
+    color: #0b211b;
+    border-color: var(--xmas-gold);
+}
+.shine-tp-cancel {
+    background: var(--btn-secondary-bg);
+    color: var(--btn-secondary-text);
+}
+
+/* ===== Multi-device management list (Super Admin) ===== */
+.admin-devices-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 6px;
+}
+.admin-device-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
+    font-size: 11.5px;
+}
+.admin-device-row.disabled {
+    border-color: rgba(229, 149, 121, 0.5);
+    opacity: 0.9;
+}
+.admin-device-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    text-align: right;
+}
+.admin-device-name {
+    font-weight: 800;
+    color: var(--text-main);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.admin-device-sub {
+    font-size: 10.5px;
+    color: var(--text-soft);
+}
+.admin-device-toggle-btn {
+    width: auto;
+    margin: 0;
+    padding: 5px 10px;
+    border-radius: 7px;
+    border: none;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    flex: 0 0 auto;
+    color: #f4efe2;
+}
+

@@ -1,5 +1,5 @@
 // SHINE Service Worker for Web Notifications & Static Shell Only
-const SHELL_CACHE = 'shine-shell-v19';
+const SHELL_CACHE = 'shine-shell-v25';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -56,7 +56,10 @@ const SHELL_ALLOWLIST = new Set([
   '/index.html',
   '/style.css',
   '/app.js',
+  '/manifest.json',
+  '/icon-192.png',
   '/icon-512.png',
+  '/icon-maskable-512.png',
   '/download.html'
 ]);
 

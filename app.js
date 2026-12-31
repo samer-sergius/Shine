@@ -1,6 +1,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, getFirestore, persistentLocalCache, persistentSingleTabManager, collection, getDocs, getDoc, addDoc, doc, updateDoc, increment, deleteDoc, query, where, writeBatch, arrayUnion, setDoc, onSnapshot, enableNetwork, limit, orderBy, getCountFromServer } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 import { getAuth, signInWithCustomToken, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { getMessaging, getToken, onMessage } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging.js";
 
 const DEFAULT_FIREBASE_CONFIG = {
     apiKey: "AIzaSyCPEMHuhGLlIu-cFY8rbLRdni58dZcSjik",
@@ -12,6 +13,7 @@ const DEFAULT_FIREBASE_CONFIG = {
 };
 
 const DEFAULT_API_BASE_URL = 'https://shine-api.samersergius.workers.dev';
+const LEADERBOARD_ENABLED = false;
 let cachedPublicConfig = null;
 let cachedSiteApiBaseUrl = '';
 try { cachedSiteApiBaseUrl = normalizeApiBaseUrl(localStorage.getItem('shine_api_base_url') || ''); } catch {}
@@ -54,7 +56,8 @@ async function fetchPublicRuntimeConfig(timeoutMs = 1500) {
         const raw = localStorage.getItem(PUBLIC_CFG_CACHE_KEY);
         if (raw) {
             const parsed = JSON.parse(raw);
-            if (parsed && parsed.ts && parsed.data && parsed.data.ok && (Date.now() - parsed.ts < PUBLIC_CFG_CACHE_TTL_MS)) {
+            const missingVapidKey = parsed?.data?.vapidKeyConfigured === true && !parsed?.data?.vapidKey;
+            if (parsed && parsed.ts && parsed.data && parsed.data.ok && !missingVapidKey && (Date.now() - parsed.ts < PUBLIC_CFG_CACHE_TTL_MS)) {
                 cachedPublicConfig = parsed.data;
                 if (!cachedSiteApiBaseUrl) {
                     cachedSiteApiBaseUrl = DEFAULT_API_BASE_URL;
@@ -3614,9 +3617,19 @@ async function verifyAndBindChildDevice() {
         method: 'POST',
         body: { deviceId: myDeviceId, deviceLabel: myDeviceLabel }
     });
+    if (res.status === 403 && res.data?.deviceDisabled) {
+        return {
+            allowed: false,
+            deviceDisabled: true,
+            oldDeviceLabel: res.data.oldDeviceLabel || 'جهاز موقوف',
+            myDeviceId: res.data.myDeviceId || myDeviceId,
+            myDeviceLabel: res.data.myDeviceLabel || myDeviceLabel
+        };
+    }
     if (res.status === 403 && res.data?.deviceLocked) {
         return {
             allowed: false,
+            maxDevicesReached: Boolean(res.data.maxDevicesReached),
             oldDeviceLabel: res.data.oldDeviceLabel || 'جهاز مسجل مسبقاً',
             myDeviceId: res.data.myDeviceId || myDeviceId,
             myDeviceLabel: res.data.myDeviceLabel || myDeviceLabel
@@ -3632,6 +3645,9 @@ async function showDeviceLockModal(ctx) {
     pendingLockContext = ctx;
     const modal = document.getElementById('device-lock-modal');
     if (!modal) return;
+    const pillEl = document.getElementById('lock-modal-pill');
+    const titleEl = document.getElementById('lock-modal-title');
+    const msgEl = document.getElementById('lock-modal-message');
     const nameEl = document.getElementById('lock-child-name');
     const oldEl = document.getElementById('lock-old-device-label');
     const newEl = document.getElementById('lock-new-device-label');
@@ -3639,14 +3655,30 @@ async function showDeviceLockModal(ctx) {
     const statusEl = document.getElementById('lock-request-status');
     const submitBtn = document.getElementById('lock-request-submit-btn');
 
+    if (ctx.deviceDisabled) {
+        if (pillEl) pillEl.innerHTML = `${shineIcon('lock')} الجهاز موقوف`;
+        if (titleEl) titleEl.innerText = 'تم إيقاف هذا الجهاز';
+        if (msgEl) msgEl.innerText = 'الجهاز ده موقوف من القائد الأعلى، كلّم القائد الأعلى عشان يفعّله لك تاني أو يعرفك سبب الإيقاف.';
+    } else {
+        if (pillEl) pillEl.innerHTML = `${shineIcon('lock')} تم الوصول للحد الأقصى`;
+        if (titleEl) titleEl.innerText = 'وصلت لأقصى عدد أجهزة';
+        if (msgEl) msgEl.innerText = 'الحساب وصل لأقصى عدد أجهزة مسموح (٥ أجهزة). لازم تطلب من القائد الأعلى يفكلك جهاز قبل ما تدخل من جهاز جديد.';
+    }
+
     if (nameEl) nameEl.innerText = ctx.childName || 'بطل SHINE';
     if (oldEl) oldEl.innerText = ctx.oldDeviceLabel || 'جهاز آخر';
     if (newEl) newEl.innerText = `${ctx.myDeviceLabel} (${String(ctx.myDeviceId || '').slice(0, 10)}...)`;
-    if (reasonEl) reasonEl.value = '';
-    if (statusEl) { statusEl.style.display = 'none'; statusEl.innerText = ''; }
+    if (reasonEl) {
+        reasonEl.value = '';
+        reasonEl.style.display = ctx.deviceDisabled ? 'none' : '';
+    }
+    if (statusEl) {
+        statusEl.style.display = 'none';
+        statusEl.innerText = '';
+    }
     if (submitBtn) {
         setButtonLoading(submitBtn, false);
-        submitBtn.style.display = 'block';
+        submitBtn.style.display = ctx.deviceDisabled ? 'none' : 'block';
     }
 
     showShineModal(modal);
@@ -3813,13 +3845,178 @@ function highlightMissingDayRows(containerEl) {
     }
 }
 
+let activeShineTimePickerCleanup = null;
+
+function parseTime24To12(timeStr) {
+    if (!isValidTimeStr(timeStr)) return { hour12: 8, minute: 0, period: 'PM' };
+    const [hRaw, mRaw] = timeStr.trim().split(':');
+    let h = Math.min(23, Math.max(0, parseInt(hRaw, 10) || 0));
+    const m = Math.min(55, Math.max(0, Math.round((parseInt(mRaw, 10) || 0) / 5) * 5));
+    const period = h >= 12 ? 'PM' : 'AM';
+    let hour12 = h % 12;
+    if (hour12 === 0) hour12 = 12;
+    return { hour12, minute: m, period };
+}
+
+function buildTime24From12(hour12, minute, period) {
+    let h = Math.min(12, Math.max(1, parseInt(hour12, 10) || 12));
+    if (period === 'PM') {
+        h = h === 12 ? 12 : h + 12;
+    } else {
+        h = h === 12 ? 0 : h;
+    }
+    const m = Math.min(55, Math.max(0, parseInt(minute, 10) || 0));
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function ensureShineTimePickerModal() {
+    let modal = document.getElementById('shine-time-picker-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'shine-time-picker-modal';
+    modal.style.display = 'none';
+    modal.innerHTML = `
+        <div class="shine-tp-sheet" role="dialog" aria-modal="true" aria-labelledby="shine-tp-title">
+            <div class="shine-tp-handle"></div>
+            <div class="shine-tp-header">
+                <h3 id="shine-tp-title" class="shine-tp-title">اختار الميعاد</h3>
+                <span id="shine-tp-preview" class="shine-tp-preview">--:--</span>
+            </div>
+            <div class="shine-tp-labels">
+                <span>الساعة</span>
+                <span>الدقيقة</span>
+                <span>ص / م</span>
+            </div>
+            <div class="shine-tp-cols">
+                <div class="shine-tp-col" id="shine-tp-hours"></div>
+                <div class="shine-tp-col" id="shine-tp-minutes"></div>
+                <div class="shine-tp-col shine-tp-ampm" id="shine-tp-ampm">
+                    <button type="button" class="shine-tp-item" data-period="AM">ص</button>
+                    <button type="button" class="shine-tp-item" data-period="PM">م</button>
+                </div>
+            </div>
+            <div class="shine-tp-actions">
+                <button type="button" id="shine-tp-confirm" class="shine-tp-confirm">تأكيد</button>
+                <button type="button" id="shine-tp-cancel" class="shine-tp-cancel">إلغاء</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    return modal;
+}
+
+function openShineTimePicker({ dayLabel, initialValue, onConfirm }) {
+    if (typeof activeShineTimePickerCleanup === 'function') {
+        activeShineTimePickerCleanup();
+    }
+    const modal = ensureShineTimePickerModal();
+    const titleEl = modal.querySelector('#shine-tp-title');
+    const previewEl = modal.querySelector('#shine-tp-preview');
+    const hoursCol = modal.querySelector('#shine-tp-hours');
+    const minutesCol = modal.querySelector('#shine-tp-minutes');
+    const ampmCol = modal.querySelector('#shine-tp-ampm');
+    const confirmBtn = modal.querySelector('#shine-tp-confirm');
+    const cancelBtn = modal.querySelector('#shine-tp-cancel');
+
+    const init = parseTime24To12(initialValue);
+    let selHour = init.hour12;
+    let selMinute = init.minute;
+    let selPeriod = init.period;
+
+    if (titleEl) titleEl.innerText = dayLabel ? `ميعاد يوم ${dayLabel}` : 'اختار الميعاد';
+
+    const updatePreview = () => {
+        if (previewEl) {
+            const val24 = buildTime24From12(selHour, selMinute, selPeriod);
+            previewEl.innerText = formatTimeArabic12h(val24);
+        }
+    };
+
+    hoursCol.innerHTML = '';
+    for (let h = 1; h <= 12; h++) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `shine-tp-item${h === selHour ? ' active' : ''}`;
+        b.dataset.hour = String(h);
+        b.innerText = String(h);
+        b.addEventListener('click', () => {
+            triggerHaptic('tap');
+            selHour = h;
+            hoursCol.querySelectorAll('.shine-tp-item').forEach(el => el.classList.toggle('active', el === b));
+            updatePreview();
+        });
+        hoursCol.appendChild(b);
+    }
+
+    minutesCol.innerHTML = '';
+    for (let m = 0; m < 60; m += 5) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = `shine-tp-item${m === selMinute ? ' active' : ''}`;
+        b.dataset.minute = String(m);
+        b.innerText = String(m).padStart(2, '0');
+        b.addEventListener('click', () => {
+            triggerHaptic('tap');
+            selMinute = m;
+            minutesCol.querySelectorAll('.shine-tp-item').forEach(el => el.classList.toggle('active', el === b));
+            updatePreview();
+        });
+        minutesCol.appendChild(b);
+    }
+
+    const syncPeriodBtns = () => {
+        ampmCol.querySelectorAll('.shine-tp-item').forEach(el => {
+            el.classList.toggle('active', el.dataset.period === selPeriod);
+        });
+    };
+    syncPeriodBtns();
+    ampmCol.querySelectorAll('.shine-tp-item').forEach(el => {
+        el.onclick = () => {
+            triggerHaptic('tap');
+            selPeriod = el.dataset.period === 'AM' ? 'AM' : 'PM';
+            syncPeriodBtns();
+            updatePreview();
+        };
+    });
+
+    updatePreview();
+    modal.style.display = 'flex';
+    setTimeout(() => {
+        hoursCol.querySelector('.shine-tp-item.active')?.scrollIntoView({ block: 'center' });
+        minutesCol.querySelector('.shine-tp-item.active')?.scrollIntoView({ block: 'center' });
+    }, 30);
+
+    const close = () => {
+        modal.style.display = 'none';
+        confirmBtn.onclick = null;
+        cancelBtn.onclick = null;
+        modal.onclick = null;
+        activeShineTimePickerCleanup = null;
+    };
+    activeShineTimePickerCleanup = close;
+
+    confirmBtn.onclick = () => {
+        triggerHaptic('tap');
+        const nextVal = buildTime24From12(selHour, selMinute, selPeriod);
+        close();
+        if (typeof onConfirm === 'function') onConfirm(nextVal);
+    };
+    cancelBtn.onclick = () => {
+        triggerHaptic('tap');
+        close();
+    };
+    modal.onclick = (e) => {
+        if (e.target === modal) close();
+    };
+}
+
 function renderDayTimeRows(containerEl, stateMap, progressEl) {
     if (!containerEl) return;
     containerEl.innerHTML = '';
     WEEKDAYS_AR.forEach(w => {
         const currentVal = isValidTimeStr(stateMap[w.id]) ? stateMap[w.id] : '';
         const row = document.createElement('div');
-        row.className = `day-time-row ${currentVal ? 'filled' : 'missing'}`;
+        row.className = `day-time-row day-time-row-clickable ${currentVal ? 'filled' : 'missing'}`;
         row.dataset.dayId = String(w.id);
 
         const info = document.createElement('div');
@@ -3836,32 +4033,44 @@ function renderDayTimeRows(containerEl, stateMap, progressEl) {
         info.appendChild(nameEl);
         info.appendChild(badgeEl);
 
-        const input = document.createElement('input');
-        input.type = 'time';
-        input.required = true;
-        input.className = 'day-time-input';
-        input.value = currentVal;
-        input.setAttribute('aria-label', `ميعاد يوم ${w.label}`);
+        const timeBtn = document.createElement('button');
+        timeBtn.type = 'button';
+        timeBtn.className = 'day-time-display-btn';
+        timeBtn.setAttribute('aria-label', `ميعاد يوم ${w.label}`);
+        timeBtn.innerText = currentVal ? formatTimeArabic12h(currentVal) : 'اختار الميعاد';
 
-        const syncRow = () => {
-            const val = (input.value || '').trim();
-            const valid = isValidTimeStr(val);
-            stateMap[w.id] = valid ? val : '';
+        const applyRowVal = (val) => {
+            const clean = String(val || '').trim();
+            const valid = isValidTimeStr(clean);
+            stateMap[w.id] = valid ? clean : '';
             row.classList.toggle('filled', valid);
             row.classList.toggle('missing', !valid);
             row.classList.remove('missing-alert');
-            badgeEl.innerHTML = valid ? `محدد (${escapeHtml(formatTimeArabic12h(val))}) ${shineIcon('check')}` : `مطلوب تحديد الميعاد ${shineIcon('clock')}`;
+            badgeEl.innerHTML = valid ? `محدد (${escapeHtml(formatTimeArabic12h(clean))}) ${shineIcon('check')}` : `مطلوب تحديد الميعاد ${shineIcon('clock')}`;
+            timeBtn.innerText = valid ? formatTimeArabic12h(clean) : 'اختار الميعاد';
             updateDayTimesProgressEl(progressEl, stateMap);
         };
 
-        input.addEventListener('input', syncRow);
-        input.addEventListener('change', () => {
-            triggerHaptic('tap');
-            syncRow();
+        const openPicker = () => {
+            triggerHaptic('open');
+            openShineTimePicker({
+                dayLabel: w.label,
+                initialValue: isValidTimeStr(stateMap[w.id]) ? stateMap[w.id] : '',
+                onConfirm: (nextVal) => applyRowVal(nextVal)
+            });
+        };
+
+        row.addEventListener('click', (e) => {
+            if (e.target === timeBtn) return;
+            openPicker();
+        });
+        timeBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openPicker();
         });
 
         row.appendChild(info);
-        row.appendChild(input);
+        row.appendChild(timeBtn);
         containerEl.appendChild(row);
     });
     updateDayTimesProgressEl(progressEl, stateMap);
@@ -3911,7 +4120,7 @@ async function scheduleWeeklyLocalNotifications(dayTimesMap, isTest = false) {
                 return {
                     id: 1001 + w.id,
                     title: `مهام SHINE ليوم ${w.label}!`,
-                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع نجوم وSpark',
+                    body: 'يلا افتح التطبيق واعمل مهامك النهاردة واجمع LUMIO وREY',
                     schedule: {
                         on: { weekday: w.id + 1, hour, minute },
                         repeats: true,
@@ -4094,6 +4303,108 @@ if ('serviceWorker' in navigator && !isCapacitorNativeApp() && window.location.p
     navigator.serviceWorker.register('./sw.js').catch(() => {});
 }
 
+let webPushMessagingInstance = null;
+let webPushMessageListenerBound = false;
+let webPushRegInFlight = false;
+
+function getActiveVapidKey() {
+    return String(cachedPublicConfig?.vapidKey || startupPublicCfg?.vapidKey || '').trim();
+}
+
+function canUseWebPush() {
+    try {
+        if (isCapacitorNativeApp() || window.Capacitor?.Plugins?.PushNotifications) return false;
+        if (!window.location.protocol.startsWith('http')) return false;
+        return ('serviceWorker' in navigator && 'Notification' in window && 'PushManager' in window);
+    } catch {
+        return false;
+    }
+}
+
+async function waitForServiceWorkerActive(swReg, timeoutMs = 8000) {
+    if (!swReg || swReg.active) return swReg;
+    const worker = swReg.installing || swReg.waiting;
+    if (!worker) return swReg;
+    await new Promise((resolve) => {
+        const timer = setTimeout(resolve, timeoutMs);
+        const onState = () => {
+            if (worker.state === 'activated' || worker.state === 'redundant') {
+                clearTimeout(timer);
+                worker.removeEventListener('statechange', onState);
+                resolve();
+            }
+        };
+        worker.addEventListener('statechange', onState);
+    });
+    return swReg;
+}
+
+async function registerWebPushTokenAfterLogin(childId, permissionPromise = null) {
+    if (!childId || !canUseWebPush() || webPushRegInFlight) return;
+    const vapidKey = getActiveVapidKey();
+    if (!vapidKey) return;
+    webPushRegInFlight = true;
+    try {
+        let perm = Notification.permission;
+        if (permissionPromise) {
+            perm = await permissionPromise;
+        }
+        if (perm !== 'granted') return;
+
+        const swReg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {
+            scope: './firebase-cloud-messaging-push-scope'
+        });
+        await waitForServiceWorkerActive(swReg);
+        if (!swReg.active) return;
+
+        if (!webPushMessagingInstance) {
+            webPushMessagingInstance = getMessaging(app);
+        }
+        if (!webPushMessageListenerBound) {
+            webPushMessageListenerBound = true;
+            onMessage(webPushMessagingInstance, () => {
+                try {
+                    const now = Date.now();
+                    if (now - lastPushRefreshAt < 10000) return;
+                    lastPushRefreshAt = now;
+                    checkUnreadNotifications();
+                    checkEnvelopes();
+                } catch {}
+            });
+        }
+        const token = await getToken(webPushMessagingInstance, {
+            vapidKey,
+            serviceWorkerRegistration: swReg
+        });
+        if (!token) return;
+
+        const deviceId = await getOrCreateDeviceId().catch(() => '');
+        const deviceLabel = await getDeviceLabel().catch(() => 'متصفح ويب');
+        if (!deviceId || deviceId.length < 6) return;
+
+        const metaKey = `shine_web_fcm_meta_${childId}`;
+        let prev = null;
+        try { prev = JSON.parse(localStorage.getItem(metaKey) || 'null'); } catch {}
+        const dbHasSameToken = Boolean(currentChildDataCache && currentChildDataCache.fcmToken === token);
+        if (prev && prev.token === token && prev.deviceId === deviceId && dbHasSameToken) return;
+
+        const res = await shineApiRequest('/api/child/web-push-token', {
+            method: 'POST',
+            body: { token, deviceId, deviceLabel }
+        });
+        if (res.ok) {
+            if (currentChildDataCache) {
+                currentChildDataCache.fcmToken = token;
+            }
+            try {
+                localStorage.setItem(metaKey, JSON.stringify({ token, deviceId, ts: Date.now() }));
+            } catch {}
+        }
+    } catch {} finally {
+        webPushRegInFlight = false;
+    }
+}
+
 let pushListenersBound = false;
 let pushForceSyncNextToken = false;
 let pushRegistrationTimeout = null;
@@ -4106,41 +4417,7 @@ let pushDiagnosticState = {
 };
 
 function refreshChildPushStatusUI() {
-    const statusEl = document.getElementById('pref-push-status');
-    const detailEl = document.getElementById('pref-push-detail');
-    if (!statusEl) return;
-
-    const st = pushDiagnosticState.status;
-    const hasDbToken = Boolean(currentChildDataCache?.fcmToken);
-
-    if (st === 'active') {
-        statusEl.innerHTML = `مفعّل ومسجل على هذا الجهاز ${shineIcon('phone')} ${shineIcon('check')}`;
-        statusEl.style.color = 'var(--xmas-success)';
-        if (detailEl) {
-            const topicsTxt = pushDiagnosticState.topics?.length ? ` • القنوات: ${pushDiagnosticState.topics.length}` : '';
-            detailEl.innerText = `معرّف الإشعارات: ${pushDiagnosticState.tokenPreview || 'مسجل'}${topicsTxt}`;
-        }
-    } else if (st === 'registering') {
-        statusEl.innerHTML = `جاري ربط الجهاز بخدمة الإشعارات... ${shineIcon('clock')}`;
-        statusEl.style.color = 'var(--xmas-gold-text)';
-        if (detailEl) detailEl.innerText = 'يتم طلب رمز الإشعارات من Firebase الآن.';
-    } else if (st === 'denied') {
-        statusEl.innerHTML = `مغلق من صلاحيات الجهاز ${shineIcon('bell')}`;
-        statusEl.style.color = '#e59579';
-        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'اسمح بصلاحية الإشعارات من إعدادات الموبايل للتطبيق.';
-    } else if (st === 'error') {
-        statusEl.innerHTML = `فشل ربط الجهاز بالإشعارات ${shineIcon('close')}`;
-        statusEl.style.color = '#e59579';
-        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'تأكد أن التطبيق هو النسخة الأصلية (وليس App Clone) وبُني بملف google-services.json.';
-    } else if (st === 'unsupported') {
-        statusEl.innerHTML = hasDbToken ? `مسجل من تطبيق أندرويد سابق ${shineIcon('phone')} (الجلسة الحالية ويب)` : `غير متاح في المتصفح ${shineIcon('server')}`;
-        statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
-        if (detailEl) detailEl.innerText = pushDiagnosticState.reason || 'إشعارات Push الفورية تعمل عند الدخول من تطبيق الأندرويد (SHINE APK الأصلي).';
-    } else {
-        statusEl.innerHTML = hasDbToken ? `مسجل في قاعدة البيانات ${shineIcon('phone')}` : `لم يتم تسجيل الجهاز بعد ${shineIcon('bell')}`;
-        statusEl.style.color = hasDbToken ? 'var(--xmas-success)' : 'var(--xmas-gold-text)';
-        if (detailEl) detailEl.innerText = hasDbToken ? 'اضغط زر الفحص بالأسفل لتأكيد الربط على هذا الجهاز.' : 'اضغط زر الفحص لإعادة محاولة ربط الإشعارات.';
-    }
+    // Silent background registration — no push status UI shown in child account tab
 }
 
 async function syncFcmTokenAndTopicsIfNeeded(childId, childTeam, token, forceSync = false) {
@@ -4617,7 +4894,7 @@ window.triggerEnvelopeUnwrap = function() {
         } else {
             const amt = Number(env.amount) || 0;
             const sign = amt > 0 ? '+' : '';
-            const unitHtml = env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`;
+            const unitHtml = env.type === 'xp' ? `LUMIO ${shineIcon('star')}` : `REY ${shineIcon('spark')}`;
             banner.innerHTML = `${amt < 0 ? `${shineIcon('minus')} ` : ''}${sign}${amt} ${unitHtml}`;
         }
     }
@@ -4770,6 +5047,9 @@ async function enterChildDashboard(childId, childData) {
         if (!currentChildId) return;
         checkLiveUpdateForChild();
         initChildPushNotifications(currentChildId, currentChildTeam);
+        if (canUseWebPush() && Notification.permission === 'granted') {
+            registerWebPushTokenAfterLogin(currentChildId, null).catch(() => {});
+        }
     }, 2500);
 }
 
@@ -4902,6 +5182,13 @@ async function handleUnifiedLoginSubmit(e) {
         return;
     }
 
+    let webPushPermissionPromise = null;
+    if (!pending2faChallengeToken && canUseWebPush() && getActiveVapidKey() && Notification.permission === 'default') {
+        try {
+            webPushPermissionPromise = Notification.requestPermission().catch(() => 'denied');
+        } catch {}
+    }
+
     setButtonLoading(loginBtn, true, "جاري التحقق...");
     try {
         if (navigator.onLine !== false) await enableNetwork(db).catch(() => {});
@@ -4913,10 +5200,12 @@ async function handleUnifiedLoginSubmit(e) {
                 body: { challengeToken: pending2faChallengeToken, totp }
             });
         } else {
+            const loginDeviceId = await getOrCreateDeviceId().catch(() => '');
+            const loginDeviceLabel = await getDeviceLabel().catch(() => 'جهاز');
             authRes = await shineApiRequest('/api/auth/login', {
                 method: 'POST',
                 requireAuth: false,
-                body: { username, password }
+                body: { username, password, deviceId: loginDeviceId, deviceLabel: loginDeviceLabel }
             });
         }
 
@@ -4986,6 +5275,9 @@ async function handleUnifiedLoginSubmit(e) {
             };
             triggerHaptic('celebration');
             await enterChildDashboard(data.childId, childData);
+            if (webPushPermissionPromise || (canUseWebPush() && Notification.permission === 'granted')) {
+                registerWebPushTokenAfterLogin(data.childId, webPushPermissionPromise).catch(() => {});
+            }
         } else if (data.role === 'leader') {
             loadSettings().catch(() => {});
             currentLeaderTeam = data.team || "All";
@@ -5114,18 +5406,18 @@ function openPointsModal(type) {
 
     const isXp = type === 'xp';
     const currentCount = isXp ? (Number(xpValue?.innerText) || 0) : (Number(currentChildCoins) || 0);
-    const unitLabel = isXp ? 'نجوم' : 'Spark';
+    const unitLabel = isXp ? 'LUMIO' : 'REY';
     const fg = isXp ? '#1f1706' : '#C6A66B';
 
     if (isXp) {
-        titleEl.innerHTML = `${shineIcon('star')} النجوم`;
+        titleEl.innerHTML = `${shineIcon('star')} LUMIO`;
     } else {
-        titleEl.innerHTML = `${shineIcon('spark')} Spark`;
+        titleEl.innerHTML = `${shineIcon('spark')} REY`;
     }
     titleEl.style.color = fg;
     countEl.textContent = String(currentCount);
     countEl.style.color = fg;
-    aboutEl.textContent = isXp ? 'النجوم بتطلّعك مستويات أعلى' : 'الـ Spark بتشتري بيه من المتجر';
+    aboutEl.textContent = isXp ? 'الـ LUMIO بتطلّعك مستويات أعلى' : 'الـ REY بتشتري بيه من المتجر';
     aboutEl.style.color = isXp ? 'rgba(31, 23, 6, 0.82)' : 'rgba(198, 166, 107, 0.85)';
     content.style.background = isXp
         ? 'linear-gradient(160deg, #f3d794 0%, #c6a66b 100%)'
@@ -5207,34 +5499,35 @@ function populateChildData(data) {
 
     if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
     if (currentChildTeam !== "بدون فريق") {
-        if (!currentChildTeamId || prevTeam !== currentChildTeam) {
-            const cachedTeam = readTeamCache(currentChildTeam);
-            if (cachedTeam) {
-                currentChildTeamId = cachedTeam.id || '';
-                currentTeamCoins = cachedTeam.teamCoins || 0;
-                childLeaderName.innerText = cachedTeam.leaderName || "غير محدد";
+        const teamToFetch = currentChildTeam;
+        getDocs(query(collection(db, "Teams"), where("name", "==", teamToFetch))).then(snap => {
+            if (currentChildTeam !== teamToFetch) return;
+            if (!snap.empty) {
+                const td = snap.docs[0].data() || {};
+                const info = {
+                    id: snap.docs[0].id,
+                    teamCoins: td.teamCoins || 0,
+                    leaderName: (td.leaderName && String(td.leaderName).trim()) ? String(td.leaderName).trim() : "غير محدد"
+                };
+                currentChildTeamId = info.id;
+                currentTeamCoins = info.teamCoins;
+                if (childLeaderName) childLeaderName.innerText = info.leaderName;
                 if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
+                writeTeamCache(teamToFetch, info);
             } else {
-                getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam))).then(snap => {
-                    if (!snap.empty) {
-                        const info = {
-                            id: snap.docs[0].id,
-                            teamCoins: snap.docs[0].data().teamCoins || 0,
-                            leaderName: snap.docs[0].data().leaderName || "غير محدد"
-                        };
-                        currentChildTeamId = info.id;
-                        currentTeamCoins = info.teamCoins;
-                        childLeaderName.innerText = info.leaderName;
-                        if (childTeamDisplay) childTeamDisplay.innerText = currentChildTeam;
-                        writeTeamCache(currentChildTeam, info);
-                    }
-                }).catch(() => {});
+                currentChildTeamId = "";
+                currentTeamCoins = 0;
+                if (childLeaderName) childLeaderName.innerText = "غير محدد";
             }
-        }
+        }).catch(() => {
+            if (currentChildTeam === teamToFetch && childLeaderName) {
+                childLeaderName.innerText = "غير محدد";
+            }
+        });
     } else {
         currentChildTeamId = "";
         currentTeamCoins = 0;
-        childLeaderName.innerText = "غير محدد";
+        if (childLeaderName) childLeaderName.innerText = "غير محدد";
         if (childTeamDisplay) childTeamDisplay.innerText = "بدون فريق";
     }
 }
@@ -5470,7 +5763,7 @@ async function loadChildTasks() {
             }
             const taskXpVal = Number.isFinite(Number(data.xp)) ? Number(data.xp) : 0;
             const taskCoinsVal = Number.isFinite(Number(data.coins)) ? Number(data.coins) : 0;
-            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} نجوم ${shineIcon('star')} | +${taskCoinsVal} Spark ${shineIcon('spark')}</small></div>${buttonHtml}`;
+            card.innerHTML = `<div style="text-align: right;"><span class="task-name" style="font-weight:bold;">${escapeHtml(data.name)}</span><br><small style="color:var(--text-soft);">+${taskXpVal} LUMIO ${shineIcon('star')} | +${taskCoinsVal} REY ${shineIcon('spark')}</small></div>${buttonHtml}`;
             
             card.querySelector('.task-btn').addEventListener('click', () => {
                 if (isCompleted && submissionStatus !== 'rejected') return;
@@ -5727,17 +6020,17 @@ storeBtn.addEventListener('click', async () => {
     const teamStoreItemsEl = document.getElementById('team-store-items');
 
     const renderStoreLists = (personalItems, teamItems) => {
-        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع Spark!", "spark") : "";
+        storeItemsContainer.innerHTML = personalItems.length === 0 ? emptyStateHtml("السوق الشخصي هيتملى قريباً، شد حيلك واجمع REY!", "spark") : "";
         personalItems.forEach(item => {
             const div = document.createElement('div'); div.className = 'store-card';
-            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} Spark ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
+            div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} REY ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">شراء</button>`;
             storeItemsContainer.appendChild(div);
         });
         if (teamStoreItemsEl) {
-            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا Spark!", "spark") : "";
+            teamStoreItemsEl.innerHTML = teamItems.length === 0 ? emptyStateHtml("سوق الفرقة هيتملى قريباً، شدوا حيلكم واجمعوا REY!", "spark") : "";
             teamItems.forEach(item => {
                 const div = document.createElement('div'); div.className = 'store-card';
-                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} Spark ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
+                div.innerHTML = `<span>${escapeHtml(item.name)} - ${Number(item.price) || 0} REY ${shineIcon('spark')}</span><button class="buy-btn" onclick="buyTeamItem('${escapeJsStr(item.id)}', '${escapeJsStr(item.name)}', ${Number(item.price) || 0}, this)">طلب شراء</button>`;
                 teamStoreItemsEl.appendChild(div);
             });
         }
@@ -5793,8 +6086,8 @@ window.buyItem = async (itemId, itemName, price, btn) => {
     if (!currentChildId) return;
     const itemPrice = Number(price) || 0;
     if (itemPrice < 0) return;
-    if (currentChildCoins < itemPrice) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش Spark كفاية!"); }
-    if (!(await shineConfirm(`شراء ${itemName} بـ ${itemPrice} Spark؟`))) return;
+    if (currentChildCoins < itemPrice) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش REY كفاية!"); }
+    if (!(await shineConfirm(`شراء ${itemName} بـ ${itemPrice} REY؟`))) return;
     setButtonLoading(btn, true, "جاري الشراء...");
     try {
         const res = await shineApiRequest('/api/child/buy', {
@@ -5821,9 +6114,9 @@ donateBtn.addEventListener('click', async () => {
     if (donateBtn.disabled) return;
     if (!currentChildId) return;
     const amount = parseInt(donateInput.value, 10);
-    if (isNaN(amount) || amount <= 0) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("اكتب عدد Spark صحيح!"); }
-    if (amount > currentChildCoins) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش Spark كفاية!"); }
-    if (!(await shineConfirm(`تتبرع بـ ${amount} Spark للفريق؟`))) return;
+    if (isNaN(amount) || amount <= 0) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("اكتب عدد REY صحيح!"); }
+    if (amount > currentChildCoins) { triggerHaptic('error'); ShineAudio.playErrorTone(); return alert("معكش REY كفاية!"); }
+    if (!(await shineConfirm(`تتبرع بـ ${amount} REY للفريق؟`))) return;
     setButtonLoading(donateBtn, true, "جاري التبرع...");
     try {
         const res = await shineApiRequest('/api/child/donate', {
@@ -5887,7 +6180,7 @@ window.buyTeamItem = async (itemId, itemName, price, btn) => {
     const itemPrice = Number(price) || 0;
     if (itemPrice < 0) return;
     if (currentChildTeam === "بدون فريق") return alert("لازم تكون منضم لفريق عشان تشتري من سوق الفرقة!");
-    if (currentTeamCoins < itemPrice) return alert("حصالة الفريق مفيهاش Spark كفاية!");
+    if (currentTeamCoins < itemPrice) return alert("حصالة الفريق مفيهاش REY كفاية!");
     if (!(await shineConfirm(`متأكد إنك عايز تطلب شراء ${itemName} للفريق كله؟`))) return;
     setButtonLoading(btn, true, "جاري الإرسال...");
     try {
@@ -5919,7 +6212,7 @@ myInventoryBtn.addEventListener('click', async () => {
         let purchases = []; snap.forEach(d => purchases.push(d.data()));
         purchases.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
 
-        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع Spark واشتري هدايا من السوق!", "gift") : "";
+        myInventoryList.innerHTML = purchases.length === 0 ? emptyStateHtml("مخزنك لسه فاضي.. اجمع REY واشتري هدايا من السوق!", "gift") : "";
         purchases.forEach(p => {
             let statusText = p.delivered ? `${shineIcon('check')} تم التسليم` : `${shineIcon('warning')} تواصل مع القائد بسرعة خليه يسلمك هديتك`;
             myInventoryList.innerHTML += `
@@ -5992,51 +6285,57 @@ if (closeTeamInventoryBtn) {
     closeTeamInventoryBtn.addEventListener('click', () => closeShineModal(teamInventoryModal));
 }
 
-leaderboardBtn.addEventListener('click', async () => {
-    triggerHaptic('open');
-    showShineModal(leaderboardModal);
-    myTeamName.innerText = currentChildTeam;
+if (leaderboardBtn) {
+    leaderboardBtn.style.display = LEADERBOARD_ENABLED ? '' : 'none';
+    leaderboardBtn.addEventListener('click', async () => {
+        if (!LEADERBOARD_ENABLED) return;
+        triggerHaptic('open');
+        showShineModal(leaderboardModal);
+        myTeamName.innerText = currentChildTeam;
 
-    const renderLb = (children, teams) => {
-        childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه", "star") : "";
-        children.slice(0, 10).forEach((c, i) => {
-            childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(c.name)}</span><strong>${Number(c.xp)||0} نجوم ${shineIcon('star')}</strong></div>`;
-        });
-        teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه", "tree") : "";
-        teams.forEach((t, i) => {
-            teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(t.name)}</span><strong>${Number(t.totalXP)||0} نجوم ${shineIcon('star')}</strong></div>`;
-        });
-    };
+        const renderLb = (children, teams) => {
+            childrenLbList.innerHTML = children.length === 0 ? emptyStateHtml("مفيش أطفال مسجلين لسه", "star") : "";
+            children.slice(0, 10).forEach((c, i) => {
+                childrenLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(c.name)}</span><strong>${Number(c.xp)||0} LUMIO ${shineIcon('star')}</strong></div>`;
+            });
+            teamsLbList.innerHTML = teams.length === 0 ? emptyStateHtml("مفيش فرق مسجلة لسه", "tree") : "";
+            teams.forEach((t, i) => {
+                teamsLbList.innerHTML += `<div class="lb-item"><span>${i+1}. ${escapeHtml(t.name)}</span><strong>${Number(t.totalXP)||0} LUMIO ${shineIcon('star')}</strong></div>`;
+            });
+        };
 
-    if (cachedLeaderboardData && (Date.now() - cachedLeaderboardData.ts < 300000)) {
-        renderLb(cachedLeaderboardData.children, cachedLeaderboardData.teams);
-        resetModalScroll(leaderboardModal);
-        return;
-    }
+        if (cachedLeaderboardData && (Date.now() - cachedLeaderboardData.ts < 300000)) {
+            renderLb(cachedLeaderboardData.children, cachedLeaderboardData.teams);
+            resetModalScroll(leaderboardModal);
+            return;
+        }
 
-    childrenLbList.innerHTML = SPINNER_HTML;
-    teamsLbList.innerHTML = SPINNER_HTML;
-    try {
-        const childrenSnap = await getDocs(query(collection(db, "LeaderboardPublic"), orderBy("xp", "desc"), limit(10)));
-        const teamsSnap = (currentUserRole === 'leader' || currentUserRole === 'super')
-            ? await getDocs(collection(db, "Teams"))
-            : (currentChildTeam && currentChildTeam !== "بدون فريق"
-                ? await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)))
-                : { forEach: () => {} });
-        let children = []; childrenSnap.forEach(d => children.push(d.data()));
-        children.sort((a,b) => (b.xp||0) - (a.xp||0));
+        childrenLbList.innerHTML = SPINNER_HTML;
+        teamsLbList.innerHTML = SPINNER_HTML;
+        try {
+            const childrenSnap = await getDocs(query(collection(db, "LeaderboardPublic"), orderBy("xp", "desc"), limit(10)));
+            const teamsSnap = (currentUserRole === 'leader' || currentUserRole === 'super')
+                ? await getDocs(collection(db, "Teams"))
+                : (currentChildTeam && currentChildTeam !== "بدون فريق"
+                    ? await getDocs(query(collection(db, "Teams"), where("name", "==", currentChildTeam)))
+                    : { forEach: () => {} });
+            let children = []; childrenSnap.forEach(d => children.push(d.data()));
+            children.sort((a,b) => (b.xp||0) - (a.xp||0));
 
-        let teams = []; teamsSnap.forEach(d => teams.push(d.data()));
-        teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
+            let teams = []; teamsSnap.forEach(d => teams.push(d.data()));
+            teams.sort((a,b) => (b.totalXP||0) - (a.totalXP||0));
 
-        cachedLeaderboardData = { ts: Date.now(), children, teams };
-        renderLb(children, teams);
-        resetModalScroll(leaderboardModal);
-    } catch(e) {
-        childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh");
-    }
-});
-closeLeaderboardBtn.addEventListener('click', () => closeShineModal(leaderboardModal));
+            cachedLeaderboardData = { ts: Date.now(), children, teams };
+            renderLb(children, teams);
+            resetModalScroll(leaderboardModal);
+        } catch(e) {
+            childrenLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh"); teamsLbList.innerHTML = emptyStateHtml("تعذر التحميل حالياً", "refresh");
+        }
+    });
+}
+if (closeLeaderboardBtn) {
+    closeLeaderboardBtn.addEventListener('click', () => closeShineModal(leaderboardModal));
+}
 
 async function loadTeamZoneData() {
     const teamLeaderDisplay = document.getElementById('team-leader-display');
@@ -6304,7 +6603,7 @@ async function loadLeaderEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} Spark)`;
+                    opt.innerText = `${s.name} (${s.price || 0} REY)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -6334,7 +6633,7 @@ async function loadLeaderEnvelopesHistory() {
         }
         container.innerHTML = envs.slice(0, 15).map(env => {
             const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
-            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `LUMIO ${shineIcon('star')}` : `REY ${shineIcon('spark')}`}`;
             const senderLabel = env.senderRole === 'super'
                 ? `القائد الأعلى ${shineIcon('shield')}`
                 : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
@@ -6851,7 +7150,7 @@ async function loadChildrenList() {
                         <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
                         <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                     </div>
-                    <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | Spark: ${Number(data.coins)||0}</div>
+                    <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">LUMIO: ${Number(data.xp)||0} | REY: ${Number(data.coins)||0}</div>
                 `;
                 childrenList.appendChild(card);
             }
@@ -8510,7 +8809,7 @@ async function loadSuperEnvelopeFormData() {
                 if (s.name) {
                     const opt = document.createElement('option');
                     opt.value = s.name;
-                    opt.innerText = `${s.name} (${s.price || 0} Spark)`;
+                    opt.innerText = `${s.name} (${s.price || 0} REY)`;
                     itemSelect.appendChild(opt);
                 }
             });
@@ -8535,7 +8834,7 @@ async function loadSuperEnvelopesHistory() {
         }
         container.innerHTML = envs.slice(0, 20).map(env => {
             const targetLabel = env.target === 'team' ? `فرقة: ${escapeHtml(env.teamName || '')} ${shineIcon('castle')}` : `طفل: ${escapeHtml(env.childName || '')} ${shineIcon('user')}`;
-            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `نجوم ${shineIcon('star')}` : `Spark ${shineIcon('spark')}`}`;
+            const rewardLabel = env.type === 'item' ? `${shineIcon('gift')} ${escapeHtml(env.itemName)}` : `${env.amount > 0 ? '+' : ''}${env.amount} ${env.type === 'xp' ? `LUMIO ${shineIcon('star')}` : `REY ${shineIcon('spark')}`}`;
             const senderLabel = env.senderRole === 'super'
                 ? `القائد الأعلى ${shineIcon('shield')}`
                 : (env.senderName ? `القائد (${escapeHtml(env.senderName)}) ${shineIcon('shield')}` : `القائد ${shineIcon('shield')}`);
@@ -9075,7 +9374,7 @@ async function loadSuperChildrenList() {
                     <h4 style="margin:0;">${escapeHtml(data.name)} <small style="color:var(--text-soft);">(${escapeHtml(data.team || 'بدون فريق')})</small></h4>
                     <span style="font-size:12px; color:var(--xmas-danger); font-weight:bold;">عرض الملف ${shineIcon('back')}</span>
                 </div>
-                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">نجوم: ${Number(data.xp)||0} | Spark: ${Number(data.coins)||0}</div>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:5px;">LUMIO: ${Number(data.xp)||0} | REY: ${Number(data.coins)||0}</div>
             `;
             superChildrenList.appendChild(card);
         });
@@ -9238,9 +9537,12 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                         <button onclick="renameChildAccount('${escapeJsStr(childId)}', '${escapeJsStr(currentViewingChildUsername)}', this)" style="background:var(--xmas-gold); color:#04120d; border:none; padding:8px 12px; border-radius:8px; font-weight:700; cursor:pointer;">تغيير اسم المستخدم</button>
                     </div>
                 </div>` : ''}
-                <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:6px; display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <span>${shineIcon('phone')} <b>حالة الجهاز:</b> ${child.deviceId ? `<span style="color:var(--xmas-sky);">مربوط (${escapeHtml(child.deviceLabel || 'جهاز مسجل')}) ${shineIcon('lock')}</span>` : '<span style="color:var(--text-soft);">غير مربوط بعد</span>'}</span>
-                    ${child.deviceId ? `<button type="button" onclick="unlockChildDeviceDirectly('${escapeJsStr(childId)}', '${escapeJsStr(child.name || '')}', this)" style="width:auto; margin:0; background:var(--xmas-red); color:#f4efe2; border:none; padding:4px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">فك قفل الجهاز ${shineIcon('unlock')}</button>` : ''}
+                <div style="font-size:12px; color:var(--text-muted); border-top:1px solid var(--border-subtle); padding-top:8px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                        <span>${shineIcon('phone')} <b>أجهزة الحساب:</b></span>
+                        <button type="button" onclick="loadAdminChildDevices('${escapeJsStr(childId)}', this)" style="width:auto; margin:0; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:3px 9px; border-radius:6px; font-size:11px; font-weight:bold; cursor:pointer;">${shineIcon('refresh')} تحديث الأجهزة</button>
+                    </div>
+                    <div id="admin-child-devices-container" class="admin-devices-list"></div>
                 </div>
             </div>` : '';
 
@@ -9273,7 +9575,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                 </div>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
-                <p style="font-size:14px; margin:2px 0;"><b>نجوم:</b> ${Number(child.xp)||0} | <b>Spark:</b> ${Number(child.coins)||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.username || childId, child.name).level}</p>
+                <p style="font-size:14px; margin:2px 0;"><b>LUMIO:</b> ${Number(child.xp)||0} | <b>REY:</b> ${Number(child.coins)||0} | <b>المستوى:</b> ${calculateLevelForChild(child.xp||0, child.team, child.username || childId, child.name).level}</p>
 
                 <hr style="border:0; border-top:1px solid var(--border-subtle); margin:10px 0;">
                 <h4 style="margin-bottom:5px;">سجل المهام:</h4>
@@ -9289,7 +9591,7 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
 
                 <div id="env-send-mode-points" style="display:block;">
                     <select id="env-point-type" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px;">
-                        <option value="xp">نجوم (XP)</option><option value="coins">Spark (Coins)</option>
+                        <option value="xp">LUMIO (XP)</option><option value="coins">REY (Coins)</option>
                     </select>
                     <input type="number" id="env-point-amount" placeholder="العدد (مثال: 10)" style="width:100%; padding:8px; margin-bottom:5px; background:var(--surface-input); color:var(--text-main); border:1px solid var(--border-input); border-radius:5px; box-sizing:border-box;">
                 </div>
@@ -9310,13 +9612,22 @@ window.openChildProfile = async (childId, mode = currentViewingChildMode) => {
                     sel.innerHTML = stSnap.empty ? '<option value="">لا توجد هدايا في المتجر</option>' : '';
                     stSnap.forEach(d => {
                         const dat = d.data();
-                        sel.innerHTML += `<option value="${escapeHtml(dat.name)}">${escapeHtml(dat.name)} (${Number(dat.price)||0} Spark)</option>`;
+                        sel.innerHTML += `<option value="${escapeHtml(dat.name)}">${escapeHtml(dat.name)} (${Number(dat.price)||0} REY)</option>`;
                     });
                 } catch {
                     sel.innerHTML = '<option value="">خطأ في تحميل المتجر</option>';
                 }
             }
         }, 100);
+        if (isSuperView) {
+            const devWrap = document.getElementById('admin-child-devices-container');
+            if (devWrap) {
+                const initialList = Array.isArray(child.devices) && child.devices.length
+                    ? child.devices
+                    : (child.deviceId ? [{ id: child.deviceId, label: child.deviceLabel || 'جهاز مسجل', lastLogin: child.lastLogin || child.deviceBoundAt || null, disabled: false }] : []);
+                renderAdminChildDevicesList(devWrap, childId, initialList);
+            }
+        }
         resetModalScroll(childProfileModal);
     } catch(e) { profileContent.innerHTML = emptyStateHtml("حدث خطأ في تحميل بيانات الطفل."); }
 };
@@ -9376,6 +9687,218 @@ window.renameChildAccount = async (childId, username, btn) => {
         await loadSuperChildrenList();
     } catch (e) { triggerHaptic('error'); alert("تعذر تغيير اسم المستخدم: " + (e?.message || "حاول مرة أخرى")); }
     finally { setButtonLoading(btn, false); }
+};
+
+function renderAdminDevicesList(containerEl, target, devices) {
+    if (!containerEl) return;
+    const list = Array.isArray(devices) ? devices : [];
+    if (list.length === 0) {
+        containerEl.innerHTML = `<div style="color:var(--text-soft); font-size:11.5px; padding:4px 0;">لا توجد أجهزة مرتبطة بهذا الحساب بعد</div>`;
+        return;
+    }
+    const isLeader = Boolean(target && target.username && !target.childId);
+    containerEl.innerHTML = list.map((d) => {
+        const disabled = Boolean(d.disabled);
+        const lastTxt = d.lastLogin ? `${getDateStr(d.lastLogin)} (${getRelativeTimeStr(d.lastLogin)})` : 'غير معروف';
+        const statusColor = disabled ? '#e59579' : 'var(--xmas-success)';
+        const statusLabel = disabled ? 'موقوف' : 'مفعّل';
+        const btnBg = disabled ? 'var(--xmas-green)' : 'var(--xmas-red)';
+        const btnText = disabled ? 'تفعيل' : 'إيقاف';
+        const toggleCall = isLeader
+            ? `toggleLeaderDeviceDisabled('${escapeJsStr(target.username)}', '${escapeJsStr(d.id || '')}', ${disabled ? 'false' : 'true'}, this)`
+            : `toggleChildDeviceDisabled('${escapeJsStr(target.childId)}', '${escapeJsStr(d.id || '')}', ${disabled ? 'false' : 'true'}, this)`;
+        return `
+            <div class="admin-device-row${disabled ? ' disabled' : ''}">
+                <div class="admin-device-meta">
+                    <span class="admin-device-name">${escapeHtml(d.label || 'جهاز مسجل')}</span>
+                    <span class="admin-device-sub">آخر دخول: ${escapeHtml(lastTxt)} • <strong style="color:${statusColor};">${statusLabel}</strong></span>
+                </div>
+                <button type="button" class="admin-device-toggle-btn" style="background:${btnBg};" onclick="${toggleCall}">${btnText}</button>
+            </div>
+        `;
+    }).join('');
+}
+
+function renderAdminChildDevicesList(containerEl, childId, devices) {
+    renderAdminDevicesList(containerEl, { childId }, devices);
+}
+
+let activeAdminLeaderDevicesState = { username: '', name: '' };
+
+function ensureAdminLeaderDevicesModal() {
+    let modal = document.getElementById('admin-leader-devices-modal');
+    if (modal) return modal;
+    modal = document.createElement('div');
+    modal.id = 'admin-leader-devices-modal';
+    modal.style.display = 'none';
+    modal.innerHTML = `
+        <div class="modal-content" style="max-width:390px; text-align:right; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <h3 id="admin-leader-devices-title" style="margin:0; font-size:16px; color:var(--xmas-gold-text);">${shineIcon('phone')} أجهزة القائد</h3>
+                <button type="button" id="admin-leader-devices-refresh-btn" style="width:auto; margin:0; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:4px 9px; border-radius:7px; font-size:11px; font-weight:700; cursor:pointer;">${shineIcon('refresh')} تحديث</button>
+            </div>
+            <div id="admin-leader-devices-sub" style="font-size:11.5px; color:var(--text-soft);"></div>
+            <div id="admin-leader-devices-container" class="admin-devices-list" style="max-height:46vh; overflow-y:auto;"></div>
+            <div style="display:flex; flex-direction:column; gap:7px; margin-top:4px;">
+                <button type="button" id="admin-leader-devices-reset-btn" style="width:100%; margin:0; background:var(--xmas-red); color:#f4efe2; border:none; padding:10px; border-radius:10px; font-size:12.5px; font-weight:800; cursor:pointer;">${shineIcon('unlock')} فك كل الأجهزة</button>
+                <button type="button" id="admin-leader-devices-close-btn" style="width:100%; margin:0; background:var(--btn-secondary-bg); color:var(--btn-secondary-text); border:1px solid var(--border-subtle); padding:9px; border-radius:10px; font-size:12.5px; font-weight:700; cursor:pointer;">إغلاق</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeShineModal(modal);
+    });
+    modal.querySelector('#admin-leader-devices-close-btn')?.addEventListener('click', () => closeShineModal(modal));
+    modal.querySelector('#admin-leader-devices-refresh-btn')?.addEventListener('click', (e) => {
+        if (activeAdminLeaderDevicesState.username) {
+            window.loadAdminLeaderDevices(activeAdminLeaderDevicesState.username, e.currentTarget);
+        }
+    });
+    modal.querySelector('#admin-leader-devices-reset-btn')?.addEventListener('click', (e) => {
+        if (activeAdminLeaderDevicesState.username) {
+            window.resetAllLeaderDevices(activeAdminLeaderDevicesState.username, activeAdminLeaderDevicesState.name, e.currentTarget);
+        }
+    });
+    return modal;
+}
+
+window.openAdminLeaderDevicesModal = async (username, leaderName, btn) => {
+    if (!username) return;
+    activeAdminLeaderDevicesState = { username, name: leaderName || username };
+    const modal = ensureAdminLeaderDevicesModal();
+    const titleEl = modal.querySelector('#admin-leader-devices-title');
+    const subEl = modal.querySelector('#admin-leader-devices-sub');
+    const containerEl = modal.querySelector('#admin-leader-devices-container');
+    if (titleEl) titleEl.innerHTML = `${shineIcon('phone')} أجهزة القائد: ${escapeHtml(leaderName || username)}`;
+    if (subEl) subEl.textContent = `@${username}`;
+    if (containerEl) containerEl.innerHTML = SPINNER_HTML;
+    showShineModal(modal);
+    await window.loadAdminLeaderDevices(username, btn);
+};
+
+window.loadAdminLeaderDevices = async (username, btn) => {
+    const modal = ensureAdminLeaderDevicesModal();
+    const devWrap = modal.querySelector('#admin-leader-devices-container');
+    if (!username || !devWrap) return;
+    if (btn) setButtonLoading(btn, true, "...");
+    try {
+        const res = await shineApiRequest(`/api/admin/devices/list?username=${encodeURIComponent(username)}`, {
+            method: 'GET',
+            requireStepUp: true
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            devWrap.innerHTML = `<div style="color:#e59579; font-size:12px; padding:6px 0;">${escapeHtml(res.data?.error || 'تعذر تحميل أجهزة القائد.')}</div>`;
+            return;
+        }
+        renderAdminDevicesList(devWrap, { username }, res.data.devices || []);
+    } catch (e) {
+        triggerHaptic('error');
+        devWrap.innerHTML = `<div style="color:#e59579; font-size:12px; padding:6px 0;">خطأ: ${escapeHtml(e?.message || e)}</div>`;
+    } finally {
+        if (btn) setButtonLoading(btn, false);
+    }
+};
+
+window.toggleLeaderDeviceDisabled = async (username, deviceId, disabled, btn) => {
+    if (!username || !deviceId || (btn && btn.disabled)) return;
+    const actionLabel = disabled ? 'إيقاف' : 'تفعيل';
+    if (!(await shineConfirm(`هل تريد ${actionLabel} هذا الجهاز على حساب القائد (@${username})؟`))) return;
+    if (btn) setButtonLoading(btn, true, "...");
+    try {
+        const res = await shineApiRequest('/api/admin/devices/toggle', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { username, deviceId, disabled: Boolean(disabled) }
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر تحديث حالة الجهاز.");
+        }
+        triggerHaptic('celebration');
+        const devWrap = document.getElementById('admin-leader-devices-container');
+        if (devWrap) renderAdminDevicesList(devWrap, { username }, res.data.devices || []);
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        if (btn) setButtonLoading(btn, false);
+    }
+};
+
+window.resetAllLeaderDevices = async (username, leaderName, btn) => {
+    if (!username || (btn && btn.disabled)) return;
+    if (!(await shineConfirm(`هل تريد فك كل الأجهزة المرتبطة بحساب القائد (${leaderName || username}) ليبدأ من جديد؟`))) return;
+    if (btn) setButtonLoading(btn, true, "جاري الفك...");
+    try {
+        const res = await shineApiRequest('/api/admin/devices/toggle', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { username, resetAll: true }
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر فك أجهزة القائد.");
+        }
+        triggerHaptic('celebration');
+        const devWrap = document.getElementById('admin-leader-devices-container');
+        if (devWrap) renderAdminDevicesList(devWrap, { username }, []);
+        alert("تم فك كل الأجهزة بنجاح! يقدر القائد يسجل دخول من جهازه الجديد.");
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        if (btn) setButtonLoading(btn, false);
+    }
+};
+
+window.loadAdminChildDevices = async (childId, btn) => {
+    const devWrap = document.getElementById('admin-child-devices-container');
+    if (!childId || !devWrap) return;
+    if (btn) setButtonLoading(btn, true, "جاري التحميل...");
+    try {
+        const res = await shineApiRequest(`/api/admin/devices/list?childId=${encodeURIComponent(childId)}`, {
+            method: 'GET',
+            requireStepUp: true
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر تحميل أجهزة الحساب.");
+        }
+        renderAdminChildDevicesList(devWrap, childId, res.data.devices || []);
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        if (btn) setButtonLoading(btn, false);
+    }
+};
+
+window.toggleChildDeviceDisabled = async (childId, deviceId, disabled, btn) => {
+    if (!childId || !deviceId || (btn && btn.disabled)) return;
+    const actionLabel = disabled ? 'إيقاف' : 'تفعيل';
+    if (!(await shineConfirm(`هل تريد ${actionLabel} هذا الجهاز على حساب الطفل؟`))) return;
+    if (btn) setButtonLoading(btn, true, "...");
+    try {
+        const res = await shineApiRequest('/api/admin/devices/toggle', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { childId, deviceId, disabled: Boolean(disabled) }
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر تحديث حالة الجهاز.");
+        }
+        triggerHaptic('celebration');
+        const devWrap = document.getElementById('admin-child-devices-container');
+        if (devWrap) renderAdminChildDevicesList(devWrap, childId, res.data.devices || []);
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        if (btn) setButtonLoading(btn, false);
+    }
 };
 
 window.unlockChildDeviceDirectly = async (childId, childName, btn) => {
@@ -10232,7 +10755,8 @@ async function loadAdminLeaders() {
             const uname = data.username || '';
             const div = document.createElement('div'); div.className = "mini-task";
             div.innerHTML = `<span>${escapeHtml(data.name)} (${uname ? `@${escapeHtml(uname)} | ` : ''}فريق: ${escapeHtml(data.team || 'عام')} | ${isActive ? `${shineIcon('check')} مفعّل` : `${shineIcon('ban')} معطّل`})</span>
-                             <div>
+                             <div style="display:flex; align-items:center; gap:8px; flex:0 0 auto;">
+                                ${uname ? `<button type="button" onclick="openAdminLeaderDevicesModal('${escapeJsStr(uname)}', '${escapeJsStr(data.name || uname)}', this)" style="width:auto; margin:0; color:var(--xmas-gold-text); border:1px solid var(--border-subtle); background:var(--surface-subtle); border-radius:7px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:3px;" aria-label="الأجهزة">${shineIcon('phone')} الأجهزة</button>` : ''}
                                 <button onclick="editLeader('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name || '')}', '${escapeJsStr(uname)}', '${escapeJsStr(data.team || '')}', ${isActive})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 ${uname ? `<button onclick="toggleLeaderActive('${escapeJsStr(uname)}', ${!isActive}, this)" style="color:${isActive ? 'var(--xmas-danger)' : 'var(--xmas-success)'}; border:none; background:none; cursor:pointer;" aria-label="${isActive ? 'تعطيل' : 'تفعيل'}">${isActive ? shineIcon('ban') : shineIcon('check')}</button>` : ''}
                              </div>`;
@@ -10287,7 +10811,7 @@ async function loadAdminStore() {
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
-            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} Spark</span>
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} REY</span>
                              <div>
                                 <button onclick="editStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 <button onclick="deleteStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
@@ -10352,7 +10876,7 @@ async function loadAdminTeamStore() {
         querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
             const div = document.createElement('div'); div.className = "mini-task";
-            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} Spark</span>
+            div.innerHTML = `<span>${escapeHtml(data.name)} - ${Number(data.price) || 0} REY</span>
                              <div>
                                 <button onclick="editTeamStoreItem('${escapeJsStr(docSnap.id)}', '${escapeJsStr(data.name)}', ${Number(data.price) || 0})" style="color:var(--xmas-sky); border:none; background:none; cursor:pointer;" aria-label="تعديل">${shineIcon('edit')}</button>
                                 <button onclick="deleteTeamStoreItem('${escapeJsStr(docSnap.id)}')" style="color:var(--xmas-danger); border:none; background:none; cursor:pointer;" aria-label="حذف">${shineIcon('trash')}</button>
@@ -11349,7 +11873,6 @@ async function loadChildAccountPrefsUI() {
     const nameEl = document.getElementById('pref-account-name');
     const teamEl = document.getElementById('pref-account-team');
     const lockEl = document.getElementById('pref-device-lock-status');
-    const devIdEl = document.getElementById('pref-device-id-short');
     const statusEl = document.getElementById('pref-pwd-status');
     const curPwdEl = document.getElementById('pref-current-pwd-input');
     const newPwdEl = document.getElementById('pref-new-pwd-input');
@@ -11365,35 +11888,8 @@ async function loadChildAccountPrefsUI() {
         statusEl.style.display = 'none';
     }
 
-    const devId = await getOrCreateDeviceId();
-    if (devIdEl) devIdEl.innerText = devId.slice(0, 14) + '...';
     if (lockEl) lockEl.innerHTML = currentChildDataCache?.deviceId ? `مربوط بهذا الجهاز ${shineIcon('lock')}` : `سيتم الربط تلقائياً ${shineIcon('check')}`;
-    refreshChildPushStatusUI();
 }
-
-document.getElementById('pref-recheck-push-btn')?.addEventListener('click', async () => {
-    const btn = document.getElementById('pref-recheck-push-btn');
-    if (!currentChildId || !btn || btn.disabled) return;
-    setButtonLoading(btn, true, "جاري فحص وربط الجهاز...");
-    try {
-        await initChildPushNotifications(currentChildId, currentChildTeam, { forceSync: true });
-        for (let i = 0; i < 6; i++) {
-            if (pushDiagnosticState.status !== 'registering') break;
-            await new Promise(r => setTimeout(r, 450));
-        }
-        refreshChildPushStatusUI();
-        if (pushDiagnosticState.status === 'active') {
-            triggerHaptic('celebration');
-            ShineAudio.playTaskSuccess(true);
-            alert("ممتاز! تم ربط هذا الجهاز بإشعارات القادة الفورية بنجاح.");
-        } else {
-            triggerHaptic('warning');
-            alert(`الحالة الحالية:\n${pushDiagnosticState.reason || 'تعذر تسجيل الجهاز للإشعارات.'}`);
-        }
-    } finally {
-        setButtonLoading(btn, false);
-    }
-});
 
 document.getElementById('pref-change-pwd-btn')?.addEventListener('click', async () => {
     const btn = document.getElementById('pref-change-pwd-btn');
@@ -11786,6 +12282,8 @@ document.addEventListener('keydown', (e) => {
     const weeklyModal = document.getElementById('weekly-reminder-modal');
     if (weeklyModal && weeklyModal.style.display === 'flex') return;
     const closableModalIds = [
+        'shine-time-picker-modal',
+        'admin-leader-devices-modal',
         'step-up-2fa-modal',
         'picker-modal',
         'device-lock-modal',
@@ -11806,7 +12304,10 @@ document.addEventListener('keydown', (e) => {
     for (const id of closableModalIds) {
         const el = document.getElementById(id);
         if (el && el.style.display === 'flex') {
-            if (id === 'task-modal') {
+            if (id === 'shine-time-picker-modal') {
+                if (typeof activeShineTimePickerCleanup === 'function') activeShineTimePickerCleanup();
+                else el.style.display = 'none';
+            } else if (id === 'task-modal') {
                 closeTaskModalCleanly();
             } else if (id === 'preferences-modal') {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(el));
@@ -11874,7 +12375,7 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
-            const otherModalIds = ['picker-modal', 'team-pick-modal', 'identity-names-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
+            const otherModalIds = ['admin-leader-devices-modal', 'picker-modal', 'team-pick-modal', 'identity-names-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
             for (const id of otherModalIds) {
                 const el = document.getElementById(id);
                 if (el && el.style.display === 'flex') {

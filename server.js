@@ -591,7 +591,16 @@ export function createShineApp(options = {}) {
       });
       if (!fcmRes.ok) {
         const errTxt = await fcmRes.text();
-        throw new Error(`FCM error (${fcmRes.status}): ${errTxt.slice(0, 120)}`);
+        const err = new Error(`FCM error (${fcmRes.status}): ${errTxt.slice(0, 120)}`);
+        err.status = fcmRes.status;
+        const upper = errTxt.toUpperCase();
+        err.isInvalidToken = Boolean(
+          fcmRes.status === 404 ||
+          upper.includes('UNREGISTERED') ||
+          upper.includes('SENDER_ID_MISMATCH') ||
+          (fcmRes.status === 400 && upper.includes('INVALID_ARGUMENT') && /registration[\s_-]*token|not a valid fcm/i.test(errTxt))
+        );
+        throw err;
       }
       const fcmOut = await fcmRes.json();
       return { configured: true, messageId: fcmOut.name || null };
@@ -624,8 +633,92 @@ export function createShineApp(options = {}) {
         await subscribeTopic(toFcmTopicName('team', oldTeamName), 'batchRemove');
       }
       return { configured: true, topics };
+    },
+    async batchUpdateTopicTokens(method, topic, tokens) {
+      const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512 && !/\s/.test(t.trim())).map(t => t.trim()))];
+      if (!list.length) return { ok: true, targeted: 0, count: 0, failedCount: 0, status: 0, error: null };
+      if (!['batchAdd', 'batchRemove'].includes(method)) {
+        return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 400, error: 'invalid_method' };
+      }
+      if (!/^(shine_all|shine_team_[a-z0-9]{1,32})$/.test(topic)) {
+        return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 400, error: 'invalid_topic' };
+      }
+      const sa = getServiceAccountConfig();
+      if (!sa) return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 0, error: 'not_configured' };
+      const accessToken = await getGoogleAccessToken(['https://www.googleapis.com/auth/firebase.messaging']);
+      let updated = 0;
+      let failedCount = 0;
+      let lastStatus = 0;
+      let lastError = null;
+      for (let i = 0; i < list.length; i += 1000) {
+        const chunk = list.slice(i, i + 1000);
+        try {
+          const r = await fetch(`https://iid.googleapis.com/iid/v1:${method}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${accessToken}`,
+              access_token_auth: 'true'
+            },
+            body: JSON.stringify({ to: `/topics/${topic}`, registration_tokens: chunk })
+          });
+          lastStatus = r.status;
+          if (!r.ok) {
+            failedCount += chunk.length;
+            lastError = await r.text().catch(() => `HTTP ${r.status}`);
+            continue;
+          }
+          const out = await r.json().catch(() => ({}));
+          const chunkFailed = Array.isArray(out.results) ? out.results.filter(x => x && x.error).length : 0;
+          failedCount += chunkFailed;
+          updated += Math.max(0, chunk.length - chunkFailed);
+        } catch (err) {
+          failedCount += chunk.length;
+          lastError = err?.message || 'network_error';
+        }
+      }
+      return { ok: failedCount === 0, targeted: list.length, count: updated, failedCount, status: lastStatus, error: lastError ? String(lastError).slice(0, 200) : null };
+    },
+    async subscribeTokensToTopic(topic, tokens) {
+      return this.batchUpdateTopicTokens('batchAdd', topic, tokens);
+    },
+    async unsubscribeTokensFromTopic(topic, tokens) {
+      return this.batchUpdateTopicTokens('batchRemove', topic, tokens);
     }
   };
+
+  async function unsubscribeChildTokensFromTopics(childDoc, tokens) {
+    const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512 && !/\s/.test(t.trim())).map(t => t.trim()))];
+    if (!list.length) return { ok: true, topics: [], targeted: 0, removedCount: 0, failedCount: 0, error: null };
+    const topics = ['shine_all'];
+    if (childDoc && hasValidTeam(childDoc.team)) {
+      const teamTopic = toFcmTopicName('team', childDoc.team);
+      if (teamTopic && !topics.includes(teamTopic)) topics.push(teamTopic);
+    }
+    let removedCount = 0;
+    let failedCount = 0;
+    const errors = [];
+    const results = await Promise.all(topics.map(async (topic) => {
+      try {
+        return await fcmAdapter.unsubscribeTokensFromTopic(topic, list);
+      } catch (err) {
+        return { ok: false, targeted: list.length, count: 0, failedCount: list.length, error: err?.message || 'unsubscribe_error' };
+      }
+    }));
+    for (const r of results) {
+      removedCount += r.count || 0;
+      failedCount += r.failedCount || 0;
+      if (r.error) errors.push(String(r.error).slice(0, 120));
+    }
+    return {
+      ok: failedCount === 0,
+      topics,
+      targeted: list.length,
+      removedCount,
+      failedCount,
+      error: errors.length ? errors.join(' | ').slice(0, 200) : null
+    };
+  }
 
   // --- Audit Logger (Strictly NO passwords, PINs, TOTP secrets, or tokens) ---
   async function writeAuditLog(eventType, details = {}) {
@@ -770,6 +863,50 @@ export function createShineApp(options = {}) {
     return caller;
   }
 
+  const MAX_ACCOUNT_DEVICES = 5;
+
+  function normalizeAccountDevices(doc) {
+    const list = Array.isArray(doc?.devices)
+      ? doc.devices
+          .filter((d) => d && typeof d.id === 'string' && d.id.trim().length >= 6)
+          .map((d) => {
+            const entry = {
+              id: String(d.id).trim().slice(0, 128),
+              label: String(d.label || 'جهاز مسجل').trim().slice(0, 80),
+              boundAt: d.boundAt || d.lastLogin || null,
+              lastLogin: d.lastLogin || d.boundAt || null,
+              disabled: Boolean(d.disabled)
+            };
+            if (typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+              entry.fcmToken = d.fcmToken;
+            }
+            if (d.webPushUpdatedAt) {
+              entry.webPushUpdatedAt = String(d.webPushUpdatedAt).slice(0, 64);
+            }
+            return entry;
+          })
+      : [];
+    const legacyId = String(doc?.deviceId || '').trim().slice(0, 128);
+    if (!list.length && legacyId.length >= 6) {
+      list.push({
+        id: legacyId,
+        label: String(doc?.deviceLabel || 'جهاز مسجل').trim().slice(0, 80),
+        boundAt: doc?.deviceBoundAt || doc?.lastLogin || new Date().toISOString(),
+        lastLogin: doc?.lastLogin || doc?.deviceBoundAt || new Date().toISOString(),
+        disabled: false
+      });
+    }
+    return list;
+  }
+
+  function legacyDeviceFieldsFromList(devices) {
+    const first = Array.isArray(devices) && devices.length ? devices[0] : null;
+    return {
+      deviceId: first ? first.id : '',
+      deviceLabel: first ? first.label : ''
+    };
+  }
+
   // --- Express App Setup ---
   const app = express();
   app.disable('x-powered-by');
@@ -792,7 +929,7 @@ export function createShineApp(options = {}) {
         "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
         "font-src 'self' https://fonts.gstatic.com data:",
         "img-src 'self' blob: data:",
-        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://fcmregistrations.googleapis.com https://api.github.com https://www.gstatic.com",
+        "connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://fcmregistrations.googleapis.com https://firebaseinstallations.googleapis.com https://api.github.com https://www.gstatic.com",
         "object-src 'none'",
         "base-uri 'self'",
         "frame-ancestors 'none'",
@@ -837,16 +974,19 @@ export function createShineApp(options = {}) {
       appId: env.FIREBASE_APP_ID || ''
     } : null;
 
-    res.json({
+    const vapidKey = (env.FIREBASE_VAPID_KEY || '').trim();
+    const cfgPayload = {
       ok: true,
       projectId: activeProject,
       firebaseConfig: webConfig,
-      vapidKeyConfigured: Boolean((env.FIREBASE_VAPID_KEY || '').trim()),
+      vapidKeyConfigured: Boolean(vapidKey),
       proofsConfigured: isPrivateStorageConfigured(),
       maxProofBytes: MAX_PROOF_BYTES,
       dailyProofQuota: DAILY_CHILD_PROOF_QUOTA,
       super2faConfigured: Boolean(superTotpSecret)
-    });
+    };
+    if (vapidKey) cfgPayload.vapidKey = vapidKey;
+    res.json(cfgPayload);
   });
 
   // --- Unified Login (Child, Leader, Super Admin — NO role tabs) ---
@@ -922,6 +1062,27 @@ export function createShineApp(options = {}) {
         if (!team) {
           await consumeFail();
           return genericAuthFail();
+        }
+        const reqDeviceId = String(req.body?.deviceId || '').trim().slice(0, 128);
+        const reqDeviceLabel = String(req.body?.deviceLabel || 'جهاز').trim().slice(0, 80);
+        if (reqDeviceId.length >= 6) {
+          const devices = normalizeAccountDevices(authUser);
+          const idx = devices.findIndex((d) => d.id === reqDeviceId);
+          const nowIso = new Date().toISOString();
+          if (idx >= 0) {
+            if (devices[idx].disabled) {
+              return res.status(403).json({ ok: false, allowed: false, deviceDisabled: true, error: 'الجهاز ده موقوف. كلّم القائد الأعلى.' });
+            }
+            devices[idx].lastLogin = nowIso;
+            if (reqDeviceLabel && !devices[idx].label) devices[idx].label = reqDeviceLabel;
+          } else {
+            if (devices.length >= MAX_ACCOUNT_DEVICES) {
+              return res.status(403).json({ ok: false, allowed: false, deviceLocked: true, maxDevicesReached: true, error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.` });
+            }
+            devices.push({ id: reqDeviceId, label: reqDeviceLabel, boundAt: nowIso, lastLogin: nowIso, disabled: false });
+          }
+          const legacy = legacyDeviceFieldsFromList(devices);
+          await dbAdapter.setDoc('AuthUsers', username, { devices, ...legacy }, true);
         }
       } else if (role === 'super') {
         team = 'All';
@@ -1163,6 +1324,7 @@ export function createShineApp(options = {}) {
           active: true,
           deviceId: '',
           deviceLabel: '',
+          devices: [],
           createdAt: new Date()
         }, false);
         await dbAdapter.setDoc('LeaderboardPublic', childId, {
@@ -1294,18 +1456,29 @@ export function createShineApp(options = {}) {
       }
       await authAdapter.updateUser(authUser.uid, { password: tempPassword, revokeTokens: true });
 
+      let topicUnsubscribe = null;
       if (unlockDevice && authUser.childId) {
+        const prevChildDoc = await dbAdapter.getDoc('Children', authUser.childId).catch(() => null);
+        const prevTokens = prevChildDoc ? [
+          ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+          prevChildDoc.fcmToken
+        ] : [];
         await dbAdapter.setDoc('Children', authUser.childId, {
           deviceId: '',
           deviceLabel: '',
+          devices: [],
           deviceUnlockedAt: new Date()
         }, true);
+        if (prevTokens.some(Boolean)) {
+          topicUnsubscribe = await unsubscribeChildTokensFromTopics(prevChildDoc, prevTokens);
+        }
       }
 
       await writeAuditLog('admin_user_recovered', {
         actorUid: superAdmin.uid,
         targetUsername: username,
-        unlockDevice
+        unlockDevice,
+        ...(topicUnsubscribe ? { topicUnsubscribe } : {})
       });
       return res.json({ ok: true });
     } catch {
@@ -1326,8 +1499,16 @@ export function createShineApp(options = {}) {
 
       if (action === 'unlock-direct') {
         if (!isValidFirestoreId(childId)) return res.status(400).json({ ok: false, error: 'معرف الطفل غير صالح.' });
-        await dbAdapter.setDoc('Children', childId, { deviceId: '', deviceLabel: '', deviceUnlockedAt: new Date() }, true);
-        await writeAuditLog('device_unlocked_direct', { actorUid: superAdmin.uid, childId });
+        const prevChildDoc = await dbAdapter.getDoc('Children', childId).catch(() => null);
+        const prevTokens = prevChildDoc ? [
+          ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+          prevChildDoc.fcmToken
+        ] : [];
+        await dbAdapter.setDoc('Children', childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
+        const topicUnsubscribe = prevTokens.some(Boolean)
+          ? await unsubscribeChildTokensFromTopics(prevChildDoc, prevTokens)
+          : null;
+        await writeAuditLog('device_unlocked_direct', { actorUid: superAdmin.uid, childId, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
         return res.json({ ok: true });
       }
 
@@ -1335,8 +1516,17 @@ export function createShineApp(options = {}) {
       const reqDoc = await dbAdapter.getDoc('DeviceRequests', requestId);
       if (!reqDoc) return res.status(404).json({ ok: false, error: 'الطلب غير موجود.' });
 
+      let topicUnsubscribe = null;
       if (action === 'approve') {
-        await dbAdapter.setDoc('Children', reqDoc.childId, { deviceId: '', deviceLabel: '', deviceUnlockedAt: new Date() }, true);
+        const prevChildDoc = await dbAdapter.getDoc('Children', reqDoc.childId).catch(() => null);
+        const prevTokens = prevChildDoc ? [
+          ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+          prevChildDoc.fcmToken
+        ] : [];
+        await dbAdapter.setDoc('Children', reqDoc.childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
+        if (prevTokens.some(Boolean)) {
+          topicUnsubscribe = await unsubscribeChildTokensFromTopics(prevChildDoc, prevTokens);
+        }
         await dbAdapter.setDoc('DeviceRequests', requestId, { status: 'approved', resolvedAt: new Date() }, true);
         await dbAdapter.addDoc('Notifications', {
           childId: reqDoc.childId,
@@ -1348,7 +1538,7 @@ export function createShineApp(options = {}) {
         await dbAdapter.setDoc('DeviceRequests', requestId, { status: 'rejected', resolvedAt: new Date() }, true);
       }
 
-      await writeAuditLog(`device_request_${action}`, { actorUid: superAdmin.uid, requestId, childId: reqDoc.childId });
+      await writeAuditLog(`device_request_${action}`, { actorUid: superAdmin.uid, requestId, childId: reqDoc.childId, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
       return res.json({ ok: true });
     } catch {
       return res.status(500).json({ ok: false, error: 'تعذر معالجة طلب الجهاز.' });
@@ -1370,6 +1560,128 @@ export function createShineApp(options = {}) {
     }
   });
 
+  // --- Admin Multi-Device Management (Super + Step-Up 2FA) ---
+  app.get('/api/admin/devices/list', async (req, res) => {
+    const superAdmin = await requireSuperWithStepUp(req, res);
+    if (!superAdmin) return;
+    const sanitizeDevicesForAdmin = (list) => list.map(({ fcmToken, ...rest }) => ({
+      ...rest,
+      hasWebPush: Boolean(fcmToken)
+    }));
+    try {
+      const rawUsername = String(req.query?.username || '').trim();
+      if (rawUsername) {
+        const username = normalizeUsername(rawUsername);
+        if (!isValidUsername(username)) {
+          return res.status(400).json({ ok: false, error: 'اسم المستخدم غير صالح.' });
+        }
+        const authUser = await dbAdapter.getDoc('AuthUsers', username);
+        if (!authUser) {
+          return res.status(404).json({ ok: false, error: 'الحساب غير موجود.' });
+        }
+        if (authUser.role === 'super') {
+          return res.status(403).json({ ok: false, error: 'ممنوع أي إجراء على حساب القائد الأعلى.' });
+        }
+        if (authUser.role !== 'leader') {
+          return res.status(400).json({ ok: false, error: 'هذا المعامل مخصص لحسابات القادة فقط.' });
+        }
+        const devices = sanitizeDevicesForAdmin(normalizeAccountDevices(authUser));
+        return res.json({ ok: true, username, devices });
+      }
+      const childId = String(req.query?.childId || '').trim();
+      if (!isValidFirestoreId(childId)) {
+        return res.status(400).json({ ok: false, error: 'معرف الطفل غير صالح.' });
+      }
+      const childDoc = await dbAdapter.getDoc('Children', childId);
+      if (!childDoc) {
+        return res.status(404).json({ ok: false, error: 'الطفل غير موجود.' });
+      }
+      const devices = sanitizeDevicesForAdmin(normalizeAccountDevices(childDoc));
+      return res.json({ ok: true, childId, devices });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'تعذر تحميل أجهزة الحساب.' });
+    }
+  });
+
+  app.post('/api/admin/devices/toggle', async (req, res) => {
+    const superAdmin = await requireSuperWithStepUp(req, res);
+    if (!superAdmin) return;
+    const sanitizeDevicesForAdmin = (list) => list.map(({ fcmToken, ...rest }) => ({
+      ...rest,
+      hasWebPush: Boolean(fcmToken)
+    }));
+    try {
+      const resetAll = Boolean(req.body?.resetAll);
+      const rawUsername = String(req.body?.username || '').trim();
+      if (rawUsername) {
+        const username = normalizeUsername(rawUsername);
+        if (!isValidUsername(username)) {
+          return res.status(400).json({ ok: false, error: 'اسم المستخدم غير صالح.' });
+        }
+        const authUser = await dbAdapter.getDoc('AuthUsers', username);
+        if (!authUser) {
+          return res.status(404).json({ ok: false, error: 'الحساب غير موجود.' });
+        }
+        if (authUser.role === 'super') {
+          return res.status(403).json({ ok: false, error: 'ممنوع أي إجراء على حساب القائد الأعلى.' });
+        }
+        if (authUser.role !== 'leader') {
+          return res.status(400).json({ ok: false, error: 'هذا المعامل مخصص لحسابات القادة فقط.' });
+        }
+        if (resetAll) {
+          await dbAdapter.setDoc('AuthUsers', username, { devices: [], deviceId: '', deviceLabel: '' }, true);
+          await writeAuditLog('admin_leader_devices_reset', { actorUid: superAdmin.uid, username });
+          return res.json({ ok: true, username, devices: [] });
+        }
+        const deviceId = String(req.body?.deviceId || '').trim().slice(0, 128);
+        const disabled = Boolean(req.body?.disabled);
+        if (deviceId.length < 6) {
+          return res.status(400).json({ ok: false, error: 'بيانات الجهاز غير صالحة.' });
+        }
+        const devices = normalizeAccountDevices(authUser);
+        const idx = devices.findIndex((d) => d.id === deviceId);
+        if (idx < 0) {
+          return res.status(404).json({ ok: false, error: 'الجهاز غير موجود في قائمة الحساب.' });
+        }
+        devices[idx].disabled = disabled;
+        const legacy = legacyDeviceFieldsFromList(devices);
+        await dbAdapter.setDoc('AuthUsers', username, { devices, ...legacy }, true);
+        await writeAuditLog('admin_device_toggled', { actorUid: superAdmin.uid, username, targetRole: 'leader', deviceId, disabled });
+        return res.json({ ok: true, username, devices: sanitizeDevicesForAdmin(devices) });
+      }
+      const childId = String(req.body?.childId || '').trim();
+      const deviceId = String(req.body?.deviceId || '').trim().slice(0, 128);
+      const disabled = Boolean(req.body?.disabled);
+      if (!isValidFirestoreId(childId) || deviceId.length < 6) {
+        return res.status(400).json({ ok: false, error: 'بيانات الجهاز غير صالحة.' });
+      }
+      const childDoc = await dbAdapter.getDoc('Children', childId);
+      if (!childDoc) {
+        return res.status(404).json({ ok: false, error: 'الطفل غير موجود.' });
+      }
+      const devices = normalizeAccountDevices(childDoc);
+      const idx = devices.findIndex((d) => d.id === deviceId);
+      if (idx < 0) {
+        return res.status(404).json({ ok: false, error: 'الجهاز غير موجود في قائمة الحساب.' });
+      }
+      devices[idx].disabled = disabled;
+      const legacy = legacyDeviceFieldsFromList(devices);
+      await dbAdapter.setDoc('Children', childId, { devices, ...legacy }, true);
+      let topicUnsubscribe = null;
+      if (disabled) {
+        const targetToken = typeof devices[idx].fcmToken === 'string' ? devices[idx].fcmToken.trim() : '';
+        const stillUsedByActive = targetToken && devices.some((d, i) => i !== idx && !d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.trim() === targetToken);
+        if (targetToken && !stillUsedByActive) {
+          topicUnsubscribe = await unsubscribeChildTokensFromTopics(childDoc, [targetToken]);
+        }
+      }
+      await writeAuditLog('admin_device_toggled', { actorUid: superAdmin.uid, childId, deviceId, disabled, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
+      return res.json({ ok: true, childId, devices: sanitizeDevicesForAdmin(devices) });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'تعذر تحديث حالة الجهاز.' });
+    }
+  });
+
   // --- Child Protected Mutations (Device Bind, Buy, Donate, Team Vote, Envelope Claim) ---
   app.post('/api/child/bind-device', async (req, res) => {
     const caller = await authenticateCaller(req, res);
@@ -1387,30 +1699,106 @@ export function createShineApp(options = {}) {
       if (!childDoc || childDoc.active === false) {
         return res.status(403).json({ ok: false, error: 'الحساب غير مفعّل.' });
       }
-      const existing = String(childDoc.deviceId || '').trim();
-      if (!existing) {
-        await dbAdapter.setDoc('Children', caller.childId, {
-          deviceId,
-          deviceLabel,
-          deviceBoundAt: new Date(),
-          lastLogin: new Date()
-        }, true);
-        return res.json({ ok: true, allowed: true, deviceId, deviceLabel });
+      const devices = normalizeAccountDevices(childDoc);
+      const idx = devices.findIndex((d) => d.id === deviceId);
+      const nowIso = new Date().toISOString();
+      if (idx >= 0) {
+        if (devices[idx].disabled) {
+          return res.status(403).json({ ok: false, allowed: false, deviceDisabled: true, error: 'الجهاز ده موقوف. كلّم القائد الأعلى.' });
+        }
+        devices[idx].lastLogin = nowIso;
+        if (deviceLabel && !devices[idx].label) devices[idx].label = deviceLabel;
+        const legacy = legacyDeviceFieldsFromList(devices);
+        await dbAdapter.setDoc('Children', caller.childId, { devices, ...legacy, lastLogin: new Date() }, true);
+        return res.json({ ok: true, allowed: true, deviceId, deviceLabel: devices[idx].label || deviceLabel, devices });
       }
-      if (existing === deviceId) {
-        await dbAdapter.setDoc('Children', caller.childId, { lastLogin: new Date() }, true);
-        return res.json({ ok: true, allowed: true, deviceId, deviceLabel: childDoc.deviceLabel || deviceLabel });
+      if (devices.length >= MAX_ACCOUNT_DEVICES) {
+        return res.status(403).json({
+          ok: false,
+          allowed: false,
+          deviceLocked: true,
+          maxDevicesReached: true,
+          error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.`,
+          oldDeviceLabel: devices[0]?.label || 'أجهزة مسجلة',
+          myDeviceId: deviceId,
+          myDeviceLabel: deviceLabel
+        });
       }
-      return res.status(403).json({
-        ok: false,
-        allowed: false,
-        deviceLocked: true,
-        oldDeviceLabel: childDoc.deviceLabel || 'جهاز مسجل مسبقاً',
-        myDeviceId: deviceId,
-        myDeviceLabel: deviceLabel
-      });
+      devices.push({ id: deviceId, label: deviceLabel, boundAt: nowIso, lastLogin: nowIso, disabled: false });
+      const legacy = legacyDeviceFieldsFromList(devices);
+      await dbAdapter.setDoc('Children', caller.childId, {
+        devices,
+        ...legacy,
+        deviceBoundAt: childDoc.deviceBoundAt || new Date(),
+        lastLogin: new Date()
+      }, true);
+      return res.json({ ok: true, allowed: true, deviceId, deviceLabel, devices });
     } catch {
       return res.status(500).json({ ok: false, error: 'تعذر التحقق من ربط الجهاز.' });
+    }
+  });
+
+  app.post('/api/child/web-push-token', async (req, res) => {
+    const caller = await authenticateCaller(req, res);
+    if (!caller) return;
+    if (caller.role !== 'child' || !caller.childId) {
+      return res.status(403).json({ ok: false, error: 'هذه العملية متاحة للطفل فقط.' });
+    }
+    try {
+      const token = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+      const deviceId = String(req.body?.deviceId || '').trim().slice(0, 128);
+      const deviceLabel = String(req.body?.deviceLabel || 'متصفح ويب').trim().slice(0, 80);
+      if (token.length < 20 || token.length > 512 || /\s/.test(token)) {
+        return res.status(400).json({ ok: false, error: 'رمز الإشعارات غير صالح.' });
+      }
+      if (!deviceId || deviceId.length < 6) {
+        return res.status(400).json({ ok: false, error: 'معرف الجهاز غير صالح.' });
+      }
+      const childDoc = await dbAdapter.getDoc('Children', caller.childId);
+      if (!childDoc || childDoc.active === false) {
+        return res.status(403).json({ ok: false, error: 'الحساب غير مفعّل.' });
+      }
+      const nowIso = new Date().toISOString();
+      const devices = normalizeAccountDevices(childDoc).map((d) => {
+        if (d.id !== deviceId && d.fcmToken === token) {
+          const copy = { ...d };
+          delete copy.fcmToken;
+          delete copy.webPushUpdatedAt;
+          return copy;
+        }
+        return d;
+      });
+      const idx = devices.findIndex((d) => d.id === deviceId);
+      if (idx >= 0) {
+        if (devices[idx].disabled) {
+          return res.status(403).json({ ok: false, error: 'الجهاز موقوف.' });
+        }
+        devices[idx] = {
+          ...devices[idx],
+          lastLogin: nowIso,
+          fcmToken: token,
+          webPushUpdatedAt: nowIso
+        };
+        if (deviceLabel && !devices[idx].label) devices[idx].label = deviceLabel;
+      } else {
+        if (devices.length >= MAX_ACCOUNT_DEVICES) {
+          return res.status(403).json({ ok: false, error: `وصلت للحد الأقصى للأجهزة (${MAX_ACCOUNT_DEVICES}).` });
+        }
+        devices.push({
+          id: deviceId,
+          label: deviceLabel || 'متصفح ويب',
+          boundAt: nowIso,
+          lastLogin: nowIso,
+          disabled: false,
+          fcmToken: token,
+          webPushUpdatedAt: nowIso
+        });
+      }
+      const legacy = legacyDeviceFieldsFromList(devices);
+      await dbAdapter.setDoc('Children', caller.childId, { fcmToken: token, devices, ...legacy }, true);
+      return res.json({ ok: true });
+    } catch {
+      return res.status(500).json({ ok: false, error: 'تعذر حفظ رمز الإشعارات.' });
     }
   });
 
@@ -1473,7 +1861,7 @@ export function createShineApp(options = {}) {
       const price = Number(itemDoc.price);
       if (!Number.isFinite(price) || price < 0) return res.status(400).json({ ok: false, error: 'سعر غير صالح.' });
       const currentCoins = Number(childDoc.coins) || 0;
-      if (currentCoins < price) return res.status(400).json({ ok: false, error: 'معكش شوكولاتة كفاية!' });
+      if (currentCoins < price) return res.status(400).json({ ok: false, error: 'معكش REY كفاية!' });
 
       const nextCoins = currentCoins - price;
       await dbAdapter.setDoc('Children', caller.childId, { coins: nextCoins }, true);
@@ -1516,14 +1904,14 @@ export function createShineApp(options = {}) {
     try {
       const amount = Number(req.body?.amount);
       if (!Number.isInteger(amount) || amount <= 0 || amount > 100000) {
-        return res.status(400).json({ ok: false, error: 'اكتب عدد شوكولاتة صحيح!' });
+        return res.status(400).json({ ok: false, error: 'اكتب عدد REY صحيح!' });
       }
       const childDoc = await dbAdapter.getDoc('Children', caller.childId);
       if (!childDoc || childDoc.active === false) return res.status(403).json({ ok: false, error: 'الحساب غير مفعّل.' });
       if (!hasValidTeam(childDoc.team)) return res.status(400).json({ ok: false, error: 'مش منضم لفريق مسجل حالياً!' });
 
       const currentCoins = Number(childDoc.coins) || 0;
-      if (currentCoins < amount) return res.status(400).json({ ok: false, error: 'معكش شوكولاتة كفاية!' });
+      if (currentCoins < amount) return res.status(400).json({ ok: false, error: 'معكش REY كفاية!' });
 
       const teams = await dbAdapter.queryDocs('Teams', [{ field: 'name', op: 'EQUAL', value: childDoc.team }], 1);
       if (!teams.length) return res.status(404).json({ ok: false, error: 'بيانات الفريق غير موجودة.' });
@@ -1534,7 +1922,7 @@ export function createShineApp(options = {}) {
       await dbAdapter.setDoc('Children', caller.childId, { coins: nextCoins }, true);
       await dbAdapter.setDoc('Teams', teamDoc.id, { teamCoins: nextTeamCoins }, true);
       await dbAdapter.addDoc('LeaderNotifications', {
-        message: `الطفل ${childDoc.name} تبرع بـ ${amount} شوكولاتة للفريق.`,
+        message: `الطفل ${childDoc.name} تبرع بـ ${amount} REY للفريق.`,
         teamName: childDoc.team,
         read: false,
         timestamp: new Date()
@@ -1566,7 +1954,7 @@ export function createShineApp(options = {}) {
       const teamDoc = teams[0];
       const price = Number(itemDoc.price) || 0;
       if ((Number(teamDoc.teamCoins) || 0) < price) {
-        return res.status(400).json({ ok: false, error: 'حصالة الفريق مفيهاش شوكولاتة كفاية!' });
+        return res.status(400).json({ ok: false, error: 'حصالة الفريق مفيهاش REY كفاية!' });
       }
 
       const purchase = await dbAdapter.addDoc('TeamPurchases', {
@@ -1588,7 +1976,7 @@ export function createShineApp(options = {}) {
         if (m.id !== caller.childId && m.active !== false) {
           await dbAdapter.addDoc('Notifications', {
             childId: m.id,
-            message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} شوكولاتة. محتاج موافقتك!`,
+            message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} REY. محتاج موافقتك!`,
             read: false,
             timestamp: new Date()
           });
@@ -1751,8 +2139,8 @@ export function createShineApp(options = {}) {
       const notifMsg = envDoc.type === 'item'
         ? `🎁 استلمت ظرف كريسماس بهدية (${envDoc.itemName}) من ${senderLabel}!`
         : (isDeduction
-            ? `⚠️ تم خصم (${Math.abs(amt)} ${envDoc.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}) من ${senderLabel}${safeEnvMsg ? `: ${safeEnvMsg}` : ''}`
-            : `🎁 استلمت ظرف كريسماس بـ (+${amt} ${envDoc.type === 'xp' ? 'نجوم 🌟' : 'شوكولاتة 🍫'}) من ${senderLabel}!`);
+            ? `⚠️ تم خصم (${Math.abs(amt)} ${envDoc.type === 'xp' ? 'LUMIO 🌟' : 'REY'}) من ${senderLabel}${safeEnvMsg ? `: ${safeEnvMsg}` : ''}`
+            : `🎁 استلمت ظرف كريسماس بـ (+${amt} ${envDoc.type === 'xp' ? 'LUMIO 🌟' : 'REY'}) من ${senderLabel}!`);
 
       await dbAdapter.addDoc('Notifications', {
         childId: caller.childId,
@@ -2201,7 +2589,19 @@ export function createShineApp(options = {}) {
           read: false,
           timestamp: new Date()
         });
-        if (!childDoc.fcmToken) {
+        const devices = normalizeAccountDevices(childDoc);
+        const disabledTokens = new Set(devices.filter((d) => d.disabled && d.fcmToken).map((d) => d.fcmToken));
+        const tokenSet = new Set();
+        for (const d of devices) {
+          if (!d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+            tokenSet.add(d.fcmToken);
+          }
+        }
+        if (typeof childDoc.fcmToken === 'string' && childDoc.fcmToken.length >= 20 && childDoc.fcmToken.length <= 512 && !/\s/.test(childDoc.fcmToken) && !disabledTokens.has(childDoc.fcmToken)) {
+          tokenSet.add(childDoc.fcmToken);
+        }
+        const tokensToSend = Array.from(tokenSet);
+        if (!tokensToSend.length) {
           return res.json({
             ok: false,
             configured: true,
@@ -2209,15 +2609,145 @@ export function createShineApp(options = {}) {
             reason: 'الطفل لم يفعل إشعارات الجهاز بعد (تم حفظ الإشعار داخل التطبيق فقط).'
           });
         }
-        fcmMessage.token = childDoc.fcmToken;
+
+        let sentCount = 0;
+        let failedCount = 0;
+        let lastMessageId = null;
+        const invalidTokens = new Set();
+
+        for (const tok of tokensToSend) {
+          try {
+            const sendRes = await fcmAdapter.send({ ...fcmMessage, token: tok });
+            if (!sendRes.configured) {
+              return res.json({ ok: false, configured: false, reason: 'FIREBASE_SERVICE_ACCOUNT_JSON غير مضبوط على الخادم بعد.' });
+            }
+            sentCount++;
+            if (sendRes.messageId) lastMessageId = sendRes.messageId;
+          } catch (err) {
+            failedCount++;
+            const msg = String(err?.message || '');
+            const upper = msg.toUpperCase();
+            if (
+              err?.isInvalidToken ||
+              err?.status === 404 ||
+              upper.includes('UNREGISTERED') ||
+              upper.includes('SENDER_ID_MISMATCH') ||
+              (err?.status === 400 && upper.includes('INVALID_ARGUMENT') && /registration[\s_-]*token|not a valid fcm/i.test(msg))
+            ) {
+              invalidTokens.add(tok);
+            }
+          }
+        }
+
+        if (invalidTokens.size > 0) {
+          let devicesChanged = false;
+          const cleanedDevices = devices.map((d) => {
+            if (d.fcmToken && invalidTokens.has(d.fcmToken)) {
+              devicesChanged = true;
+              const copy = { ...d };
+              delete copy.fcmToken;
+              delete copy.webPushUpdatedAt;
+              return copy;
+            }
+            return d;
+          });
+          const patch = {};
+          if (devicesChanged) patch.devices = cleanedDevices;
+          if (childDoc.fcmToken && invalidTokens.has(childDoc.fcmToken)) {
+            const replacement = cleanedDevices.find((d) => !d.disabled && d.fcmToken);
+            patch.fcmToken = replacement ? replacement.fcmToken : '';
+          }
+          if (Object.keys(patch).length > 0) {
+            await dbAdapter.setDoc('Children', childId, patch, true);
+          }
+        }
+
+        await writeAuditLog('push_sent', {
+          actorUid: caller.uid,
+          targetType: 'child',
+          childrenNotified: 1,
+          devicesTargeted: tokensToSend.length,
+          sentCount,
+          failedCount,
+          removedInvalidTokens: invalidTokens.size
+        });
+
+        if (sentCount === 0) {
+          return res.status(502).json({
+            ok: false,
+            configured: true,
+            error: 'تعذر إرسال الإشعار لأي جهاز.',
+            devicesTargeted: tokensToSend.length,
+            sentCount: 0,
+            failedCount,
+            removedInvalidTokens: invalidTokens.size
+          });
+        }
+
+        return res.json({
+          ok: true,
+          configured: true,
+          messageId: lastMessageId,
+          targetType: 'child',
+          childrenNotified: 1,
+          devicesTargeted: tokensToSend.length,
+          sentCount,
+          failedCount,
+          removedInvalidTokens: invalidTokens.size
+        });
+      }
+
+      let targetChildren = [];
+      let topicSub = { ok: true, targeted: 0, count: 0, failedCount: 0, status: 0, error: null };
+      if (targetType === 'all' || targetType === 'team') {
+        const teamFilter = String(teamName || '').trim();
+        const filters = targetType === 'team' ? [{ field: 'team', op: 'EQUAL', value: teamFilter }] : [];
+        const rows = await dbAdapter.queryDocs('Children', filters, 500);
+        targetChildren = rows.filter(c => c.active !== false);
+        const tokenSet = new Set();
+        for (const c of targetChildren) {
+          const cDevices = normalizeAccountDevices(c);
+          const disabledTokens = new Set(cDevices.filter((d) => d.disabled && d.fcmToken).map((d) => d.fcmToken));
+          for (const d of cDevices) {
+            if (!d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+              tokenSet.add(d.fcmToken);
+            }
+          }
+          if (typeof c.fcmToken === 'string' && c.fcmToken.length >= 20 && c.fcmToken.length <= 512 && !/\s/.test(c.fcmToken) && !disabledTokens.has(c.fcmToken)) {
+            tokenSet.add(c.fcmToken);
+          }
+        }
+        const tokens = Array.from(tokenSet);
+        if (typeof fcmAdapter.subscribeTokensToTopic === 'function') {
+          topicSub = await fcmAdapter.subscribeTokensToTopic(fcmMessage.topic, tokens);
+        }
       }
 
       const sendRes = await fcmAdapter.send(fcmMessage);
       if (!sendRes.configured) {
         return res.json({ ok: false, configured: false, reason: 'FIREBASE_SERVICE_ACCOUNT_JSON غير مضبوط على الخادم بعد.' });
       }
-      await writeAuditLog('push_sent', { actorUid: caller.uid, targetType, teamName: teamName || '' });
-      return res.json({ ok: true, configured: true, messageId: sendRes.messageId || null, topic: fcmMessage.topic || null });
+      await writeAuditLog('push_sent', {
+        actorUid: caller.uid,
+        targetType,
+        teamName: teamName || '',
+        childrenNotified: targetChildren.length,
+        devicesTargeted: topicSub.targeted,
+        devicesSubscribed: topicSub.count,
+        failedCount: topicSub.failedCount
+      });
+      return res.json({
+        ok: true,
+        configured: true,
+        messageId: sendRes.messageId || null,
+        topic: fcmMessage.topic || null,
+        childrenNotified: targetChildren.length,
+        devicesTargeted: topicSub.targeted,
+        devicesSubscribed: topicSub.count,
+        failedCount: topicSub.failedCount,
+        topicSubscribed: topicSub.ok,
+        warning: topicSub.ok ? null : `تعذر ربط بعض الأجهزة بالموضوع (فشل ${topicSub.failedCount} من ${topicSub.targeted}).`
+      });
     } catch {
       return res.status(500).json({ ok: false, error: 'تعذر إرسال الإشعار عبر FCM.' });
     }

@@ -495,28 +495,86 @@ async function fsCommit(env, writes) {
   if (!res.ok) throw new Error(`Firestore COMMIT failed (${res.status})`);
 }
 
-async function subscribeTokensToTopic(env, topic, tokens) {
-  const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim()).map(t => t.trim()))];
-  if (!list.length) return { ok: true, count: 0, status: 0, error: null };
+async function batchUpdateTopicTokens(env, method, topic, tokens) {
+  const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512 && !/\s/.test(t.trim())).map(t => t.trim()))];
+  if (!list.length) return { ok: true, targeted: 0, count: 0, failedCount: 0, status: 0, error: null };
+  if (!['batchAdd', 'batchRemove'].includes(method)) {
+    return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 400, error: 'invalid_method' };
+  }
+  if (!/^(shine_all|shine_team_[a-z0-9]{1,32})$/.test(topic)) {
+    return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 400, error: 'invalid_topic' };
+  }
   const accessToken = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/firebase.messaging']);
-  if (!accessToken) return { ok: false, count: 0, status: 0, error: 'no_access_token' };
-  let subscribed = 0;
+  if (!accessToken) return { ok: false, targeted: list.length, count: 0, failedCount: list.length, status: 0, error: 'no_access_token' };
+  let updated = 0;
+  let failedCount = 0;
   let lastStatus = 0;
   let lastError = null;
   for (let i = 0; i < list.length; i += 1000) {
     const chunk = list.slice(i, i + 1000);
-    const r = await fetch('https://iid.googleapis.com/iid/v1:batchAdd', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, access_token_auth: 'true' },
-      body: JSON.stringify({ to: `/topics/${topic}`, registration_tokens: chunk })
-    });
-    lastStatus = r.status;
-    if (!r.ok) { lastError = await r.text().catch(() => ''); continue; }
-    const out = await r.json().catch(() => ({}));
-    const failed = (out.results || []).filter(x => x && x.error).length;
-    subscribed += chunk.length - failed;
+    try {
+      const r = await fetch(`https://iid.googleapis.com/iid/v1:${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, access_token_auth: 'true' },
+        body: JSON.stringify({ to: `/topics/${topic}`, registration_tokens: chunk })
+      });
+      lastStatus = r.status;
+      if (!r.ok) {
+        failedCount += chunk.length;
+        lastError = await r.text().catch(() => `HTTP ${r.status}`);
+        continue;
+      }
+      const out = await r.json().catch(() => ({}));
+      const chunkFailed = Array.isArray(out.results) ? out.results.filter(x => x && x.error).length : 0;
+      failedCount += chunkFailed;
+      updated += Math.max(0, chunk.length - chunkFailed);
+    } catch (err) {
+      failedCount += chunk.length;
+      lastError = err?.message || 'network_error';
+    }
   }
-  return { ok: !lastError, count: subscribed, status: lastStatus, error: lastError ? String(lastError).slice(0, 200) : null };
+  return { ok: failedCount === 0, targeted: list.length, count: updated, failedCount, status: lastStatus, error: lastError ? String(lastError).slice(0, 200) : null };
+}
+
+async function subscribeTokensToTopic(env, topic, tokens) {
+  return batchUpdateTopicTokens(env, 'batchAdd', topic, tokens);
+}
+
+async function unsubscribeTokensFromTopic(env, topic, tokens) {
+  return batchUpdateTopicTokens(env, 'batchRemove', topic, tokens);
+}
+
+async function unsubscribeChildTokensFromTopics(env, childDoc, tokens) {
+  const list = [...new Set((tokens || []).filter(t => typeof t === 'string' && t.trim().length >= 20 && t.trim().length <= 512 && !/\s/.test(t.trim())).map(t => t.trim()))];
+  if (!list.length) return { ok: true, topics: [], targeted: 0, removedCount: 0, failedCount: 0, error: null };
+  const topics = ['shine_all'];
+  if (childDoc && hasValidTeam(childDoc.team)) {
+    const teamTopic = toFcmTopicName('team', childDoc.team);
+    if (teamTopic && !topics.includes(teamTopic)) topics.push(teamTopic);
+  }
+  let removedCount = 0;
+  let failedCount = 0;
+  const errors = [];
+  const results = await Promise.all(topics.map(async (topic) => {
+    try {
+      return await unsubscribeTokensFromTopic(env, topic, list);
+    } catch (err) {
+      return { ok: false, targeted: list.length, count: 0, failedCount: list.length, error: err?.message || 'unsubscribe_error' };
+    }
+  }));
+  for (const r of results) {
+    removedCount += r.count || 0;
+    failedCount += r.failedCount || 0;
+    if (r.error) errors.push(String(r.error).slice(0, 120));
+  }
+  return {
+    ok: failedCount === 0,
+    topics,
+    targeted: list.length,
+    removedCount,
+    failedCount,
+    error: errors.length ? errors.join(' | ').slice(0, 200) : null
+  };
 }
 
 async function fsQuery(env, collectionName, filters = [], maxRows = 100, orderBy = null) {
@@ -818,6 +876,50 @@ async function readJsonBody(request, maxChars = 750000) {
   }
 }
 
+const MAX_ACCOUNT_DEVICES = 5;
+
+function normalizeAccountDevices(doc) {
+  const list = Array.isArray(doc?.devices)
+    ? doc.devices
+        .filter((d) => d && typeof d.id === 'string' && d.id.trim().length >= 6)
+        .map((d) => {
+          const entry = {
+            id: String(d.id).trim().slice(0, 128),
+            label: String(d.label || 'جهاز مسجل').trim().slice(0, 80),
+            boundAt: d.boundAt || d.lastLogin || null,
+            lastLogin: d.lastLogin || d.boundAt || null,
+            disabled: Boolean(d.disabled)
+          };
+          if (typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+            entry.fcmToken = d.fcmToken;
+          }
+          if (d.webPushUpdatedAt) {
+            entry.webPushUpdatedAt = String(d.webPushUpdatedAt).slice(0, 64);
+          }
+          return entry;
+        })
+    : [];
+  const legacyId = String(doc?.deviceId || '').trim().slice(0, 128);
+  if (!list.length && legacyId.length >= 6) {
+    list.push({
+      id: legacyId,
+      label: String(doc?.deviceLabel || 'جهاز مسجل').trim().slice(0, 80),
+      boundAt: doc?.deviceBoundAt || doc?.lastLogin || new Date().toISOString(),
+      lastLogin: doc?.lastLogin || doc?.deviceBoundAt || new Date().toISOString(),
+      disabled: false
+    });
+  }
+  return list;
+}
+
+function legacyDeviceFieldsFromList(devices) {
+  const first = Array.isArray(devices) && devices.length ? devices[0] : null;
+  return {
+    deviceId: first ? first.id : '',
+    deviceLabel: first ? first.label : ''
+  };
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -845,7 +947,8 @@ export default {
       // Public non-secret config
       if (request.method === 'GET' && pathname === '/api/public-config') {
         const apiKey = (env.FIREBASE_API_KEY || '').trim();
-        return jsonResponse({
+        const vapidKey = (env.FIREBASE_VAPID_KEY || '').trim();
+        const cfgPayload = {
           ok: true,
           projectId,
           firebaseConfig: apiKey ? {
@@ -856,12 +959,14 @@ export default {
             messagingSenderId: env.FIREBASE_MESSAGING_SENDER_ID || '',
             appId: env.FIREBASE_APP_ID || ''
           } : null,
-          vapidKeyConfigured: Boolean((env.FIREBASE_VAPID_KEY || '').trim()),
+          vapidKeyConfigured: Boolean(vapidKey),
           proofsConfigured: r2Configured,
           maxProofBytes: MAX_PROOF_BYTES,
           dailyProofQuota: DAILY_CHILD_PROOF_QUOTA,
           super2faConfigured: Boolean((env.SUPER_ADMIN_TOTP_SECRET || '').trim())
-        }, 200, request, env);
+        };
+        if (vapidKey) cfgPayload.vapidKey = vapidKey;
+        return jsonResponse(cfgPayload, 200, request, env);
       }
 
       // Unified Login
@@ -925,6 +1030,27 @@ export default {
           if (!team) {
             await consumeFail();
             return genericFail();
+          }
+          const reqDeviceId = String(body.deviceId || '').trim().slice(0, 128);
+          const reqDeviceLabel = String(body.deviceLabel || 'جهاز').trim().slice(0, 80);
+          if (reqDeviceId.length >= 6) {
+            const devices = normalizeAccountDevices(authUser);
+            const idx = devices.findIndex((d) => d.id === reqDeviceId);
+            const nowIso = new Date().toISOString();
+            if (idx >= 0) {
+              if (devices[idx].disabled) {
+                return jsonResponse({ ok: false, allowed: false, deviceDisabled: true, error: 'الجهاز ده موقوف. كلّم القائد الأعلى.' }, 403, request, env);
+              }
+              devices[idx].lastLogin = nowIso;
+              if (reqDeviceLabel && !devices[idx].label) devices[idx].label = reqDeviceLabel;
+            } else {
+              if (devices.length >= MAX_ACCOUNT_DEVICES) {
+                return jsonResponse({ ok: false, allowed: false, deviceLocked: true, maxDevicesReached: true, error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.` }, 403, request, env);
+              }
+              devices.push({ id: reqDeviceId, label: reqDeviceLabel, boundAt: nowIso, lastLogin: nowIso, disabled: false });
+            }
+            const legacy = legacyDeviceFieldsFromList(devices);
+            await fsSet(env, 'AuthUsers', username, { devices, ...legacy }, true);
           }
         } else if (role === 'super') {
           team = 'All';
@@ -1065,7 +1191,7 @@ export default {
             dob: String(body.dob || '').trim().slice(0, 30),
             phone: String(body.phone || '').trim().slice(0, 30),
             address: String(body.address || '').trim().slice(0, 120),
-            xp: 0, coins: 0, active: true, deviceId: '', deviceLabel: '', createdAt: new Date()
+            xp: 0, coins: 0, active: true, deviceId: '', deviceLabel: '', devices: [], createdAt: new Date()
           }, false);
           await fsSet(env, 'LeaderboardPublic', childId, { name: displayName, team, xp: 0 }, false);
         } else {
@@ -1073,7 +1199,7 @@ export default {
         }
         const claims = { role, team, childId, active: true, mfaVerified: false, username };
         await updateFirebaseAuthUser(env, uid, { customClaims: claims });
-        await fsSet(env, 'AuthUsers', username, { uid, username, authEmail, role, team, childId, displayName, active: true, createdAt: new Date() }, false);
+        await fsSet(env, 'AuthUsers', username, { uid, username, authEmail, role, team, childId, displayName, active: true, deviceId: '', deviceLabel: '', devices: [], createdAt: new Date() }, false);
         await writeAuditLog(env, 'admin_user_created', { actorUid: guard.caller.uid, targetUsername: username, targetRole: role, targetTeam: team, childId });
         return jsonResponse({ ok: true, uid, childId, username, role, team }, 200, request, env);
       }
@@ -1151,10 +1277,19 @@ export default {
         const authUser = await fsGet(env, 'AuthUsers', username);
         if (!authUser || !authUser.uid) return jsonResponse({ ok: false, error: 'الحساب غير موجود.' }, 404, request, env);
         await updateFirebaseAuthUser(env, authUser.uid, { password: tempPassword, revokeTokens: true });
+        let topicUnsubscribe = null;
         if (unlockDevice && authUser.childId) {
-          await fsSet(env, 'Children', authUser.childId, { deviceId: '', deviceLabel: '', deviceUnlockedAt: new Date() }, true);
+          const prevChildDoc = await fsGet(env, 'Children', authUser.childId).catch(() => null);
+          const prevTokens = prevChildDoc ? [
+            ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+            prevChildDoc.fcmToken
+          ] : [];
+          await fsSet(env, 'Children', authUser.childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
+          if (prevTokens.some(Boolean)) {
+            topicUnsubscribe = await unsubscribeChildTokensFromTopics(env, prevChildDoc, prevTokens);
+          }
         }
-        await writeAuditLog(env, 'admin_user_recovered', { actorUid: guard.caller.uid, targetUsername: username, unlockDevice });
+        await writeAuditLog(env, 'admin_user_recovered', { actorUid: guard.caller.uid, targetUsername: username, unlockDevice, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
         return jsonResponse({ ok: true }, 200, request, env);
       }
 
@@ -1168,22 +1303,39 @@ export default {
         if (action === 'unlock-direct') {
           const childId = String(body.childId || '').trim();
           if (!isValidFirestoreId(childId)) return jsonResponse({ ok: false, error: 'معرف الطفل غير صالح.' }, 400, request, env);
-          await fsSet(env, 'Children', childId, { deviceId: '', deviceLabel: '', deviceUnlockedAt: new Date() }, true);
-          await writeAuditLog(env, 'device_unlocked_direct', { actorUid: guard.caller.uid, childId });
+          const prevChildDoc = await fsGet(env, 'Children', childId).catch(() => null);
+          const prevTokens = prevChildDoc ? [
+            ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+            prevChildDoc.fcmToken
+          ] : [];
+          await fsSet(env, 'Children', childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
+          const topicUnsubscribe = prevTokens.some(Boolean)
+            ? await unsubscribeChildTokensFromTopics(env, prevChildDoc, prevTokens)
+            : null;
+          await writeAuditLog(env, 'device_unlocked_direct', { actorUid: guard.caller.uid, childId, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
           return jsonResponse({ ok: true }, 200, request, env);
         }
         const requestId = String(body.requestId || '').trim();
         if (!isValidFirestoreId(requestId)) return jsonResponse({ ok: false, error: 'معرف الطلب غير صالح.' }, 400, request, env);
         const reqDoc = await fsGet(env, 'DeviceRequests', requestId);
         if (!reqDoc) return jsonResponse({ ok: false, error: 'الطلب غير موجود.' }, 404, request, env);
+        let topicUnsubscribe = null;
         if (action === 'approve') {
-          await fsSet(env, 'Children', reqDoc.childId, { deviceId: '', deviceLabel: '', deviceUnlockedAt: new Date() }, true);
+          const prevChildDoc = await fsGet(env, 'Children', reqDoc.childId).catch(() => null);
+          const prevTokens = prevChildDoc ? [
+            ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
+            prevChildDoc.fcmToken
+          ] : [];
+          await fsSet(env, 'Children', reqDoc.childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
+          if (prevTokens.some(Boolean)) {
+            topicUnsubscribe = await unsubscribeChildTokensFromTopics(env, prevChildDoc, prevTokens);
+          }
           await fsSet(env, 'DeviceRequests', requestId, { status: 'approved', resolvedAt: new Date() }, true);
           await fsAdd(env, 'Notifications', { childId: reqDoc.childId, message: 'تمت الموافقة على طلب فتح حسابك على الجهاز الجديد! 🔓📱', read: false, timestamp: new Date() });
         } else {
           await fsSet(env, 'DeviceRequests', requestId, { status: 'rejected', resolvedAt: new Date() }, true);
         }
-        await writeAuditLog(env, `device_request_${action}`, { actorUid: guard.caller.uid, requestId, childId: reqDoc.childId });
+        await writeAuditLog(env, `device_request_${action}`, { actorUid: guard.caller.uid, requestId, childId: reqDoc.childId, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
         return jsonResponse({ ok: true }, 200, request, env);
       }
 
@@ -1197,7 +1349,95 @@ export default {
         return jsonResponse({ ok: true, logs }, 200, request, env);
       }
 
-      // Child device bind
+      // Admin list child or leader devices
+      if (request.method === 'GET' && pathname === '/api/admin/devices/list') {
+        const guard = await requireSuperWithStepUp(request, env, null);
+        if (guard.error) return guard.error;
+        const sanitizeDevicesForAdmin = (list) => list.map(({ fcmToken, ...rest }) => ({
+          ...rest,
+          hasWebPush: Boolean(fcmToken)
+        }));
+        const rawUsername = String(url.searchParams.get('username') || '').trim();
+        if (rawUsername) {
+          const username = normalizeUsername(rawUsername);
+          if (!isValidUsername(username)) return jsonResponse({ ok: false, error: 'اسم المستخدم غير صالح.' }, 400, request, env);
+          const authUser = await fsGet(env, 'AuthUsers', username);
+          if (!authUser) return jsonResponse({ ok: false, error: 'الحساب غير موجود.' }, 404, request, env);
+          if (authUser.role === 'super') return jsonResponse({ ok: false, error: 'ممنوع أي إجراء على حساب القائد الأعلى.' }, 403, request, env);
+          if (authUser.role !== 'leader') return jsonResponse({ ok: false, error: 'هذا المعامل مخصص لحسابات القادة فقط.' }, 400, request, env);
+          const devices = sanitizeDevicesForAdmin(normalizeAccountDevices(authUser));
+          return jsonResponse({ ok: true, username, devices }, 200, request, env);
+        }
+        const childId = String(url.searchParams.get('childId') || '').trim();
+        if (!isValidFirestoreId(childId)) return jsonResponse({ ok: false, error: 'معرف الطفل غير صالح.' }, 400, request, env);
+        const childDoc = await fsGet(env, 'Children', childId);
+        if (!childDoc) return jsonResponse({ ok: false, error: 'الطفل غير موجود.' }, 404, request, env);
+        const devices = sanitizeDevicesForAdmin(normalizeAccountDevices(childDoc));
+        return jsonResponse({ ok: true, childId, devices }, 200, request, env);
+      }
+
+      // Admin toggle single device disabled status (child or leader) or reset all leader devices
+      if (request.method === 'POST' && pathname === '/api/admin/devices/toggle') {
+        const body = (await readJsonBody(request, 4096)) || {};
+        const guard = await requireSuperWithStepUp(request, env, body);
+        if (guard.error) return guard.error;
+        const sanitizeDevicesForAdmin = (list) => list.map(({ fcmToken, ...rest }) => ({
+          ...rest,
+          hasWebPush: Boolean(fcmToken)
+        }));
+        const resetAll = Boolean(body.resetAll);
+        const rawUsername = String(body.username || '').trim();
+        if (rawUsername) {
+          const username = normalizeUsername(rawUsername);
+          if (!isValidUsername(username)) return jsonResponse({ ok: false, error: 'اسم المستخدم غير صالح.' }, 400, request, env);
+          const authUser = await fsGet(env, 'AuthUsers', username);
+          if (!authUser) return jsonResponse({ ok: false, error: 'الحساب غير موجود.' }, 404, request, env);
+          if (authUser.role === 'super') return jsonResponse({ ok: false, error: 'ممنوع أي إجراء على حساب القائد الأعلى.' }, 403, request, env);
+          if (authUser.role !== 'leader') return jsonResponse({ ok: false, error: 'هذا المعامل مخصص لحسابات القادة فقط.' }, 400, request, env);
+          if (resetAll) {
+            await fsSet(env, 'AuthUsers', username, { devices: [], deviceId: '', deviceLabel: '' }, true);
+            await writeAuditLog(env, 'admin_leader_devices_reset', { actorUid: guard.caller.uid, username });
+            return jsonResponse({ ok: true, username, devices: [] }, 200, request, env);
+          }
+          const deviceId = String(body.deviceId || '').trim().slice(0, 128);
+          const disabled = Boolean(body.disabled);
+          if (deviceId.length < 6) return jsonResponse({ ok: false, error: 'بيانات الجهاز غير صالحة.' }, 400, request, env);
+          const devices = normalizeAccountDevices(authUser);
+          const idx = devices.findIndex((d) => d.id === deviceId);
+          if (idx < 0) return jsonResponse({ ok: false, error: 'الجهاز غير موجود في قائمة الحساب.' }, 404, request, env);
+          devices[idx].disabled = disabled;
+          const legacy = legacyDeviceFieldsFromList(devices);
+          await fsSet(env, 'AuthUsers', username, { devices, ...legacy }, true);
+          await writeAuditLog(env, 'admin_device_toggled', { actorUid: guard.caller.uid, username, targetRole: 'leader', deviceId, disabled });
+          return jsonResponse({ ok: true, username, devices: sanitizeDevicesForAdmin(devices) }, 200, request, env);
+        }
+        const childId = String(body.childId || '').trim();
+        const deviceId = String(body.deviceId || '').trim().slice(0, 128);
+        const disabled = Boolean(body.disabled);
+        if (!isValidFirestoreId(childId) || deviceId.length < 6) {
+          return jsonResponse({ ok: false, error: 'بيانات الجهاز غير صالحة.' }, 400, request, env);
+        }
+        const childDoc = await fsGet(env, 'Children', childId);
+        if (!childDoc) return jsonResponse({ ok: false, error: 'الطفل غير موجود.' }, 404, request, env);
+        const devices = normalizeAccountDevices(childDoc);
+        const idx = devices.findIndex((d) => d.id === deviceId);
+        if (idx < 0) return jsonResponse({ ok: false, error: 'الجهاز غير موجود في قائمة الحساب.' }, 404, request, env);
+        devices[idx].disabled = disabled;
+        const legacy = legacyDeviceFieldsFromList(devices);
+        await fsSet(env, 'Children', childId, { devices, ...legacy }, true);
+        let topicUnsubscribe = null;
+        if (disabled) {
+          const targetToken = typeof devices[idx].fcmToken === 'string' ? devices[idx].fcmToken.trim() : '';
+          const stillUsedByActive = targetToken && devices.some((d, i) => i !== idx && !d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.trim() === targetToken);
+          if (targetToken && !stillUsedByActive) {
+            topicUnsubscribe = await unsubscribeChildTokensFromTopics(env, childDoc, [targetToken]);
+          }
+        }
+        await writeAuditLog(env, 'admin_device_toggled', { actorUid: guard.caller.uid, childId, deviceId, disabled, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
+        return jsonResponse({ ok: true, childId, devices: sanitizeDevicesForAdmin(devices) }, 200, request, env);
+      }
+
+      // Child device bind (multi-device, up to 5)
       if (request.method === 'POST' && pathname === '/api/child/bind-device') {
         const auth = await authenticateCaller(request, env);
         if (auth.error) return auth.error;
@@ -1209,16 +1449,98 @@ export default {
         if (deviceId.length < 6) return jsonResponse({ ok: false, error: 'معرف الجهاز غير صالح.' }, 400, request, env);
         const childDoc = await fsGet(env, 'Children', caller.childId);
         if (!childDoc || childDoc.active === false) return jsonResponse({ ok: false, error: 'الحساب غير مفعّل.' }, 403, request, env);
-        const existing = String(childDoc.deviceId || '').trim();
-        if (!existing) {
-          await fsSet(env, 'Children', caller.childId, { deviceId, deviceLabel, deviceBoundAt: new Date(), lastLogin: new Date() }, true);
-          return jsonResponse({ ok: true, allowed: true, deviceId, deviceLabel }, 200, request, env);
+        const devices = normalizeAccountDevices(childDoc);
+        const idx = devices.findIndex((d) => d.id === deviceId);
+        const nowIso = new Date().toISOString();
+        if (idx >= 0) {
+          if (devices[idx].disabled) {
+            return jsonResponse({ ok: false, allowed: false, deviceDisabled: true, error: 'الجهاز ده موقوف. كلّم القائد الأعلى.' }, 403, request, env);
+          }
+          devices[idx].lastLogin = nowIso;
+          if (deviceLabel && !devices[idx].label) devices[idx].label = deviceLabel;
+          const legacy = legacyDeviceFieldsFromList(devices);
+          await fsSet(env, 'Children', caller.childId, { devices, ...legacy, lastLogin: new Date() }, true);
+          return jsonResponse({ ok: true, allowed: true, deviceId, deviceLabel: devices[idx].label || deviceLabel, devices }, 200, request, env);
         }
-        if (existing === deviceId) {
-          await fsSet(env, 'Children', caller.childId, { lastLogin: new Date() }, true);
-          return jsonResponse({ ok: true, allowed: true, deviceId, deviceLabel: childDoc.deviceLabel || deviceLabel }, 200, request, env);
+        if (devices.length >= MAX_ACCOUNT_DEVICES) {
+          return jsonResponse({
+            ok: false,
+            allowed: false,
+            deviceLocked: true,
+            maxDevicesReached: true,
+            error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.`,
+            oldDeviceLabel: devices[0]?.label || 'أجهزة مسجلة',
+            myDeviceId: deviceId,
+            myDeviceLabel: deviceLabel
+          }, 403, request, env);
         }
-        return jsonResponse({ ok: false, allowed: false, deviceLocked: true, oldDeviceLabel: childDoc.deviceLabel || 'جهاز مسجل', myDeviceId: deviceId, myDeviceLabel: deviceLabel }, 403, request, env);
+        devices.push({ id: deviceId, label: deviceLabel, boundAt: nowIso, lastLogin: nowIso, disabled: false });
+        const legacy = legacyDeviceFieldsFromList(devices);
+        await fsSet(env, 'Children', caller.childId, { devices, ...legacy, deviceBoundAt: childDoc.deviceBoundAt || new Date(), lastLogin: new Date() }, true);
+        return jsonResponse({ ok: true, allowed: true, deviceId, deviceLabel, devices }, 200, request, env);
+      }
+
+      // Child Web Push token registration (stores latest token on child doc & matching device)
+      if (request.method === 'POST' && pathname === '/api/child/web-push-token') {
+        const auth = await authenticateCaller(request, env);
+        if (auth.error) return auth.error;
+        const caller = auth.caller;
+        if (caller.role !== 'child' || !caller.childId) {
+          return jsonResponse({ ok: false, error: 'متاح للطفل فقط.' }, 403, request, env);
+        }
+        const body = (await readJsonBody(request, 4096)) || {};
+        const token = typeof body.token === 'string' ? body.token.trim() : '';
+        const deviceId = String(body.deviceId || '').trim().slice(0, 128);
+        const deviceLabel = String(body.deviceLabel || 'متصفح ويب').trim().slice(0, 80);
+        if (token.length < 20 || token.length > 512 || /\s/.test(token)) {
+          return jsonResponse({ ok: false, error: 'رمز الإشعارات غير صالح.' }, 400, request, env);
+        }
+        if (deviceId.length < 6) {
+          return jsonResponse({ ok: false, error: 'معرف الجهاز غير صالح.' }, 400, request, env);
+        }
+        const childDoc = await fsGet(env, 'Children', caller.childId);
+        if (!childDoc || childDoc.active === false) {
+          return jsonResponse({ ok: false, error: 'الحساب غير مفعّل.' }, 403, request, env);
+        }
+        const nowIso = new Date().toISOString();
+        const devices = normalizeAccountDevices(childDoc).map((d) => {
+          if (d.id !== deviceId && d.fcmToken === token) {
+            const copy = { ...d };
+            delete copy.fcmToken;
+            delete copy.webPushUpdatedAt;
+            return copy;
+          }
+          return d;
+        });
+        const idx = devices.findIndex((d) => d.id === deviceId);
+        if (idx >= 0) {
+          if (devices[idx].disabled) {
+            return jsonResponse({ ok: false, error: 'الجهاز موقوف.' }, 403, request, env);
+          }
+          devices[idx] = {
+            ...devices[idx],
+            lastLogin: nowIso,
+            fcmToken: token,
+            webPushUpdatedAt: nowIso
+          };
+          if (deviceLabel && !devices[idx].label) devices[idx].label = deviceLabel;
+        } else {
+          if (devices.length >= MAX_ACCOUNT_DEVICES) {
+            return jsonResponse({ ok: false, error: `وصلت للحد الأقصى للأجهزة (${MAX_ACCOUNT_DEVICES}).` }, 403, request, env);
+          }
+          devices.push({
+            id: deviceId,
+            label: deviceLabel || 'متصفح ويب',
+            boundAt: nowIso,
+            lastLogin: nowIso,
+            disabled: false,
+            fcmToken: token,
+            webPushUpdatedAt: nowIso
+          });
+        }
+        const legacy = legacyDeviceFieldsFromList(devices);
+        await fsSet(env, 'Children', caller.childId, { fcmToken: token, devices, ...legacy }, true);
+        return jsonResponse({ ok: true }, 200, request, env);
       }
 
       // Child device request
@@ -1258,7 +1580,7 @@ export default {
         if (!childDoc || childDoc.active === false) return jsonResponse({ ok: false, error: 'الحساب غير مفعّل.' }, 403, request, env);
         const price = Number(itemDoc.price);
         const currentCoins = Number(childDoc.coins) || 0;
-        if (!Number.isFinite(price) || price < 0 || currentCoins < price) return jsonResponse({ ok: false, error: 'معكش Spark كفاية!' }, 400, request, env);
+        if (!Number.isFinite(price) || price < 0 || currentCoins < price) return jsonResponse({ ok: false, error: 'معكش REY كفاية!' }, 400, request, env);
         const nextCoins = currentCoins - price;
         await fsSet(env, 'Children', caller.childId, { coins: nextCoins }, true);
         await fsAdd(env, 'Purchases', { childId: caller.childId, childName: childDoc.name || '', team: childDoc.team || '', itemId, itemName: itemDoc.name || '', price, timestamp: new Date(), delivered: false });
@@ -1279,14 +1601,14 @@ export default {
         const childDoc = await fsGet(env, 'Children', caller.childId);
         if (!childDoc || childDoc.active === false || !hasValidTeam(childDoc.team)) return jsonResponse({ ok: false, error: 'غير منضم لفريق.' }, 400, request, env);
         const currentCoins = Number(childDoc.coins) || 0;
-        if (currentCoins < amount) return jsonResponse({ ok: false, error: 'معكش Spark كفاية!' }, 400, request, env);
+        if (currentCoins < amount) return jsonResponse({ ok: false, error: 'معكش REY كفاية!' }, 400, request, env);
         const teams = await fsQuery(env, 'Teams', [{ field: 'name', op: 'EQUAL', value: childDoc.team }], 1);
         if (!teams.length) return jsonResponse({ ok: false, error: 'بيانات الفريق غير موجودة.' }, 404, request, env);
         const nextCoins = currentCoins - amount;
         const nextTeamCoins = (Number(teams[0].teamCoins) || 0) + amount;
         await fsSet(env, 'Children', caller.childId, { coins: nextCoins }, true);
         await fsSet(env, 'Teams', teams[0].id, { teamCoins: nextTeamCoins }, true);
-        await fsAdd(env, 'LeaderNotifications', { message: `الطفل ${childDoc.name} تبرع بـ ${amount} Spark للفريق.`, teamName: childDoc.team, read: false, timestamp: new Date() });
+        await fsAdd(env, 'LeaderNotifications', { message: `الطفل ${childDoc.name} تبرع بـ ${amount} REY للفريق.`, teamName: childDoc.team, read: false, timestamp: new Date() });
         return jsonResponse({ ok: true, coins: nextCoins, teamCoins: nextTeamCoins }, 200, request, env);
       }
 
@@ -1313,7 +1635,7 @@ export default {
         const members = await fsQuery(env, 'Children', [{ field: 'team', op: 'EQUAL', value: childDoc.team }], 100);
         for (const m of members) {
           if (m.id !== caller.childId && m.active !== false) {
-            await fsAdd(env, 'Notifications', { childId: m.id, message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} Spark.`, read: false, timestamp: new Date() });
+            await fsAdd(env, 'Notifications', { childId: m.id, message: `طلب شراء جديد للفريق: ${itemDoc.name} بـ ${price} REY.`, read: false, timestamp: new Date() });
           }
         }
         await fsAdd(env, 'LeaderNotifications', { message: `طلب شراء جماعي: ${itemDoc.name} لفريق ${childDoc.team}.`, teamName: childDoc.team, read: false, timestamp: new Date() });
@@ -1964,17 +2286,141 @@ export default {
           if (!childDoc) return jsonResponse({ ok: false, error: 'الطفل غير موجود.' }, 404, request, env);
           if (!isUnscoped && childDoc.team !== caller.team) return jsonResponse({ ok: false, error: 'ليس ضمن فرقتك.' }, 403, request, env);
           await fsAdd(env, 'Notifications', { childId: body.childId, message: `${cleanTitle}: ${cleanBody}`, read: false, timestamp: new Date() });
-          if (!childDoc.fcmToken) return jsonResponse({ ok: false, configured: true, noDeviceToken: true, reason: 'الطفل لم يفعل إشعارات الجهاز بعد.' }, 200, request, env);
-          fcmMessage.token = childDoc.fcmToken;
+
+          const devices = normalizeAccountDevices(childDoc);
+          const disabledTokens = new Set(devices.filter((d) => d.disabled && d.fcmToken).map((d) => d.fcmToken));
+          const tokenSet = new Set();
+          for (const d of devices) {
+            if (!d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+              tokenSet.add(d.fcmToken);
+            }
+          }
+          if (typeof childDoc.fcmToken === 'string' && childDoc.fcmToken.length >= 20 && childDoc.fcmToken.length <= 512 && !/\s/.test(childDoc.fcmToken) && !disabledTokens.has(childDoc.fcmToken)) {
+            tokenSet.add(childDoc.fcmToken);
+          }
+          const tokensToSend = Array.from(tokenSet);
+          if (!tokensToSend.length) {
+            return jsonResponse({ ok: false, configured: true, noDeviceToken: true, reason: 'الطفل لم يفعل إشعارات الجهاز بعد.' }, 200, request, env);
+          }
+
+          const isInvalidFcmTokenError = (status, errText) => {
+            const raw = String(errText || '');
+            const upper = raw.toUpperCase();
+            if (status === 404 || upper.includes('UNREGISTERED')) return true;
+            if (upper.includes('SENDER_ID_MISMATCH')) return true;
+            if (status === 400 && upper.includes('INVALID_ARGUMENT') && /registration[\s_-]*token|not a valid fcm/i.test(raw)) return true;
+            return false;
+          };
+
+          const accessToken = await getGoogleAccessToken(env, ['https://www.googleapis.com/auth/firebase.messaging']);
+          const sendUrl = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
+          let sentCount = 0;
+          let failedCount = 0;
+          let lastMessageId = null;
+          const invalidTokens = new Set();
+
+          for (const tok of tokensToSend) {
+            try {
+              const singleMsg = { ...fcmMessage, token: tok };
+              const fcmRes = await fetch(sendUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+                body: JSON.stringify({ message: singleMsg })
+              });
+              if (fcmRes.ok) {
+                const fcmOut = await fcmRes.json().catch(() => ({}));
+                sentCount++;
+                if (fcmOut?.name) lastMessageId = fcmOut.name;
+              } else {
+                failedCount++;
+                const errTxt = await fcmRes.text().catch(() => '');
+                if (isInvalidFcmTokenError(fcmRes.status, errTxt)) {
+                  invalidTokens.add(tok);
+                }
+              }
+            } catch {
+              failedCount++;
+            }
+          }
+
+          if (invalidTokens.size > 0) {
+            let devicesChanged = false;
+            const cleanedDevices = devices.map((d) => {
+              if (d.fcmToken && invalidTokens.has(d.fcmToken)) {
+                devicesChanged = true;
+                const copy = { ...d };
+                delete copy.fcmToken;
+                delete copy.webPushUpdatedAt;
+                return copy;
+              }
+              return d;
+            });
+            const patch = {};
+            if (devicesChanged) patch.devices = cleanedDevices;
+            if (childDoc.fcmToken && invalidTokens.has(childDoc.fcmToken)) {
+              const replacement = cleanedDevices.find((d) => !d.disabled && d.fcmToken);
+              patch.fcmToken = replacement ? replacement.fcmToken : '';
+            }
+            if (Object.keys(patch).length > 0) {
+              await fsSet(env, 'Children', body.childId, patch, true);
+            }
+          }
+
+          await writeAuditLog(env, 'push_sent', {
+            actorUid: caller.uid,
+            targetType: 'child',
+            childrenNotified: 1,
+            devicesTargeted: tokensToSend.length,
+            sentCount,
+            failedCount,
+            removedInvalidTokens: invalidTokens.size
+          });
+
+          if (sentCount === 0) {
+            return jsonResponse({
+              ok: false,
+              configured: true,
+              error: 'تعذر إرسال الإشعار لأي جهاز.',
+              devicesTargeted: tokensToSend.length,
+              sentCount: 0,
+              failedCount,
+              removedInvalidTokens: invalidTokens.size
+            }, 502, request, env);
+          }
+
+          return jsonResponse({
+            ok: true,
+            configured: true,
+            messageId: lastMessageId,
+            targetType: 'child',
+            childrenNotified: 1,
+            devicesTargeted: tokensToSend.length,
+            sentCount,
+            failedCount,
+            removedInvalidTokens: invalidTokens.size
+          }, 200, request, env);
         }
         let targetChildren = [];
-        let topicSub = { ok: true, count: 0, status: 0, error: null };
+        let topicSub = { ok: true, targeted: 0, count: 0, failedCount: 0, status: 0, error: null };
         if (body.targetType === 'all' || body.targetType === 'team') {
           const teamFilter = String(body.teamName || '').trim();
           const filters = body.targetType === 'team' ? [{ field: 'team', op: 'EQUAL', value: teamFilter }] : [];
           const rows = await fsQuery(env, 'Children', filters, 500);
           targetChildren = rows.filter(c => c.active !== false);
-          const tokens = targetChildren.map(c => c.fcmToken).filter(Boolean);
+          const tokenSet = new Set();
+          for (const c of targetChildren) {
+            const cDevices = normalizeAccountDevices(c);
+            const disabledTokens = new Set(cDevices.filter((d) => d.disabled && d.fcmToken).map((d) => d.fcmToken));
+            for (const d of cDevices) {
+              if (!d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.length >= 20 && d.fcmToken.length <= 512 && !/\s/.test(d.fcmToken)) {
+                tokenSet.add(d.fcmToken);
+              }
+            }
+            if (typeof c.fcmToken === 'string' && c.fcmToken.length >= 20 && c.fcmToken.length <= 512 && !/\s/.test(c.fcmToken) && !disabledTokens.has(c.fcmToken)) {
+              tokenSet.add(c.fcmToken);
+            }
+          }
+          const tokens = Array.from(tokenSet);
           topicSub = await subscribeTokensToTopic(env, fcmMessage.topic, tokens);
           const writes = targetChildren.map(c => ({
             collection: 'Notifications',
@@ -1996,16 +2442,20 @@ export default {
         await writeAuditLog(env, 'push_sent', {
           actorUid: caller.uid,
           targetType: body.targetType,
-          childrenNotified: body.targetType === 'child' ? 1 : targetChildren.length,
-          devicesSubscribed: topicSub.count
+          childrenNotified: targetChildren.length,
+          devicesTargeted: topicSub.targeted,
+          devicesSubscribed: topicSub.count,
+          failedCount: topicSub.failedCount
         });
         return jsonResponse({
           ok: true, configured: true, messageId: fcmOut.name || null,
           targetType: body.targetType,
-          childrenNotified: body.targetType === 'child' ? 1 : targetChildren.length,
+          childrenNotified: targetChildren.length,
+          devicesTargeted: topicSub.targeted,
           devicesSubscribed: topicSub.count,
+          failedCount: topicSub.failedCount,
           topicSubscribed: topicSub.ok,
-          warning: topicSub.ok ? null : `تعذر ربط الأجهزة بالموضوع (كود ${topicSub.status}).`
+          warning: topicSub.ok ? null : `تعذر ربط بعض الأجهزة بالموضوع (فشل ${topicSub.failedCount} من ${topicSub.targeted}).`
         }, 200, request, env);
       }
 
