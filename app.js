@@ -145,7 +145,7 @@ function detectAppVersionFromScript() {
             if (m && m[1]) return `V.${m[1]}`;
         }
     } catch {}
-    return "V.1.0.0";
+    return "V.1.0.1";
 }
 const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
@@ -3277,6 +3277,8 @@ function hideSplashScreen() {
         splash.style.opacity = '0';
         setTimeout(() => splash.remove(), 400);
     }
+    const fallback = document.getElementById('boot-fallback');
+    if (fallback) fallback.remove();
 }
 
 function toMillis(ts) {
@@ -12295,8 +12297,17 @@ function parseVersionNumbers(v) {
     return parts.length > 0 && parts.every(n => !isNaN(n)) ? parts : null;
 }
 
+function isNewVersionScheme(v) {
+    const parts = parseVersionNumbers(v);
+    return Array.isArray(parts) && parts.length >= 3 && parts[0] >= 1;
+}
+
 function isVersionOutdated(currentVer, latestVer) {
     if (!isValidNumericVersion(latestVer) || !isValidNumericVersion(currentVer)) return false;
+    const currentIsNew = isNewVersionScheme(currentVer);
+    const latestIsNew = isNewVersionScheme(latestVer);
+    if (latestIsNew && !currentIsNew) return true;
+    if (currentIsNew && !latestIsNew) return false;
     const pCurrent = parseVersionNumbers(currentVer);
     const pLatest = parseVersionNumbers(latestVer);
     if (!pCurrent || !pLatest) return false;
