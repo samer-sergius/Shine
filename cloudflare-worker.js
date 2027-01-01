@@ -991,7 +991,9 @@ export default {
         const teamsPublic = (teams || []).map(t => ({
           id: t.id,
           name: t.name || '',
-          leaderName: t.leaderName || ''
+          leaderName: t.leaderName || '',
+          leaders: Array.isArray(t.leaders) ? t.leaders : [],
+          primaryLeaderUid: t.primaryLeaderUid || ''
         }));
         return jsonResponse({
           ok: true,
@@ -1054,6 +1056,7 @@ export default {
         let childId = String(authUser.childId || '');
         let displayName = String(authUser.displayName || username);
 
+        let leaderTeams = [];
         if (role === 'child') {
           const childDoc = isValidFirestoreId(childId) ? await fsGet(env, 'Children', childId) : null;
           if (!childDoc || childDoc.active === false) {
@@ -1063,10 +1066,14 @@ export default {
           team = String(childDoc.team || '');
           displayName = String(childDoc.name || displayName);
         } else if (role === 'leader') {
-          if (!team) {
+          leaderTeams = Array.isArray(authUser.teams) && authUser.teams.length
+            ? authUser.teams.map(t => String(t || '').trim()).filter(Boolean)
+            : (team ? [team] : []);
+          if (!leaderTeams.length) {
             await consumeFail();
             return genericFail();
           }
+          team = leaderTeams[0];
           const reqDeviceId = String(body.deviceId || '').trim().slice(0, 128);
           const reqDeviceLabel = String(body.deviceLabel || 'جهاز').trim().slice(0, 80);
           if (reqDeviceId.length >= 6) {
@@ -1125,6 +1132,9 @@ export default {
         await Promise.all([resetRateLimit(env, ipKey), resetRateLimit(env, userKey)]);
 
         const payload = { ok: true, customToken, role, team, childId, displayName, username };
+        if (role === 'leader') {
+          payload.teams = Array.isArray(authUser.teams) && authUser.teams.length ? authUser.teams : (authUser.team ? [authUser.team] : []);
+        }
         if (role === 'super') {
           payload.stepUpToken = await signServerJwt(env, { purpose: 'super_step_up', uid, exp: Date.now() + 5 * 60 * 1000 });
         }
@@ -1214,7 +1224,14 @@ export default {
         const password = String(body.password ?? '');
         const role = body.role;
         const displayName = String(body.displayName || '').trim().slice(0, 80);
-        const team = String(body.team || '').trim().slice(0, 80);
+        const rawTeamsInput = Array.isArray(body.teams)
+          ? [...new Set(body.teams.map(t => String(t || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 20)
+          : [];
+        const singleTeamInput = String(body.team || '').trim().slice(0, 80);
+        const teams = role === 'leader'
+          ? (rawTeamsInput.length ? rawTeamsInput : (singleTeamInput ? [singleTeamInput] : []))
+          : [];
+        const team = role === 'leader' ? (teams[0] || '') : singleTeamInput;
         if (!isValidUsername(username) || !['child', 'leader'].includes(role) || !displayName) {
           return jsonResponse({ ok: false, error: 'بيانات الحساب غير صالحة.' }, 400, request, env);
         }
@@ -1238,13 +1255,13 @@ export default {
           }, false);
           await fsSet(env, 'LeaderboardPublic', childId, { name: displayName, team, xp: 0 }, false);
         } else {
-          await fsSet(env, 'Leaders', uid, { uid, username, name: displayName, team, active: true, createdAt: new Date() }, false);
+          await fsSet(env, 'Leaders', uid, { uid, username, name: displayName, team, teams, active: true, createdAt: new Date() }, false);
         }
         const claims = { role, team, childId, active: true, mfaVerified: false, username };
         await updateFirebaseAuthUser(env, uid, { customClaims: claims });
-        await fsSet(env, 'AuthUsers', username, { uid, username, authEmail, role, team, childId, displayName, active: true, deviceId: '', deviceLabel: '', devices: [], createdAt: new Date() }, false);
+        await fsSet(env, 'AuthUsers', username, { uid, username, authEmail, role, team, ...(role === 'leader' ? { teams } : {}), childId, displayName, active: true, deviceId: '', deviceLabel: '', devices: [], createdAt: new Date() }, false);
         await writeAuditLog(env, 'admin_user_created', { actorUid: guard.caller.uid, targetUsername: username, targetRole: role, targetTeam: team, childId });
-        return jsonResponse({ ok: true, uid, childId, username, role, team }, 200, request, env);
+        return jsonResponse({ ok: true, uid, childId, username, role, team, ...(role === 'leader' ? { teams } : {}) }, 200, request, env);
       }
 
       // Admin update user
@@ -1260,13 +1277,29 @@ export default {
 
         const nextActive = typeof body.active === 'boolean' ? body.active : authUser.active === true;
         const nextRole = ['child', 'leader'].includes(body.role) ? body.role : authUser.role;
-        const nextTeam = body.team !== undefined ? String(body.team).trim().slice(0, 80) : String(authUser.team || '');
+        const existingLeaderTeams = Array.isArray(authUser.teams) && authUser.teams.length
+          ? authUser.teams.map(t => String(t || '').trim()).filter(Boolean)
+          : (authUser.team ? [String(authUser.team).trim()] : []);
+        const rawNextTeams = Array.isArray(body.teams)
+          ? [...new Set(body.teams.map(t => String(t || '').trim().slice(0, 80)).filter(Boolean))].slice(0, 20)
+          : null;
+        const nextTeams = nextRole === 'leader'
+          ? (rawNextTeams !== null
+            ? (rawNextTeams.length ? rawNextTeams : (body.team !== undefined && String(body.team).trim() ? [String(body.team).trim().slice(0, 80)] : existingLeaderTeams))
+            : (body.team !== undefined ? (String(body.team).trim() ? [String(body.team).trim().slice(0, 80)] : []) : existingLeaderTeams))
+          : [];
+        const nextTeam = nextRole === 'leader'
+          ? (nextTeams[0] || '')
+          : (body.team !== undefined ? String(body.team).trim().slice(0, 80) : String(authUser.team || ''));
         const nextName = body.displayName !== undefined ? String(body.displayName).trim().slice(0, 80) : String(authUser.displayName || '');
+        if (nextRole === 'leader' && !nextTeam) {
+          return jsonResponse({ ok: false, error: 'الفريق مطلوب للقائد.' }, 400, request, env);
+        }
         await updateFirebaseAuthUser(env, authUser.uid, {
           customClaims: { role: nextRole, team: nextTeam, childId: String(authUser.childId || ''), active: nextActive, mfaVerified: false, username },
           disabled: !nextActive, revokeTokens: !nextActive, displayName: nextName
         });
-        await fsSet(env, 'AuthUsers', username, { role: nextRole, team: nextTeam, displayName: nextName, active: nextActive, updatedAt: new Date() }, true);
+        await fsSet(env, 'AuthUsers', username, { role: nextRole, team: nextTeam, ...(nextRole === 'leader' ? { teams: nextTeams } : {}), displayName: nextName, active: nextActive, updatedAt: new Date() }, true);
         if (nextRole === 'child' && authUser.childId) {
           const patch = { team: nextTeam, active: nextActive, name: nextName };
           if (body.phone !== undefined) patch.phone = String(body.phone).trim().slice(0, 30);
@@ -1275,7 +1308,7 @@ export default {
           await fsSet(env, 'Children', authUser.childId, patch, true);
           await fsSet(env, 'LeaderboardPublic', authUser.childId, { name: nextName, team: nextTeam }, true);
         } else if (nextRole === 'leader') {
-          await fsSet(env, 'Leaders', authUser.uid, { name: nextName, team: nextTeam, active: nextActive }, true);
+          await fsSet(env, 'Leaders', authUser.uid, { name: nextName, team: nextTeam, teams: nextTeams, active: nextActive }, true);
         }
         await writeAuditLog(env, 'admin_user_updated', { actorUid: guard.caller.uid, targetUsername: username, targetRole: nextRole, targetTeam: nextTeam, active: nextActive });
         return jsonResponse({ ok: true }, 200, request, env);
@@ -1299,7 +1332,10 @@ export default {
         const active = authUser.active === true;
         const authEmail = authUser.authEmail || `${oldUsername}@shine.local`;
         await updateFirebaseAuthUser(env, authUser.uid, { customClaims: { role, team, childId, active, mfaVerified: false, username: newUsername }, revokeTokens: true });
-        await fsSet(env, 'AuthUsers', newUsername, { uid: authUser.uid, username: newUsername, authEmail, role, team, childId, displayName: String(authUser.displayName || ''), active, createdAt: authUser.createdAt || new Date(), renamedFrom: oldUsername, renamedAt: new Date() }, false);
+        const existingRenameTeams = Array.isArray(authUser.teams) && authUser.teams.length
+          ? authUser.teams
+          : (team ? [team] : []);
+        await fsSet(env, 'AuthUsers', newUsername, { uid: authUser.uid, username: newUsername, authEmail, role, team, ...(role === 'leader' ? { teams: existingRenameTeams } : {}), childId, displayName: String(authUser.displayName || ''), active, createdAt: authUser.createdAt || new Date(), renamedFrom: oldUsername, renamedAt: new Date() }, false);
         if (role === 'child' && childId) await fsSet(env, 'Children', childId, { username: newUsername }, true);
         else if (role === 'leader') await fsSet(env, 'Leaders', authUser.uid, { username: newUsername }, true);
         await fsDelete(env, 'AuthUsers', oldUsername);
