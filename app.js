@@ -5516,17 +5516,161 @@ function readPointsLog() {
     }
 }
 
-function appendPointsLog(type, delta, src = 'تحديث من القائد') {
+function appendPointsLog(type, delta, src = 'تحديث من القائد', taskDate = '') {
     if ((type !== 'xp' && type !== 'coins') || !Number.isFinite(delta) || delta === 0) return;
     const key = getPointsLogKey();
     if (!key) return;
     try {
         const log = readPointsLog();
         const list = Array.isArray(log[type]) ? log[type] : [];
-        list.push({ delta, ts: Date.now(), src });
-        if (list.length > 15) list.splice(0, list.length - 15);
+        const normalizedTaskDate = (taskDate !== null && taskDate !== undefined && taskDate !== '' && Number.isFinite(Number(taskDate)) && Number(taskDate) > 0)
+            ? Number(taskDate)
+            : '';
+        list.push({ delta, ts: Date.now(), src, taskDate: normalizedTaskDate });
+        const maxEntries = type === 'xp' ? 200 : 15;
+        if (list.length > maxEntries) list.splice(0, list.length - maxEntries);
         log[type] = list;
         localStorage.setItem(key, JSON.stringify(log));
+    } catch {}
+}
+
+function resolveXpSource(delta) {
+    if (!Number.isFinite(delta) || delta === 0) return { src: 'هدية من القائد', taskDate: '' };
+    if (delta < 0) return { src: 'خصم من القائد', taskDate: '' };
+    if (!currentChildId) return { src: 'هدية من القائد', taskDate: '' };
+    try {
+        const cacheRaw = localStorage.getItem('shine_subs_cache_v1_' + currentChildId);
+        const cache = cacheRaw ? JSON.parse(cacheRaw) : [];
+        if (!Array.isArray(cache) || cache.length === 0) return { src: 'هدية من القائد', taskDate: '' };
+
+        const usedKey = 'shine_xp_used_subs_v1_' + currentChildId;
+        const usedRaw = localStorage.getItem(usedKey);
+        const usedArr = usedRaw ? JSON.parse(usedRaw) : [];
+        const usedList = Array.isArray(usedArr) ? usedArr : [];
+        const usedSet = new Set(usedList);
+
+        const now = new Date();
+        const isSameLocalDay = (tsMs) => {
+            const n = Number(tsMs);
+            if (!Number.isFinite(n) || n <= 0) return false;
+            const d = new Date(n);
+            return d.getFullYear() === now.getFullYear()
+                && d.getMonth() === now.getMonth()
+                && d.getDate() === now.getDate();
+        };
+
+        const candidates = cache
+            .filter(item => item && item.status === 'approved' && item.id && !usedSet.has(item.id))
+            .sort((a, b) => {
+                const sameA = isSameLocalDay(a.ts) ? 1 : 0;
+                const sameB = isSameLocalDay(b.ts) ? 1 : 0;
+                if (sameB !== sameA) return sameB - sameA;
+                return (Number(b.ts) || 0) - (Number(a.ts) || 0);
+            });
+
+        if (candidates.length === 0) return { src: 'هدية من القائد', taskDate: '' };
+
+        const markUsed = (items) => {
+            items.forEach(it => {
+                if (it && it.id && !usedSet.has(it.id)) {
+                    usedSet.add(it.id);
+                    usedList.push(it.id);
+                }
+            });
+            if (usedList.length > 100) usedList.splice(0, usedList.length - 100);
+            localStorage.setItem(usedKey, JSON.stringify(usedList));
+        };
+
+        const exact = candidates.find(item => Number(item.xp) === delta);
+        if (exact && exact.id) {
+            markUsed([exact]);
+            const name = exact.taskName ? String(exact.taskName).trim() : '';
+            const exactTs = Number(exact.ts) > 0 ? Number(exact.ts) : '';
+            return { src: name || 'هدية من القائد', taskDate: exactTs };
+        }
+
+        const posCandidates = candidates
+            .filter(item => {
+                const v = Number(item.xp);
+                return Number.isFinite(v) && v > 0 && v < delta;
+            })
+            .slice(0, 20);
+
+        if (posCandidates.length >= 2) {
+            const searchSubset = (pool) => {
+                if (pool.length < 2) return null;
+                let matched = null;
+                let steps = 0;
+                const maxSteps = 2000;
+                const picked = [];
+                const dfs = (idx, rem) => {
+                    if (Math.abs(rem) < 1e-9 && picked.length >= 2) {
+                        matched = picked.slice();
+                        return true;
+                    }
+                    if (idx >= pool.length || rem < -1e-9 || ++steps > maxSteps) return false;
+                    const item = pool[idx];
+                    const val = Number(item.xp);
+                    if (val <= rem + 1e-9) {
+                        picked.push(item);
+                        if (dfs(idx + 1, rem - val)) return true;
+                        picked.pop();
+                    }
+                    return dfs(idx + 1, rem);
+                };
+                dfs(0, delta);
+                return matched;
+            };
+
+            const sameDayPos = posCandidates.filter(item => isSameLocalDay(item.ts));
+            const matchedSubset = searchSubset(sameDayPos) || searchSubset(posCandidates);
+            if (matchedSubset) {
+                markUsed(matchedSubset);
+                let label = 'مهام متعددة';
+                if (matchedSubset.length >= 2 && matchedSubset.length <= 3) {
+                    const names = matchedSubset
+                        .map(m => (m.taskName ? String(m.taskName).trim() : ''))
+                        .filter(Boolean);
+                    if (names.length === matchedSubset.length) {
+                        label = names.join(' + ');
+                    }
+                }
+                const latestTs = Math.max(...matchedSubset.map(m => Number(m.ts) || 0));
+                return { src: label, taskDate: latestTs > 0 ? latestTs : '' };
+            }
+        }
+
+        return { src: 'هدية من القائد', taskDate: '' };
+    } catch {
+        return { src: 'هدية من القائد', taskDate: '' };
+    }
+}
+
+function maybeResetLevelLog(level) {
+    if (!currentChildId) return;
+    const nextLevel = Number(level);
+    if (!Number.isFinite(nextLevel) || nextLevel <= 0) return;
+    try {
+        const levelKey = 'shine_level_seen_v1_' + currentChildId;
+        const storedRaw = localStorage.getItem(levelKey);
+        if (storedRaw === null || storedRaw === '') {
+            localStorage.setItem(levelKey, String(nextLevel));
+            return;
+        }
+        const storedLevel = Number(storedRaw);
+        if (!Number.isFinite(storedLevel)) {
+            localStorage.setItem(levelKey, String(nextLevel));
+            return;
+        }
+        if (nextLevel > storedLevel) {
+            const logKey = getPointsLogKey();
+            if (logKey) {
+                const log = readPointsLog();
+                log.xp = [];
+                localStorage.setItem(logKey, JSON.stringify(log));
+            }
+            localStorage.setItem(levelKey, String(nextLevel));
+        }
     } catch {}
 }
 
@@ -5562,47 +5706,103 @@ function openPointsModal(type) {
     if (!modal || !content || !titleEl || !countEl || !aboutEl || !logEl) return;
 
     const isXp = type === 'xp';
-    const currentCount = isXp ? (Number(xpValue?.innerText) || 0) : (Number(currentChildCoins) || 0);
+    const isLevel = type === 'level';
+    const isGold = isXp || isLevel;
     const unitLabel = isXp ? 'LUMIO' : 'REY';
-    const fg = isXp ? '#1f1706' : '#C6A66B';
+    const fg = isGold ? '#1f1706' : '#C6A66B';
 
-    if (isXp) {
-        titleEl.innerHTML = `${shineIcon('star')} LUMIO`;
-    } else {
-        titleEl.innerHTML = `${shineIcon('spark')} REY`;
-    }
-    titleEl.style.color = fg;
-    countEl.textContent = String(currentCount);
-    countEl.style.color = fg;
-    aboutEl.textContent = isXp ? 'الـ LUMIO بتطلّعك مستويات أعلى' : 'الـ REY بتشتري بيه من المتجر';
-    aboutEl.style.color = isXp ? 'rgba(31, 23, 6, 0.82)' : 'rgba(198, 166, 107, 0.85)';
-    content.style.background = isXp
+    content.style.maxHeight = '85vh';
+    content.style.display = 'flex';
+    content.style.flexDirection = 'column';
+    content.style.background = isGold
         ? 'linear-gradient(160deg, #f3d794 0%, #c6a66b 100%)'
         : 'linear-gradient(160deg, #123a2e 0%, #0b211b 100%)';
     content.style.color = fg;
-    content.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.25)' : 'rgba(198, 166, 107, 0.35)';
+    content.style.borderColor = isGold ? 'rgba(31, 23, 6, 0.25)' : 'rgba(198, 166, 107, 0.35)';
+    titleEl.style.color = fg;
+    countEl.style.color = fg;
+    aboutEl.style.color = isGold ? 'rgba(31, 23, 6, 0.82)' : 'rgba(198, 166, 107, 0.85)';
     if (closeBtn) {
-        closeBtn.style.background = isXp ? 'rgba(31, 23, 6, 0.12)' : 'rgba(198, 166, 107, 0.14)';
+        closeBtn.style.background = isGold ? 'rgba(31, 23, 6, 0.12)' : 'rgba(198, 166, 107, 0.14)';
         closeBtn.style.color = fg;
-        closeBtn.style.borderColor = isXp ? 'rgba(31, 23, 6, 0.24)' : 'rgba(198, 166, 107, 0.35)';
+        closeBtn.style.borderColor = isGold ? 'rgba(31, 23, 6, 0.24)' : 'rgba(198, 166, 107, 0.35)';
     }
 
     const log = readPointsLog();
-    const entries = (isXp ? log.xp : log.coins).slice().reverse();
-    if (entries.length === 0) {
-        logEl.innerHTML = `<div style="text-align:center; font-size:13px; padding:10px 0; opacity:0.85;">لسه مفيش حركات</div>`;
+
+    if (isLevel) {
+        const cd = currentChildDataCache;
+        let lvl = 1;
+        let prog = 0;
+        let step = 100;
+        if (cd) {
+            const calc = calculateLevelForChild(
+                Number(cd.xp) || 0,
+                cd.team || currentChildTeam || "بدون فريق",
+                cd.username || currentChildId,
+                cd.name || currentChildName
+            );
+            lvl = calc.level;
+            prog = calc.progress;
+            step = calc.xpStep;
+        } else {
+            const fallbackCalc = calculateLevelForChild(
+                Number(xpValue?.innerText) || 0,
+                currentChildTeam,
+                currentChildId,
+                currentChildName
+            );
+            lvl = Number(levelValue?.innerText) || fallbackCalc.level;
+            prog = fallbackCalc.progress;
+            step = fallbackCalc.xpStep;
+        }
+        const pct = Math.max(0, Math.min(100, step > 0 ? (prog / step) * 100 : 0));
+
+        titleEl.innerHTML = `${shineIcon('star')} أرشيف المستوى`;
+        countEl.textContent = String(lvl);
+        aboutEl.innerHTML = `<div>فاضل ${step - prog} ${shineIcon('star')} للمستوى ${lvl + 1}</div><div style="width:100%; height:8px; border-radius:4px; background:rgba(31,23,6,0.16); overflow:hidden; margin-top:8px;"><div style="width:${pct}%; height:100%; border-radius:4px; background:#1f1706;"></div></div>`;
+
+        const entries = log.xp.slice().reverse();
+        if (entries.length === 0) {
+            logEl.innerHTML = `<div style="text-align:center; font-size:13px; padding:10px 0; opacity:0.85;">لسه مفيش حركات</div>`;
+        } else {
+            logEl.innerHTML = entries.map(entry => {
+                const d = Number(entry?.delta) || 0;
+                const sign = d > 0 ? `+${d}` : `${d}`;
+                const displayTs = entry?.taskDate || entry?.ts;
+                const dateStr = displayTs ? formatPointsDate(displayTs) : '';
+                const fallbackLabel = d < 0 ? 'خصم من القائد' : 'هدية من القائد';
+                const taskLabel = entry?.src ? String(entry.src).trim() : fallbackLabel;
+                return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(31,23,6,0.1); border-radius:9px; padding:7px 10px; margin-bottom:5px;"><div style="min-width:0; text-align:right;"><div style="font-size:13px; font-weight:700; min-width:0; overflow-wrap:anywhere;">${escapeHtml(taskLabel)}</div>${dateStr ? `<div style="font-size:11px; opacity:0.7;">${escapeHtml(dateStr)}</div>` : ''}</div><span dir="ltr" style="font-size:13px; font-weight:700; white-space:nowrap; flex-shrink:0;">${escapeHtml(`${sign} LUMIO`)}</span></div>`;
+            }).join('');
+        }
     } else {
-        logEl.innerHTML = entries.map(entry => {
-            const d = Number(entry?.delta) || 0;
-            const sign = d > 0 ? `+${d}` : `${d}`;
-            const dateStr = entry?.ts ? formatPointsDate(entry.ts) : '';
-            const srcLabel = entry?.src ? String(entry.src).trim() : '';
-            const parts = [`${sign} ${unitLabel}`];
-            if (srcLabel) parts.push(srcLabel);
-            if (dateStr) parts.push(dateStr);
-            const line = parts.join(' • ');
-            return `<div style="padding:7px 10px; margin-bottom:5px; border-radius:9px; background:${isXp ? 'rgba(31, 23, 6, 0.1)' : 'rgba(198, 166, 107, 0.12)'}; font-size:13px; font-weight:700;">${escapeHtml(line)}</div>`;
-        }).join('');
+        const currentCount = isXp ? (Number(xpValue?.innerText) || 0) : (Number(currentChildCoins) || 0);
+        if (isXp) {
+            titleEl.innerHTML = `${shineIcon('star')} LUMIO`;
+        } else {
+            titleEl.innerHTML = `${shineIcon('spark')} REY`;
+        }
+        countEl.textContent = String(currentCount);
+        aboutEl.textContent = isXp ? 'الـ LUMIO بتطلّعك مستويات أعلى' : 'الـ REY بتشتري بيه من المتجر';
+
+        const entries = (isXp ? log.xp : log.coins).slice().reverse();
+        if (entries.length === 0) {
+            logEl.innerHTML = `<div style="text-align:center; font-size:13px; padding:10px 0; opacity:0.85;">لسه مفيش حركات</div>`;
+        } else {
+            logEl.innerHTML = entries.map(entry => {
+                const d = Number(entry?.delta) || 0;
+                const sign = d > 0 ? `+${d}` : `${d}`;
+                const displayTs = entry?.taskDate || entry?.ts;
+                const dateStr = displayTs ? formatPointsDate(displayTs) : '';
+                const srcLabel = entry?.src ? String(entry.src).trim() : '';
+                const parts = [`${sign} ${unitLabel}`];
+                if (srcLabel) parts.push(srcLabel);
+                if (dateStr) parts.push(dateStr);
+                const line = parts.join(' • ');
+                return `<div style="padding:7px 10px; margin-bottom:5px; border-radius:9px; background:${isXp ? 'rgba(31, 23, 6, 0.1)' : 'rgba(198, 166, 107, 0.12)'}; font-size:13px; font-weight:700;">${escapeHtml(line)}</div>`;
+            }).join('');
+        }
     }
 
     modal.style.display = 'flex';
@@ -5622,6 +5822,7 @@ if (pointsModalEl) {
 }
 const xpCardEl = document.querySelector('.xp-card');
 const coinCardEl = document.querySelector('.coin-card');
+const levelCardEl = document.querySelector('.level-container');
 if (xpCardEl) {
     xpCardEl.style.cursor = 'pointer';
     xpCardEl.addEventListener('click', () => openPointsModal('xp'));
@@ -5629,6 +5830,10 @@ if (xpCardEl) {
 if (coinCardEl) {
     coinCardEl.style.cursor = 'pointer';
     coinCardEl.addEventListener('click', () => openPointsModal('coins'));
+}
+if (levelCardEl) {
+    levelCardEl.style.cursor = 'pointer';
+    levelCardEl.addEventListener('click', () => openPointsModal('level'));
 }
 
 function populateChildData(data) {
@@ -5643,13 +5848,17 @@ function populateChildData(data) {
             const rawLast = localStorage.getItem(lastKey);
             if (rawLast) {
                 const last = JSON.parse(rawLast);
-                if (last && typeof last.xp === 'number' && last.xp !== xp) appendPointsLog('xp', xp - last.xp, 'تحديث من القائد');
+                if (last && typeof last.xp === 'number' && last.xp !== xp) {
+                    const resolvedXp = resolveXpSource(xp - last.xp);
+                    appendPointsLog('xp', xp - last.xp, resolvedXp.src, resolvedXp.taskDate);
+                }
                 if (last && typeof last.coins === 'number' && last.coins !== currentChildCoins) appendPointsLog('coins', currentChildCoins - last.coins, 'تحديث من القائد');
             }
             localStorage.setItem(lastKey, JSON.stringify({ xp, coins: currentChildCoins }));
         }
     } catch {}
     const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.username || currentChildId, data.name);
+    maybeResetLevelLog(level);
     xpValue.innerText = xp; coinsValue.innerText = currentChildCoins; levelValue.innerText = level;
     progressBar.style.width = `${Math.min(100, (progress / xpStep) * 100)}%`;
     document.getElementById('xp-needed').innerHTML = `فاضل ${xpStep - progress} ${shineIcon('star')} للمستوى ${level + 1}`;
@@ -5790,6 +5999,7 @@ async function setupRealtimeListeners() {
                 const xp = data.xp || 0;
                 currentChildCoins = data.coins || 0;
                 const { level, progress, xpStep } = calculateLevelForChild(xp, currentChildTeam, data.username || currentChildId, data.name || currentChildName);
+                maybeResetLevelLog(level);
                 animateNumericText(xpValue, xp);
                 animateNumericText(coinsValue, currentChildCoins);
                 levelValue.innerText = level;
@@ -5871,6 +6081,36 @@ async function loadChildTasks() {
             ? Promise.resolve(currentChildDataCache)
             : getDoc(doc(db, "Children", currentChildId)).then(s => (s.exists() ? s.data() : {}))
     ]);
+    try {
+        if (currentChildId) {
+            const cacheKey = 'shine_subs_cache_v1_' + currentChildId;
+            let existing = [];
+            try {
+                const parsed = JSON.parse(localStorage.getItem(cacheKey) || '[]');
+                if (Array.isArray(parsed)) existing = parsed;
+            } catch {}
+            const byId = new Map();
+            existing.forEach(item => {
+                if (item && item.id) byId.set(String(item.id), item);
+            });
+            subSnap.forEach(d => {
+                const sd = d.data() || {};
+                const rawXp = sd.xpReward !== undefined ? sd.xpReward : sd.xp;
+                byId.set(String(d.id), {
+                    id: d.id,
+                    taskName: sd.taskName ? String(sd.taskName) : '',
+                    xp: Number.isFinite(Number(rawXp)) ? Number(rawXp) : 0,
+                    status: sd.status ? String(sd.status) : '',
+                    ts: toMillis(sd.timestamp)
+                });
+            });
+            const merged = Array.from(byId.values())
+                .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+                .slice(0, 50);
+            localStorage.setItem(cacheKey, JSON.stringify(merged));
+        }
+    } catch {}
+
     const childData = childDataResolved || {};
     const childUsername = normalizeText(childData.username || currentChildId);
     const childNameNorm = normalizeText(childData.name || currentChildName);
