@@ -232,6 +232,13 @@ function validatePasswordStrength(pwd, username = '') {
   if (username && p.toLowerCase() === username.toLowerCase()) return 'لا يمكن استخدام اسم المستخدم ككلمة مرور.';
   return null;
 }
+function validateAccountRequestPassword(pwd, username = '') {
+  const p = String(pwd ?? '');
+  if (p.length < 6 || p.length > 128) return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل.';
+  if (/\s/.test(p)) return 'كلمة المرور يجب ألا تحتوي على مسافات.';
+  if (username && p.toLowerCase() === username.toLowerCase()) return 'لا يمكن استخدام اسم المستخدم ككلمة مرور.';
+  return null;
+}
 function detectImageType(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 16) return null;
   if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return 'image/jpeg';
@@ -748,6 +755,44 @@ async function updateFirebaseAuthUser(env, uid, updates = {}) {
   });
   if (!res.ok) throw new Error('Update Auth user failed');
   return true;
+}
+
+async function renameAuthUser(env, authUser, oldUsername, newUsername, extraAuthUpdates = {}) {
+  const role = authUser.role;
+  const team = String(authUser.team || '');
+  const childId = String(authUser.childId || '');
+  const active = authUser.active === true;
+  const authEmail = authUser.authEmail || `${oldUsername}@shine.local`;
+  await updateFirebaseAuthUser(env, authUser.uid, {
+    ...extraAuthUpdates,
+    customClaims: { role, team, childId, active, mfaVerified: false, username: newUsername },
+    revokeTokens: true
+  });
+  const existingRenameTeams = Array.isArray(authUser.teams) && authUser.teams.length
+    ? authUser.teams
+    : (team ? [team] : []);
+  const nextAuthDoc = {
+    uid: authUser.uid,
+    username: newUsername,
+    authEmail,
+    role,
+    team,
+    ...(role === 'leader' ? { teams: existingRenameTeams } : {}),
+    childId,
+    displayName: String(authUser.displayName || ''),
+    active,
+    createdAt: authUser.createdAt || new Date(),
+    renamedFrom: oldUsername,
+    renamedAt: new Date()
+  };
+  if (Array.isArray(authUser.devices)) nextAuthDoc.devices = authUser.devices;
+  if (typeof authUser.deviceId === 'string') nextAuthDoc.deviceId = authUser.deviceId;
+  if (typeof authUser.deviceLabel === 'string') nextAuthDoc.deviceLabel = authUser.deviceLabel;
+  await fsSet(env, 'AuthUsers', newUsername, nextAuthDoc, false);
+  if (role === 'child' && childId) await fsSet(env, 'Children', childId, { username: newUsername }, true);
+  else if (role === 'leader') await fsSet(env, 'Leaders', authUser.uid, { username: newUsername }, true);
+  await fsDelete(env, 'AuthUsers', oldUsername);
+  return { authEmail, role, team, childId };
 }
 
 // --- Audit Logging & Rate Limiting ---
@@ -1326,19 +1371,7 @@ export default {
         if (!authUser || !authUser.uid) return jsonResponse({ ok: false, error: 'المستخدم غير موجود.' }, 404, request, env);
         if (authUser.role === 'super') return jsonResponse({ ok: false, error: 'لا يمكن تعديل القائد الأعلى.' }, 403, request, env);
         if (await fsGet(env, 'AuthUsers', newUsername)) return jsonResponse({ ok: false, error: 'اسم المستخدم ده مستخدم بالفعل.' }, 409, request, env);
-        const role = authUser.role;
-        const team = String(authUser.team || '');
-        const childId = String(authUser.childId || '');
-        const active = authUser.active === true;
-        const authEmail = authUser.authEmail || `${oldUsername}@shine.local`;
-        await updateFirebaseAuthUser(env, authUser.uid, { customClaims: { role, team, childId, active, mfaVerified: false, username: newUsername }, revokeTokens: true });
-        const existingRenameTeams = Array.isArray(authUser.teams) && authUser.teams.length
-          ? authUser.teams
-          : (team ? [team] : []);
-        await fsSet(env, 'AuthUsers', newUsername, { uid: authUser.uid, username: newUsername, authEmail, role, team, ...(role === 'leader' ? { teams: existingRenameTeams } : {}), childId, displayName: String(authUser.displayName || ''), active, createdAt: authUser.createdAt || new Date(), renamedFrom: oldUsername, renamedAt: new Date() }, false);
-        if (role === 'child' && childId) await fsSet(env, 'Children', childId, { username: newUsername }, true);
-        else if (role === 'leader') await fsSet(env, 'Leaders', authUser.uid, { username: newUsername }, true);
-        await fsDelete(env, 'AuthUsers', oldUsername);
+        const { authEmail } = await renameAuthUser(env, authUser, oldUsername, newUsername);
         await writeAuditLog(env, 'admin_username_renamed', { actorUid: guard.caller.uid, oldUsername, newUsername, uid: authUser.uid });
         return jsonResponse({ ok: true, username: newUsername, authEmail }, 200, request, env);
       }
@@ -1455,6 +1488,126 @@ export default {
           ...(topicUnsubscribe ? { topicUnsubscribe } : {})
         });
         return jsonResponse({ ok: true }, 200, request, env);
+      }
+
+      // Admin resolve account-change requests (username/password)
+      if (request.method === 'POST' && pathname === '/api/admin/account-requests/resolve') {
+        const body = (await readJsonBody(request, 8192)) || {};
+        const guard = await requireSuperWithStepUp(request, env, body);
+        if (guard.error) return guard.error;
+        const action = body.action;
+        if (!['approve', 'reject'].includes(action)) {
+          return jsonResponse({ ok: false, error: 'إجراء غير صالح.' }, 400, request, env);
+        }
+        const requestId = String(body.requestId || '').trim();
+        if (!isValidFirestoreId(requestId)) {
+          return jsonResponse({ ok: false, error: 'معرف الطلب غير صالح.' }, 400, request, env);
+        }
+        const reqDoc = await fsGet(env, 'AccountRequests', requestId);
+        if (!reqDoc) {
+          return jsonResponse({ ok: false, error: 'الطلب غير موجود.' }, 404, request, env);
+        }
+        if (reqDoc.status && reqDoc.status !== 'pending') {
+          return jsonResponse({ ok: false, error: 'الطلب تمت مراجعته بالفعل.' }, 409, request, env);
+        }
+        const oldUsername = normalizeUsername(reqDoc.username);
+        const requestedNewUsername = normalizeUsername(reqDoc.newUsername || '');
+        const requestedNewPassword = String(reqDoc.newPassword ?? '');
+        const wantsRename = Boolean(requestedNewUsername && requestedNewUsername !== oldUsername);
+        const wantsPassword = Boolean(requestedNewPassword);
+
+        if (action === 'reject') {
+          await fsSet(env, 'AccountRequests', requestId, { status: 'rejected', newPassword: '', resolvedAt: new Date() }, true);
+          const rejectMsg = 'تم رفض طلب تغيير بيانات الدخول. تواصل مع القائد الأعلى لو محتاج مساعدة.';
+          try {
+            if (reqDoc.role === 'child' && reqDoc.childId) {
+              await fsAdd(env, 'Notifications', { childId: String(reqDoc.childId), message: rejectMsg, read: false, timestamp: new Date() });
+            } else if (reqDoc.role === 'leader') {
+              const leaderAuth = isValidUsername(oldUsername) ? await fsGet(env, 'AuthUsers', oldUsername).catch(() => null) : null;
+              const teamName = String(leaderAuth?.team || (Array.isArray(leaderAuth?.teams) && leaderAuth.teams[0]) || (reqDoc.team && String(reqDoc.team).split('،')[0].trim()) || 'All');
+              await fsAdd(env, 'LeaderNotifications', { message: `${rejectMsg} (${oldUsername})`, teamName, targetUsername: oldUsername, read: false, timestamp: new Date() });
+            }
+          } catch {}
+          await writeAuditLog(env, 'account_request_rejected', {
+            actorUid: guard.caller.uid,
+            requestId,
+            username: oldUsername,
+            role: String(reqDoc.role || '')
+          });
+          return jsonResponse({ ok: true, action: 'reject' }, 200, request, env);
+        }
+
+        if (!wantsRename && !wantsPassword) {
+          return jsonResponse({ ok: false, error: 'الطلب لا يحتوي على تغيير صالح.' }, 400, request, env);
+        }
+        if (!isValidUsername(oldUsername)) {
+          return jsonResponse({ ok: false, error: 'اسم المستخدم الحالي غير صالح.' }, 400, request, env);
+        }
+        const authUser = await fsGet(env, 'AuthUsers', oldUsername);
+        if (!authUser || !authUser.uid) {
+          return jsonResponse({ ok: false, error: 'الحساب غير موجود.' }, 404, request, env);
+        }
+        if (authUser.role === 'super') {
+          return jsonResponse({ ok: false, error: 'لا يمكن تعديل حساب القائد الأعلى.' }, 403, request, env);
+        }
+        const finalUsername = wantsRename ? requestedNewUsername : oldUsername;
+        if (wantsRename) {
+          if (!isValidUsername(requestedNewUsername)) {
+            return jsonResponse({ ok: false, error: 'اسم المستخدم الجديد غير صالح.' }, 400, request, env);
+          }
+          if (await fsGet(env, 'AuthUsers', requestedNewUsername)) {
+            return jsonResponse({ ok: false, error: 'اسم المستخدم الجديد مستخدم بالفعل.' }, 409, request, env);
+          }
+        }
+        if (wantsPassword) {
+          const pwdErr = validateAccountRequestPassword(requestedNewPassword, finalUsername);
+          if (pwdErr) {
+            return jsonResponse({ ok: false, error: pwdErr }, 400, request, env);
+          }
+        }
+
+        if (wantsRename) {
+          await renameAuthUser(env, authUser, oldUsername, requestedNewUsername, wantsPassword ? { password: requestedNewPassword } : {});
+        } else {
+          await updateFirebaseAuthUser(env, authUser.uid, { password: requestedNewPassword, revokeTokens: true });
+        }
+
+        await fsSet(env, 'AccountRequests', requestId, { status: 'approved', newPassword: '', resolvedAt: new Date() }, true);
+
+        const approveMsg = wantsRename && wantsPassword
+          ? `تمت الموافقة على طلب تغيير بيانات الدخول! اسم المستخدم الجديد: @${finalUsername} وتم تحديث كلمة المرور. يرجى تسجيل الدخول بالبيانات الجديدة.`
+          : wantsRename
+            ? `تمت الموافقة على طلب تغيير بيانات الدخول! اسم المستخدم الجديد: @${finalUsername}. يرجى تسجيل الدخول به.`
+            : 'تمت الموافقة على طلب تغيير بيانات الدخول وتم تحديث كلمة المرور! يرجى تسجيل الدخول بكلمة المرور الجديدة.';
+        try {
+          if (authUser.role === 'child' && authUser.childId) {
+            await fsAdd(env, 'Notifications', { childId: String(authUser.childId), message: approveMsg, read: false, timestamp: new Date() });
+          } else if (authUser.role === 'leader') {
+            const leaderTeam = String(authUser.team || (Array.isArray(authUser.teams) && authUser.teams[0]) || 'All');
+            await fsAdd(env, 'LeaderNotifications', { message: approveMsg, teamName: leaderTeam, targetUsername: finalUsername, read: false, timestamp: new Date() });
+          }
+        } catch {}
+
+        await writeAuditLog(env, 'account_request_approved', {
+          actorUid: guard.caller.uid,
+          requestId,
+          oldUsername,
+          newUsername: finalUsername,
+          role: String(authUser.role || ''),
+          changedUsername: wantsRename,
+          changedPassword: wantsPassword
+        });
+
+        return jsonResponse({
+          ok: true,
+          action: 'approve',
+          username: finalUsername,
+          oldUsername,
+          role: String(authUser.role || ''),
+          name: String(authUser.displayName || reqDoc.name || finalUsername),
+          changedUsername: wantsRename,
+          changedPassword: wantsPassword
+        }, 200, request, env);
       }
 
       // Admin audit logs

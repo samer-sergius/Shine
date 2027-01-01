@@ -230,6 +230,15 @@ service cloud.firestore {
       allow write: if false; // Created via /api/child/bind-device and resolved via /api/admin/device-requests/resolve
     }
 
+    match /AccountRequests/{id} {
+      allow get, list: if isSuper();
+      allow create: if (isChild() || isLeader())
+        && request.auth.token.username is string
+        && request.resource.data.username == request.auth.token.username
+        && request.resource.data.status == 'pending';
+      allow update, delete: if isSuper();
+    }
+
     match /Archives/{id} {
       allow get, list: if isSuper()
         || isUnscopedLeader()

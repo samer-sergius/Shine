@@ -9822,41 +9822,262 @@ window.sendPushNotificationSection = async function(scope, btn) {
 };
 
 let activeSecurityReqTab = 'devices';
+const pendingAccountRequestsById = new Map();
+
+function normalizeUsernameClient(raw) {
+    return String(raw ?? '').trim().toLowerCase();
+}
+
+function isValidUsernameClient(u) {
+    return typeof u === 'string' && /^[a-z0-9._-]{3,40}$/.test(u);
+}
+
+function getAccountReqPendingStorageKey(username) {
+    return `shine_acct_req_pending_v1_${normalizeUsernameClient(username)}`;
+}
+
+async function hasExistingPendingAccountRequest(username) {
+    const clean = normalizeUsernameClient(username);
+    if (!clean) return false;
+    try {
+        const snap = await getDocs(query(
+            collection(db, "AccountRequests"),
+            where("username", "==", clean),
+            where("status", "==", "pending"),
+            limit(1)
+        ));
+        if (!snap.empty) return true;
+        try { localStorage.removeItem(getAccountReqPendingStorageKey(clean)); } catch {}
+        return false;
+    } catch {
+        // Non-super users cannot read AccountRequests per firestore.rules;
+        // check the local marker and clear it if a resolution notification arrived.
+        let pendingTs = 0;
+        try {
+            pendingTs = Number(localStorage.getItem(getAccountReqPendingStorageKey(clean)) || 0);
+        } catch {
+            return false;
+        }
+        if (!pendingTs) return false;
+        try {
+            if (currentUserRole === 'child' && currentChildId) {
+                const nSnap = await getDocs(query(collection(db, "Notifications"), where("childId", "==", currentChildId), limit(25)));
+                let resolved = false;
+                nSnap.forEach(d => {
+                    const nd = d.data() || {};
+                    if (toMillis(nd.timestamp) >= pendingTs && String(nd.message || '').includes('طلب تغيير بيانات الدخول')) {
+                        resolved = true;
+                    }
+                });
+                if (resolved) {
+                    localStorage.removeItem(getAccountReqPendingStorageKey(clean));
+                    return false;
+                }
+            } else if (currentUserRole === 'leader') {
+                const teamsToCheck = isLeaderAllTeams() ? ['All'] : currentLeaderTeams;
+                const docs = isLeaderAllTeams()
+                    ? (await getDocs(query(collection(db, "LeaderNotifications"), limit(25)))).docs
+                    : await getDocsForTeams(teamsToCheck, (t) => query(collection(db, "LeaderNotifications"), where("teamName", "==", t), limit(25)));
+                const resolved = docs.some(d => {
+                    const nd = d.data() || {};
+                    const msg = String(nd.message || '');
+                    const matchesUser = nd.targetUsername ? normalizeUsernameClient(nd.targetUsername) === clean : msg.includes(clean);
+                    return toMillis(nd.timestamp) >= pendingTs && msg.includes('طلب تغيير بيانات الدخول') && matchesUser;
+                });
+                if (resolved) {
+                    localStorage.removeItem(getAccountReqPendingStorageKey(clean));
+                    return false;
+                }
+            }
+        } catch {}
+        return true;
+    }
+}
+
+window.openAccountChangeRequestModal = function() {
+    if (currentUserRole !== 'child' && currentUserRole !== 'leader') return;
+    const modal = document.getElementById('account-change-request-modal');
+    if (!modal) return;
+    const curUserEl = document.getElementById('acr-current-username');
+    const newUserEl = document.getElementById('acr-new-username');
+    const newPwdEl = document.getElementById('acr-new-password');
+    const reasonEl = document.getElementById('acr-reason');
+    const statusEl = document.getElementById('acr-status');
+    const cleanUser = normalizeUsernameClient(currentUserUsername);
+    if (curUserEl) curUserEl.textContent = cleanUser ? `@${cleanUser}` : '-';
+    if (newUserEl) newUserEl.value = '';
+    if (newPwdEl) newPwdEl.value = '';
+    if (reasonEl) reasonEl.value = '';
+    if (statusEl) {
+        statusEl.textContent = '';
+        statusEl.style.display = 'none';
+    }
+    triggerHaptic('open');
+    showShineModal(modal);
+};
+
+window.closeAccountChangeRequestModal = function() {
+    const modal = document.getElementById('account-change-request-modal');
+    if (modal) closeShineModal(modal);
+};
+
+(function bindAccountChangeRequestModalEvents() {
+    const modal = document.getElementById('account-change-request-modal');
+    const closeBtn = document.getElementById('acr-close-btn');
+    const submitBtn = document.getElementById('acr-submit-btn');
+    if (closeBtn) closeBtn.addEventListener('click', () => window.closeAccountChangeRequestModal());
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) window.closeAccountChangeRequestModal();
+        });
+    }
+    if (submitBtn) {
+        submitBtn.addEventListener('click', async () => {
+            if (submitBtn.disabled) return;
+            if (currentUserRole !== 'child' && currentUserRole !== 'leader') return;
+            const statusEl = document.getElementById('acr-status');
+            const setStatus = (msg, isError = false) => {
+                if (!statusEl) return;
+                statusEl.textContent = msg;
+                statusEl.style.color = isError ? 'var(--xmas-danger)' : 'var(--xmas-gold-text)';
+                statusEl.style.display = msg ? 'block' : 'none';
+            };
+            const username = normalizeUsernameClient(currentUserUsername);
+            if (!username) {
+                triggerHaptic('error');
+                return setStatus('تعذر تحديد اسم المستخدم الحالي.', true);
+            }
+            const newUsername = normalizeUsernameClient(document.getElementById('acr-new-username')?.value || '');
+            const newPassword = String(document.getElementById('acr-new-password')?.value || '');
+            const reason = String(document.getElementById('acr-reason')?.value || '').trim().slice(0, 200);
+
+            if (!newUsername && !newPassword) {
+                triggerHaptic('error');
+                return setStatus('اكتب اسم مستخدم جديد أو كلمة مرور جديدة على الأقل.', true);
+            }
+            if (newUsername) {
+                if (!isValidUsernameClient(newUsername)) {
+                    triggerHaptic('error');
+                    return setStatus('اسم المستخدم الجديد يجب أن يكون 3–40 حرف إنجليزي صغير أو رقم أو . _ -', true);
+                }
+                if (newUsername === username) {
+                    triggerHaptic('warning');
+                    return setStatus('اسم المستخدم الجديد هو نفس الحالي.', true);
+                }
+            }
+            if (newPassword) {
+                if (newPassword.length < 6 || newPassword.length > 128) {
+                    triggerHaptic('error');
+                    return setStatus('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.', true);
+                }
+                if (/\s/.test(newPassword)) {
+                    triggerHaptic('error');
+                    return setStatus('كلمة المرور الجديدة يجب ألا تحتوي على مسافات.', true);
+                }
+                if (newPassword.toLowerCase() === (newUsername || username).toLowerCase()) {
+                    triggerHaptic('error');
+                    return setStatus('لا يمكن استخدام اسم المستخدم ككلمة مرور.', true);
+                }
+            }
+
+            setButtonLoading(submitBtn, true, 'جاري إرسال الطلب...');
+            setStatus('');
+            try {
+                const alreadyPending = await hasExistingPendingAccountRequest(username);
+                if (alreadyPending) {
+                    triggerHaptic('warning');
+                    return setStatus('عندك طلب معلّق بالفعل بانتظار مراجعة القائد الأعلى.', true);
+                }
+                const role = currentUserRole === 'leader' ? 'leader' : 'child';
+                const childId = role === 'child' ? String(currentChildId || '') : '';
+                const name = role === 'child'
+                    ? String(currentChildName || username)
+                    : String(currentLeaderName || username);
+                const team = role === 'child'
+                    ? String(currentChildTeam || 'بدون فريق')
+                    : (isLeaderAllTeams() ? 'All' : (currentLeaderTeams.join('، ') || currentLeaderTeam || ''));
+
+                await addDoc(collection(db, "AccountRequests"), {
+                    username,
+                    role,
+                    childId,
+                    name,
+                    team,
+                    newUsername,
+                    newPassword,
+                    reason,
+                    status: 'pending',
+                    timestamp: new Date()
+                });
+                try {
+                    localStorage.setItem(getAccountReqPendingStorageKey(username), String(Date.now()));
+                } catch {}
+                const newUserEl = document.getElementById('acr-new-username');
+                const newPwdEl = document.getElementById('acr-new-password');
+                const reasonEl = document.getElementById('acr-reason');
+                if (newUserEl) newUserEl.value = '';
+                if (newPwdEl) newPwdEl.value = '';
+                if (reasonEl) reasonEl.value = '';
+                triggerHaptic('celebration');
+                ShineAudio.playTaskSuccess(true);
+                setStatus('تم إرسال طلبك بنجاح! هيوصل لك إشعار بعد مراجعة القائد الأعلى.');
+                alert('تم إرسال طلب تغيير بيانات الدخول للقائد الأعلى بنجاح!');
+                window.closeAccountChangeRequestModal();
+            } catch (e) {
+                triggerHaptic('error');
+                setStatus('تعذر إرسال الطلب: ' + (e?.message || 'حاول مرة أخرى'), true);
+            } finally {
+                setButtonLoading(submitBtn, false);
+            }
+        });
+    }
+})();
 
 async function updateSuperSecurityRequestsBadge() {
     try {
-        const devSnap = await getCountFromServer(query(collection(db, "DeviceRequests"), where("status", "==", "pending")));
-        const devCount = devSnap.data().count;
+        const [devRes, acctRes] = await Promise.allSettled([
+            getCountFromServer(query(collection(db, "DeviceRequests"), where("status", "==", "pending"))),
+            getCountFromServer(query(collection(db, "AccountRequests"), where("status", "==", "pending")))
+        ]);
+        const devCount = devRes.status === 'fulfilled' ? devRes.value.data().count : 0;
+        const acctCount = acctRes.status === 'fulfilled' ? acctRes.value.data().count : 0;
+        const total = devCount + acctCount;
         const badge = document.getElementById('super-security-requests-badge');
         if (badge) {
-            badge.innerText = devCount;
-            badge.style.display = devCount > 0 ? 'inline-block' : 'none';
+            badge.innerText = total;
+            badge.style.display = total > 0 ? 'inline-block' : 'none';
         }
         const devPill = document.getElementById('sec-dev-count-pill');
         if (devPill) devPill.innerText = devCount > 0 ? `(${devCount})` : '';
+        const acctPill = document.getElementById('sec-acct-count-pill');
+        if (acctPill) acctPill.innerText = acctCount > 0 ? `(${acctCount})` : '';
     } catch {}
 }
 
 window.switchSecurityRequestsTab = function(tab, btn) {
     triggerHaptic('tap');
-    activeSecurityReqTab = tab === 'audit' ? 'audit' : 'devices';
+    activeSecurityReqTab = (tab === 'audit' || tab === 'accounts') ? tab : 'devices';
     const devBtn = document.getElementById('sec-tab-devices-btn');
+    const acctBtn = document.getElementById('sec-tab-accounts-btn');
     const auditBtn = document.getElementById('sec-tab-audit-btn');
     const devWrap = document.getElementById('super-device-requests-wrap');
+    const acctWrap = document.getElementById('super-account-requests-wrap');
     const auditWrap = document.getElementById('super-audit-logs-wrap');
-    [devBtn, auditBtn].forEach(b => {
+    [devBtn, acctBtn, auditBtn].forEach(b => {
         if (b) {
             b.style.background = 'var(--btn-secondary-bg)';
             b.style.color = 'var(--btn-secondary-text)';
             b.classList.remove('active');
         }
     });
-    if (btn) {
-        btn.style.background = 'var(--xmas-red)';
-        btn.style.color = '#f4efe2';
-        btn.classList.add('active');
+    const activeBtn = btn || (activeSecurityReqTab === 'accounts' ? acctBtn : (activeSecurityReqTab === 'audit' ? auditBtn : devBtn));
+    if (activeBtn) {
+        activeBtn.style.background = 'var(--xmas-red)';
+        activeBtn.style.color = '#f4efe2';
+        activeBtn.classList.add('active');
     }
     if (devWrap) devWrap.style.display = activeSecurityReqTab === 'devices' ? 'block' : 'none';
+    if (acctWrap) acctWrap.style.display = activeSecurityReqTab === 'accounts' ? 'block' : 'none';
     if (auditWrap) auditWrap.style.display = activeSecurityReqTab === 'audit' ? 'block' : 'none';
     loadSecurityRequests(activeSecurityReqTab);
 };
@@ -9895,6 +10116,51 @@ async function loadSecurityRequests(tab = activeSecurityReqTab) {
             `).join('');
         } catch {
             listEl.innerHTML = emptyStateHtml("تعذر تحميل طلبات الأجهزة", "refresh");
+        }
+    } else if (tab === 'accounts') {
+        const listEl = document.getElementById('super-account-requests-list');
+        if (!listEl) return;
+        listEl.innerHTML = SPINNER_HTML;
+        try {
+            const snap = await getDocs(query(collection(db, "AccountRequests"), where("status", "==", "pending")));
+            pendingAccountRequestsById.clear();
+            let reqs = [];
+            snap.forEach(d => {
+                const item = { id: d.id, ...d.data() };
+                pendingAccountRequestsById.set(d.id, item);
+                reqs.push(item);
+            });
+            reqs.sort((a, b) => toMillis(b.timestamp) - toMillis(a.timestamp));
+            if (reqs.length === 0) {
+                listEl.innerHTML = emptyStateHtml("مفيش طلبات تغيير بيانات دخول معلقة دلوقتي", "key");
+                return;
+            }
+            listEl.innerHTML = reqs.map(r => {
+                const roleLabel = r.role === 'leader' ? 'قائد' : 'بطل';
+                const parts = [];
+                if (r.newUsername) parts.push(`تغيير اسم المستخدم إلى <strong dir="ltr" style="color:var(--xmas-sky);">@${escapeHtml(r.newUsername)}</strong>`);
+                if (r.newPassword) parts.push(`تغيير كلمة المرور <strong style="color:var(--xmas-gold-text);">(كلمة مرور جديدة)</strong>`);
+                const askedForHtml = parts.length ? parts.join(' • ') : 'بدون تغيير محدد';
+                return `
+                    <div class="security-req-card">
+                        <div class="req-header">
+                            <strong style="color:var(--xmas-gold-text); font-size:14px;">${shineIcon('key')} ${escapeHtml(r.name || r.username || 'مستخدم')} (${roleLabel}${r.team ? ` • ${escapeHtml(r.team)}` : ''})</strong>
+                            <small style="color:var(--text-soft);">${getRelativeTimeStr(r.timestamp)}</small>
+                        </div>
+                        <div class="security-req-meta">
+                            <div>اسم المستخدم الحالي: <strong dir="ltr">@${escapeHtml(r.username || '-')}</strong></div>
+                            <div>المطلوب: ${askedForHtml}</div>
+                            <div>السبب: <em>${escapeHtml(r.reason || 'بدون سبب')}</em></div>
+                        </div>
+                        <div class="action-btns">
+                            <button class="approve-btn" onclick="approveAccountRequest('${escapeJsStr(r.id)}', this)">موافقة وتطبيق ${shineIcon('check')}</button>
+                            <button class="reject-btn" onclick="rejectAccountRequest('${escapeJsStr(r.id)}', this)">رفض ${shineIcon('close')}</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch {
+            listEl.innerHTML = emptyStateHtml("تعذر تحميل طلبات الحسابات", "refresh");
         }
     } else {
         const listEl = document.getElementById('super-audit-logs-list');
@@ -9971,6 +10237,78 @@ window.rejectDeviceRequest = async (reqId, btn) => {
         }
         triggerHaptic('warning');
         loadSecurityRequests('devices');
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
+
+window.approveAccountRequest = async (reqId, btn) => {
+    if (btn && btn.disabled) return;
+    const req = pendingAccountRequestsById.get(reqId);
+    if (!req) {
+        triggerHaptic('error');
+        return alert("تعذر العثور على بيانات الطلب، حدّث القائمة وحاول مرة أخرى.");
+    }
+    const changesSummary = [
+        req.newUsername ? `تغيير اسم المستخدم إلى @${req.newUsername}` : '',
+        req.newPassword ? 'تغيير كلمة المرور' : ''
+    ].filter(Boolean).join(' و');
+    if (!(await shineConfirm(`تأكيد الموافقة على طلب (${req.name || req.username}): ${changesSummary}؟\nسيتم تسجيل خروج المستخدم من جميع جلساته الحالية.`))) return;
+    setButtonLoading(btn, true, "جاري التطبيق...");
+    try {
+        const res = await shineApiRequest('/api/admin/account-requests/resolve', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { action: 'approve', requestId: reqId }
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر قبول طلب تغيير بيانات الدخول.");
+        }
+        const finalUsername = res.data.username || req.newUsername || req.username;
+        const oldUsername = res.data.oldUsername || req.username;
+        const finalRole = res.data.role || req.role || 'child';
+        const finalName = res.data.name || req.name || finalUsername;
+        if (res.data.changedUsername && oldUsername && finalUsername && oldUsername !== finalUsername) {
+            await vaultRenameUsername(oldUsername, finalUsername);
+        }
+        if (req.newPassword) {
+            await vaultRememberPassword(finalUsername, finalRole, finalName, req.newPassword);
+        }
+        pendingAccountRequestsById.delete(reqId);
+        await logToArchive("تغيير بيانات دخول", `تم قبول طلب (${finalName}) @${finalUsername}: ${changesSummary}`, "All").catch(() => {});
+        triggerHaptic('celebration');
+        ShineAudio.playTaskSuccess(true);
+        alert("تم تنفيذ الطلب وإرسال إشعار للمستخدم بنجاح!");
+        loadSecurityRequests('accounts');
+    } catch (e) {
+        triggerHaptic('error');
+        alert("خطأ: " + (e?.message || e));
+    } finally {
+        setButtonLoading(btn, false);
+    }
+};
+
+window.rejectAccountRequest = async (reqId, btn) => {
+    if (btn && btn.disabled) return;
+    if (!(await shineConfirm("تأكيد رفض طلب تغيير بيانات الدخول؟"))) return;
+    setButtonLoading(btn, true, "جاري الرفض...");
+    try {
+        const res = await shineApiRequest('/api/admin/account-requests/resolve', {
+            method: 'POST',
+            requireStepUp: true,
+            body: { action: 'reject', requestId: reqId }
+        });
+        if (!res.ok || !res.data?.ok) {
+            triggerHaptic('error');
+            return alert(res.data?.error || "تعذر رفض الطلب.");
+        }
+        pendingAccountRequestsById.delete(reqId);
+        triggerHaptic('warning');
+        loadSecurityRequests('accounts');
     } catch (e) {
         triggerHaptic('error');
         alert("خطأ: " + (e?.message || e));
@@ -13565,6 +13903,7 @@ document.addEventListener('keydown', (e) => {
         'admin-leader-devices-modal',
         'step-up-2fa-modal',
         'picker-modal',
+        'account-change-request-modal',
         'device-lock-modal',
         'child-profile-modal',
         'preferences-modal',
@@ -13670,7 +14009,7 @@ if (window.Capacitor?.Plugins?.App?.addListener) {
                 ensureChildRemindersCompleteBeforeExit(() => closeShineModal(preferencesModal));
                 return;
             }
-            const otherModalIds = ['admin-leader-devices-modal', 'picker-modal', 'team-pick-modal', 'identity-names-modal', 'points-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
+            const otherModalIds = ['admin-leader-devices-modal', 'picker-modal', 'team-pick-modal', 'identity-names-modal', 'points-modal', 'account-change-request-modal', 'device-lock-modal', 'child-profile-modal', 'store-modal', 'my-inventory-modal', 'team-zone-modal', 'leaderboard-modal', 'notif-modal', 'leader-notif-modal', 'env-modal'];
             for (const id of otherModalIds) {
                 const el = document.getElementById(id);
                 if (el && el.style.display === 'flex') {
