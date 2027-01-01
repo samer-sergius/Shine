@@ -12,6 +12,10 @@ on:
       - 'icon-512.svg'
       - '.github/workflows/build-apk.yml'
 
+concurrency:
+  group: shine-apk-build
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -220,5 +224,8 @@ jobs:
         run: |
           set -euo pipefail
           APK="${{ runner.temp }}/signed-out/SHINE.apk"
+          TAG="${{ needs.build_unsigned.outputs.tag }}"
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create "$TAG" --target "${{ github.sha }}" --repo "${{ github.repository }}" --title "$TAG" --notes "نسخة SHINE التجريبية"
+          gh release upload "$TAG" "$APK" --clobber --repo "${{ github.repository }}"
           gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create latest --repo "${{ github.repository }}" --title "SHINE Test APK" --notes "آخر نسخة تجريبية من SHINE"
           gh release upload latest "$APK" --clobber --repo "${{ github.repository }}"
