@@ -225,6 +225,9 @@ jobs:
           gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create latest --repo "${{ github.repository }}" --title "SHINE Test APK" --notes "آخر نسخة تجريبية من SHINE"
           gh release upload latest "$APK" --clobber --repo "${{ github.repository }}"
           if [ -n "$TAG" ]; then
-            gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "SHINE $TAG" --notes "نسخة تجريبية $TAG" --prerelease
-            gh release upload "$TAG" "$APK" --clobber --repo "$REPO"
+            if ! { gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "SHINE $TAG" --notes "نسخة تجريبية $TAG" --prerelease; }; then
+              echo "::warning::Unable to create or find numbered release $TAG; latest release was still updated."
+            elif ! gh release upload "$TAG" "$APK" --clobber --repo "$REPO"; then
+              echo "::warning::Unable to upload APK to numbered release $TAG; latest release was still updated."
+            fi
           fi

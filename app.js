@@ -11786,15 +11786,11 @@ if (fetchGhReleaseBtn) {
         const repo = detectGithubRepoForAdmin();
         setButtonLoading(fetchGhReleaseBtn, true, "جاري الجلب...");
         try {
-            const res = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
+            const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
                 headers: { Accept: "application/vnd.github+json" }
             });
             if (!res.ok) throw new Error("تعذر الوصول لـ GitHub Releases");
-            const list = await res.json();
-            if (!Array.isArray(list) || list.length === 0) {
-                return alert("لم يتم العثور على أي Release في مستودع GitHub بعد.");
-            }
-            const rel = list[0];
+            const rel = await res.json();
             const apkAsset = Array.isArray(rel.assets)
                 ? rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"))
                 : null;
