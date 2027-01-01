@@ -1079,10 +1079,17 @@ export default {
               }
               devices[idx].lastLogin = nowIso;
               if (reqDeviceLabel && !devices[idx].label) devices[idx].label = reqDeviceLabel;
+            } else if (devices.length >= 1) {
+              return jsonResponse({
+                ok: false,
+                allowed: false,
+                deviceLocked: true,
+                error: 'الحساب مفتوح على جهاز تاني. ابعت طلب للقائد الأعلى عشان يفتحه على الجهاز ده.',
+                oldDeviceLabel: devices[0]?.label || 'أجهزة مسجلة',
+                myDeviceId: reqDeviceId,
+                myDeviceLabel: reqDeviceLabel
+              }, 403, request, env);
             } else {
-              if (devices.length >= MAX_ACCOUNT_DEVICES) {
-                return jsonResponse({ ok: false, allowed: false, deviceLocked: true, maxDevicesReached: true, error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.` }, 403, request, env);
-              }
               devices.push({ id: reqDeviceId, label: reqDeviceLabel, boundAt: nowIso, lastLogin: nowIso, disabled: false });
             }
             const legacy = legacyDeviceFieldsFromList(devices);
@@ -1356,22 +1363,61 @@ export default {
         const reqDoc = await fsGet(env, 'DeviceRequests', requestId);
         if (!reqDoc) return jsonResponse({ ok: false, error: 'الطلب غير موجود.' }, 404, request, env);
         let topicUnsubscribe = null;
+        let droppedDeviceId = '';
+        let addedDevice = false;
         if (action === 'approve') {
           const prevChildDoc = await fsGet(env, 'Children', reqDoc.childId).catch(() => null);
-          const prevTokens = prevChildDoc ? [
-            ...normalizeAccountDevices(prevChildDoc).map(d => d.fcmToken),
-            prevChildDoc.fcmToken
-          ] : [];
-          await fsSet(env, 'Children', reqDoc.childId, { deviceId: '', deviceLabel: '', devices: [], deviceUnlockedAt: new Date() }, true);
-          if (prevTokens.some(Boolean)) {
-            topicUnsubscribe = await unsubscribeChildTokensFromTopics(env, prevChildDoc, prevTokens);
+          if (!prevChildDoc) return jsonResponse({ ok: false, error: 'الحساب غير موجود.' }, 404, request, env);
+          const devices = normalizeAccountDevices(prevChildDoc);
+          const newDeviceId = String(reqDoc.newDeviceId || '').trim().slice(0, 128);
+          const newDeviceLabel = String(reqDoc.newDeviceLabel || 'جهاز مسجل').trim().slice(0, 80);
+          const nowIso = new Date().toISOString();
+          const updateFields = { deviceUnlockedAt: new Date() };
+          if (newDeviceId.length >= 6 && !devices.some((d) => d.id === newDeviceId)) {
+            if (devices.length >= MAX_ACCOUNT_DEVICES) {
+              let oldestIdx = 0;
+              let oldestTime = Infinity;
+              devices.forEach((d, i) => {
+                const parsed = Date.parse(d.boundAt || d.lastLogin || '');
+                const t = Number.isFinite(parsed) ? parsed : 0;
+                if (t < oldestTime) {
+                  oldestTime = t;
+                  oldestIdx = i;
+                }
+              });
+              const [dropped] = devices.splice(oldestIdx, 1);
+              if (dropped) {
+                droppedDeviceId = dropped.id || '';
+                const droppedToken = typeof dropped.fcmToken === 'string' ? dropped.fcmToken.trim() : '';
+                const stillUsed = droppedToken && devices.some((d) => !d.disabled && typeof d.fcmToken === 'string' && d.fcmToken.trim() === droppedToken);
+                if (droppedToken && !stillUsed) {
+                  topicUnsubscribe = await unsubscribeChildTokensFromTopics(env, prevChildDoc, [droppedToken]);
+                }
+              }
+            }
+            devices.push({ id: newDeviceId, label: newDeviceLabel || 'جهاز مسجل', boundAt: nowIso, lastLogin: nowIso, disabled: false });
+            addedDevice = true;
           }
+          updateFields.devices = devices;
+          if (!String(prevChildDoc.deviceId || '').trim() && newDeviceId.length >= 6) {
+            updateFields.deviceId = newDeviceId;
+          }
+          if (!String(prevChildDoc.deviceLabel || '').trim() && newDeviceId.length >= 6) {
+            updateFields.deviceLabel = newDeviceLabel || 'جهاز مسجل';
+          }
+          await fsSet(env, 'Children', reqDoc.childId, updateFields, true);
           await fsSet(env, 'DeviceRequests', requestId, { status: 'approved', resolvedAt: new Date() }, true);
           await fsAdd(env, 'Notifications', { childId: reqDoc.childId, message: 'تمت الموافقة على طلب فتح حسابك على الجهاز الجديد! 🔓📱', read: false, timestamp: new Date() });
         } else {
           await fsSet(env, 'DeviceRequests', requestId, { status: 'rejected', resolvedAt: new Date() }, true);
         }
-        await writeAuditLog(env, `device_request_${action}`, { actorUid: guard.caller.uid, requestId, childId: reqDoc.childId, ...(topicUnsubscribe ? { topicUnsubscribe } : {}) });
+        await writeAuditLog(env, `device_request_${action}`, {
+          actorUid: guard.caller.uid,
+          requestId,
+          childId: reqDoc.childId,
+          ...(action === 'approve' ? { addedDevice, ...(droppedDeviceId ? { droppedDeviceId } : {}) } : {}),
+          ...(topicUnsubscribe ? { topicUnsubscribe } : {})
+        });
         return jsonResponse({ ok: true }, 200, request, env);
       }
 
@@ -1498,13 +1544,12 @@ export default {
           await fsSet(env, 'Children', caller.childId, { devices, ...legacy, lastLogin: new Date() }, true);
           return jsonResponse({ ok: true, allowed: true, deviceId, deviceLabel: devices[idx].label || deviceLabel, devices }, 200, request, env);
         }
-        if (devices.length >= MAX_ACCOUNT_DEVICES) {
+        if (devices.length >= 1) {
           return jsonResponse({
             ok: false,
             allowed: false,
             deviceLocked: true,
-            maxDevicesReached: true,
-            error: `وصلت للحد الأقصى للأجهزة المسموح بها (${MAX_ACCOUNT_DEVICES} أجهزة). كلّم القائد الأعلى.`,
+            error: 'الحساب مفتوح على جهاز تاني. ابعت طلب للقائد الأعلى عشان يفتحه على الجهاز ده.',
             oldDeviceLabel: devices[0]?.label || 'أجهزة مسجلة',
             myDeviceId: deviceId,
             myDeviceLabel: deviceLabel

@@ -3796,10 +3796,14 @@ async function showDeviceLockModal(ctx) {
         if (pillEl) pillEl.innerHTML = `${shineIcon('lock')} الجهاز موقوف`;
         if (titleEl) titleEl.innerText = 'تم إيقاف هذا الجهاز';
         if (msgEl) msgEl.innerText = 'الجهاز ده موقوف من القائد الأعلى، كلّم القائد الأعلى عشان يفعّله لك تاني أو يعرفك سبب الإيقاف.';
-    } else {
+    } else if (ctx.maxDevicesReached) {
         if (pillEl) pillEl.innerHTML = `${shineIcon('lock')} تم الوصول للحد الأقصى`;
         if (titleEl) titleEl.innerText = 'وصلت لأقصى عدد أجهزة';
         if (msgEl) msgEl.innerText = 'الحساب وصل لأقصى عدد أجهزة مسموح (٥ أجهزة). لازم تطلب من القائد الأعلى يفكلك جهاز قبل ما تدخل من جهاز جديد.';
+    } else {
+        if (pillEl) pillEl.innerHTML = `${shineIcon('lock')} جهاز جديد`;
+        if (titleEl) titleEl.innerText = 'الحساب مفتوح على جهاز تاني';
+        if (msgEl) msgEl.innerText = 'لازم القائد الأعلى يوافق على الجهاز الجديد عشان تقدر تدخل منه. ابعت طلب موافقة من الزر اللي تحت.';
     }
 
     if (nameEl) nameEl.innerText = ctx.childName || 'بطل SHINE';
