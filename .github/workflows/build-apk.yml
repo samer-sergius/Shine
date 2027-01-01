@@ -217,8 +217,14 @@ jobs:
       - name: Publish APK to Releases
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build_unsigned.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           APK="${{ runner.temp }}/signed-out/SHINE.apk"
           gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create latest --repo "${{ github.repository }}" --title "SHINE Test APK" --notes "آخر نسخة تجريبية من SHINE"
           gh release upload latest "$APK" --clobber --repo "${{ github.repository }}"
+          if [ -n "$TAG" ]; then
+            gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "SHINE $TAG" --notes "نسخة تجريبية $TAG" --prerelease
+            gh release upload "$TAG" "$APK" --clobber --repo "$REPO"
+          fi
