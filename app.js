@@ -145,7 +145,7 @@ function detectAppVersionFromScript() {
             if (m && m[1]) return `V.${m[1]}`;
         }
     } catch {}
-    return "V.1.0.2";
+    return "V.1.0.3";
 }
 const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
@@ -13541,10 +13541,20 @@ function syncPrefsUI() {
         const isLoggedIn = loginSection && loginSection.style.display === 'none';
         prefsLogoutBtn.style.display = isLoggedIn ? 'flex' : 'none';
     }
+    const isLoggedIn = Boolean(loginSection && loginSection.style.display === 'none');
     const isChildActive = Boolean(currentChildId && dashboardSection && dashboardSection.style.display !== 'none');
+    const isLeaderActive = Boolean(isLoggedIn && currentUserRole === 'leader');
     document.querySelectorAll('.child-only-pref-card').forEach(el => {
         el.style.display = isChildActive ? 'flex' : 'none';
     });
+    const prefsAccountHubCard = document.getElementById('prefs-account-hub-card');
+    if (prefsAccountHubCard) {
+        prefsAccountHubCard.style.display = (isChildActive || isLeaderActive) ? 'flex' : 'none';
+    }
+    const prefDeviceCard = document.getElementById('pref-device-card');
+    if (prefDeviceCard) prefDeviceCard.style.display = isChildActive ? '' : 'none';
+    const prefChangePwdCard = document.getElementById('pref-change-pwd-card');
+    if (prefChangePwdCard) prefChangePwdCard.style.display = isChildActive ? '' : 'none';
     const isLeaderOrSuperActive = currentUserRole === 'leader' || currentUserRole === 'super';
     document.querySelectorAll('.leader-only-pref-card').forEach(el => {
         el.style.display = isLeaderOrSuperActive ? 'flex' : 'none';
@@ -13559,16 +13569,32 @@ function syncPrefsUI() {
 syncPrefsUI();
 
 async function loadChildAccountPrefsUI() {
-    if (!currentChildId) return;
+    const isChildActive = Boolean(currentChildId && dashboardSection && dashboardSection.style.display !== 'none');
+    const isLeaderActive = Boolean(loginSection && loginSection.style.display === 'none' && currentUserRole === 'leader');
     const nameEl = document.getElementById('pref-account-name');
+    const teamLabelEl = document.getElementById('pref-account-team-label');
     const teamEl = document.getElementById('pref-account-team');
+    const deviceCard = document.getElementById('pref-device-card');
+    const changePwdCard = document.getElementById('pref-change-pwd-card');
     const lockEl = document.getElementById('pref-device-lock-status');
     const statusEl = document.getElementById('pref-pwd-status');
     const curPwdEl = document.getElementById('pref-current-pwd-input');
     const newPwdEl = document.getElementById('pref-new-pwd-input');
     const confirmPwdEl = document.getElementById('pref-confirm-pwd-input');
 
+    if (deviceCard) deviceCard.style.display = isChildActive ? '' : 'none';
+    if (changePwdCard) changePwdCard.style.display = isChildActive ? '' : 'none';
+
+    if (isLeaderActive && !isChildActive) {
+        if (nameEl) nameEl.innerText = currentLeaderName || '-';
+        if (teamLabelEl) teamLabelEl.textContent = (!isLeaderAllTeams() && currentLeaderTeams.length > 1) ? 'الفرق' : 'الفريق';
+        if (teamEl) teamEl.innerText = isLeaderAllTeams() ? 'كل الفرق' : (currentLeaderTeams.join('، ') || currentLeaderTeam || 'بدون فريق');
+        return;
+    }
+    if (!currentChildId) return;
+
     if (nameEl) nameEl.innerText = currentChildName || '-';
+    if (teamLabelEl) teamLabelEl.textContent = 'الفريق';
     if (teamEl) teamEl.innerText = currentChildTeam || 'بدون فريق';
     if (curPwdEl) curPwdEl.value = '';
     if (newPwdEl) newPwdEl.value = '';
