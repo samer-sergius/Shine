@@ -46,7 +46,7 @@ jobs:
             exit 1
           fi
           TAG="V.${NN}"
-          VCODE=$((1000 + NN))
+          VCODE=$((1000 + GITHUB_RUN_NUMBER))
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
 
