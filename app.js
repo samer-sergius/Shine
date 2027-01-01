@@ -145,7 +145,7 @@ function detectAppVersionFromScript() {
             if (m && m[1]) return `V.${m[1]}`;
         }
     } catch {}
-    return "V.1.0.1";
+    return "V.1.0.2";
 }
 const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
@@ -12628,11 +12628,15 @@ async function loadSiteConfigForAdmin() {
     const urlEl = document.getElementById('site-apk-url-input');
     const notesEl = document.getElementById('site-apk-notes-input');
     const apiBaseEl = document.getElementById('site-api-base-input');
-    if (autoVerEl) autoVerEl.innerText = APP_VERSION;
+    updateAdminAutoVersionDisplay();
     if (!taglineEl || !descEl || !urlEl || !notesEl) return;
 
     try {
         const snap = await getDoc(doc(db, "Settings", "SiteConfig"));
+        fetchedReleaseVersion = "";
+        fetchedReleaseRawTag = "";
+        fetchedReleaseTagUnusable = false;
+        updateAdminAutoVersionDisplay();
         if (snap.exists()) {
             const data = snap.data();
             taglineEl.value = data.tagline || "";
@@ -12657,10 +12661,65 @@ async function loadSiteConfigForAdmin() {
     }
 }
 
+function normalizeReleaseTag(tag) {
+    const raw = String(tag || "").trim();
+    if (!raw || !isValidNumericVersion(raw)) return "";
+    return "V." + raw.replace(/^[vV]\.?\s*/, "");
+}
+
+let fetchedReleaseVersion = "";
+let fetchedReleaseRawTag = "";
+let fetchedReleaseTagUnusable = false;
+
+function updateAdminAutoVersionDisplay() {
+    const autoVerEl = document.getElementById('admin-auto-version-value');
+    if (!autoVerEl) return;
+    const chosenVer = fetchedReleaseVersion || APP_VERSION;
+    autoVerEl.innerText = fetchedReleaseVersion
+        ? `${chosenVer} (من الإصدار المجلوب من GitHub)`
+        : chosenVer;
+}
+
+function disarmPublishLiveBtn() {
+    clearTimeout(publishArmedTimer);
+    publishArmedTimer = null;
+    if (!publishLiveReleaseBtn) return;
+    if (publishLiveReleaseBtn.dataset.armed === "1") {
+        publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml || `${shineIcon('rocket')} اعتماد ونشر هذا الإصدار لكل الشباب الآن`;
+        delete publishLiveReleaseBtn.dataset.origHtml;
+    }
+    publishLiveReleaseBtn.dataset.armed = "0";
+    delete publishLiveReleaseBtn.dataset.armedUrl;
+    delete publishLiveReleaseBtn.dataset.armedVersion;
+    publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
+}
+
+async function confirmFallbackVersionIfUnusableTag() {
+    if (!fetchedReleaseVersion && fetchedReleaseTagUnusable) {
+        return await shineConfirm(
+            `رقم الإصدار المجلوب من GitHub (${fetchedReleaseRawTag || "بدون رقم"}) مش صالح، وهيتم المتابعة برقم الإصدار الحالي (${APP_VERSION}). متأكد إنك عايز تكمل؟`,
+            { confirmText: 'متابعة', cancelText: 'إلغاء' }
+        );
+    }
+    return true;
+}
+
+const siteApkUrlInputEl = document.getElementById('site-apk-url-input');
+if (siteApkUrlInputEl) {
+    siteApkUrlInputEl.addEventListener('input', () => {
+        fetchedReleaseVersion = "";
+        fetchedReleaseRawTag = "";
+        fetchedReleaseTagUnusable = false;
+        disarmPublishLiveBtn();
+        updateAdminAutoVersionDisplay();
+    });
+}
+
 const fetchGhReleaseBtn = document.getElementById('fetch-gh-release-btn');
 if (fetchGhReleaseBtn) {
     fetchGhReleaseBtn.addEventListener('click', async () => {
         if (fetchGhReleaseBtn.disabled) return;
+        disarmPublishLiveBtn();
         const repo = detectGithubRepoForAdmin();
         const urlEl = document.getElementById('site-apk-url-input');
         if (urlEl) {
@@ -12673,6 +12732,11 @@ if (fetchGhReleaseBtn) {
             });
             if (!res.ok) throw new Error("تعذر الوصول لـ GitHub Releases");
             const rel = await res.json();
+            const rawTag = String(rel.tag_name || "").trim();
+            fetchedReleaseRawTag = rawTag;
+            fetchedReleaseVersion = normalizeReleaseTag(rawTag);
+            fetchedReleaseTagUnusable = !fetchedReleaseVersion;
+            updateAdminAutoVersionDisplay();
             const notesEl = document.getElementById('site-apk-notes-input');
             if (notesEl && rel.body) {
                 const alreadyFetchedThisTag = notesEl.dataset.fetchedTag === (rel.tag_name || "");
@@ -12681,8 +12745,17 @@ if (fetchGhReleaseBtn) {
                 }
                 notesEl.dataset.fetchedTag = rel.tag_name || "";
             }
-            alert(`تم جلب رابط آخر APK بنجاح (${rel.tag_name || "إصدار جديد"}) وملاحظات التحديث! عند الحفظ أو النشر سيتسجّل الإصدار الحالي تلقائياً (${APP_VERSION}).`);
+            const chosenVer = fetchedReleaseVersion || APP_VERSION;
+            if (!fetchedReleaseVersion) {
+                alert(`تنبيه: رقم الإصدار المجلوب من GitHub (${rawTag || "بدون رقم"}) غير صالح أو مش رقمي، عشان كده التطبيق هيرجع للإصدار الحالي (${APP_VERSION}) عند الحفظ أو النشر.`);
+            } else {
+                alert(`تم جلب رابط آخر APK بنجاح (${rel.tag_name || "إصدار جديد"}) وملاحظات التحديث! عند الحفظ أو النشر سيتسجّل الإصدار (${chosenVer}).`);
+            }
         } catch (e) {
+            fetchedReleaseVersion = "";
+            fetchedReleaseRawTag = "";
+            fetchedReleaseTagUnusable = false;
+            updateAdminAutoVersionDisplay();
             alert("تعذر جلب التحديث من GitHub: " + (e.message || e));
         } finally {
             setButtonLoading(fetchGhReleaseBtn, false);
@@ -12794,7 +12867,7 @@ if (saveSiteConfigBtn) {
         if (saveSiteConfigBtn.disabled) return;
         const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
         const description = (document.getElementById('site-desc-input')?.value || "").trim();
-        const draftVersion = APP_VERSION;
+        const draftVersion = fetchedReleaseVersion || APP_VERSION;
         const draftApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
         const draftReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
         const rawApiBase = (document.getElementById('site-api-base-input')?.value || "").trim();
@@ -12826,6 +12899,10 @@ if (saveSiteConfigBtn) {
                 apiBaseUrl,
                 draftUpdatedAt: new Date().toISOString()
             }, { merge: true });
+            try {
+                const freshSnap = await getDoc(doc(db, "Settings", "SiteConfig"));
+                updateLiveStatusBox(freshSnap.exists() ? freshSnap.data() : null);
+            } catch {}
             cachedSiteApiBaseUrl = apiBaseUrl;
             try {
                 if (apiBaseUrl) localStorage.setItem('shine_api_base_url', apiBaseUrl);
@@ -12848,7 +12925,7 @@ if (publishLiveReleaseBtn) {
         if (publishLiveReleaseBtn.disabled) return;
         const tagline = (document.getElementById('site-tagline-input')?.value || "").trim();
         const description = (document.getElementById('site-desc-input')?.value || "").trim();
-        const liveVersion = APP_VERSION;
+        const liveVersion = fetchedReleaseVersion || APP_VERSION;
         const liveApkUrl = (document.getElementById('site-apk-url-input')?.value || "").trim();
         const liveReleaseNotes = (document.getElementById('site-apk-notes-input')?.value || "").trim();
         const rawApiBase = (document.getElementById('site-api-base-input')?.value || "").trim();
@@ -12861,7 +12938,7 @@ if (publishLiveReleaseBtn) {
             return alert("رابط خادم الـ Push يجب أن يبدأ بـ https:// أو http://");
         }
 
-        if (publishLiveReleaseBtn.dataset.armed !== "1" || publishLiveReleaseBtn.dataset.armedUrl !== liveApkUrl) {
+        if (publishLiveReleaseBtn.dataset.armed !== "1" || publishLiveReleaseBtn.dataset.armedUrl !== liveApkUrl || publishLiveReleaseBtn.dataset.armedVersion !== liveVersion) {
             setButtonLoading(publishLiveReleaseBtn, true, "جاري فحص ملف النسخة...");
             let reachable = false;
             let proceed = false;
@@ -12870,35 +12947,31 @@ if (publishLiveReleaseBtn) {
                 if (!reachable) {
                     return alert(APK_NOT_READY_MSG);
                 }
+                const allowFallback = await confirmFallbackVersionIfUnusableTag();
+                if (!allowFallback) return;
                 proceed = await confirmVersionNotDowngrade(liveVersion, 'live');
                 if (!proceed) return;
             } finally {
                 setButtonLoading(publishLiveReleaseBtn, false);
             }
 
+            if (publishLiveReleaseBtn.dataset.armed !== "1") {
+                publishLiveReleaseBtn.dataset.origArmHtml = publishLiveReleaseBtn.innerHTML;
+            }
             publishLiveReleaseBtn.dataset.armed = "1";
             publishLiveReleaseBtn.dataset.armedUrl = liveApkUrl;
-            publishLiveReleaseBtn.dataset.origArmHtml = publishLiveReleaseBtn.innerHTML;
+            publishLiveReleaseBtn.dataset.armedVersion = liveVersion;
             delete publishLiveReleaseBtn.dataset.origHtml;
             publishLiveReleaseBtn.innerHTML = `${shineIcon('rocket')} اضغط مرة تانية للتأكيد: نشر ${escapeHtml(liveVersion)} لكل الشباب الآن`;
             publishLiveReleaseBtn.style.background = "#4e8369";
             clearTimeout(publishArmedTimer);
             publishArmedTimer = setTimeout(() => {
-                publishLiveReleaseBtn.dataset.armed = "0";
-                delete publishLiveReleaseBtn.dataset.armedUrl;
-                publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml || `${shineIcon('rocket')} اعتماد ونشر هذا الإصدار لكل الشباب الآن`;
-                publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
+                disarmPublishLiveBtn();
             }, 5000);
             return;
         }
 
-        clearTimeout(publishArmedTimer);
-        publishLiveReleaseBtn.dataset.armed = "0";
-        publishLiveReleaseBtn.style.background = "var(--xmas-gold)";
-        if (publishLiveReleaseBtn.dataset.origArmHtml) {
-            delete publishLiveReleaseBtn.dataset.origHtml;
-            publishLiveReleaseBtn.innerHTML = publishLiveReleaseBtn.dataset.origArmHtml;
-        }
+        disarmPublishLiveBtn();
 
         setButtonLoading(publishLiveReleaseBtn, true, "جاري النشر لكل الشباب...");
         try {
