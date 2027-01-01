@@ -11176,18 +11176,23 @@ superChangePwdBtn?.addEventListener('click', async () => {
     finally { setButtonLoading(superChangePwdBtn, false); }
 });
 
+function isValidNumericVersion(v) {
+    if (!v) return false;
+    return /^(?:[vV]\.?\s*)?\d+(?:\.\d+)*$/.test(String(v).trim());
+}
+
 function parseVersionNumbers(v) {
-    if (!v) return [0];
+    if (!isValidNumericVersion(v)) return null;
     const cleaned = String(v).trim().replace(/^[vV]\.?\s*/, '');
-    const parts = cleaned.split('.').map(p => parseInt(p, 10)).filter(n => !isNaN(n));
-    return parts.length > 0 ? parts : [0];
+    const parts = cleaned.split('.').map(p => parseInt(p, 10));
+    return parts.length > 0 && parts.every(n => !isNaN(n)) ? parts : null;
 }
 
 function isVersionOutdated(currentVer, latestVer) {
-    if (!latestVer) return false;
-    if (!currentVer) return true;
+    if (!isValidNumericVersion(latestVer) || !isValidNumericVersion(currentVer)) return false;
     const pCurrent = parseVersionNumbers(currentVer);
     const pLatest = parseVersionNumbers(latestVer);
+    if (!pCurrent || !pLatest) return false;
     const len = Math.max(pCurrent.length, pLatest.length);
     for (let i = 0; i < len; i++) {
         const c = pCurrent[i] || 0;
@@ -11342,7 +11347,8 @@ async function checkMandatoryUpdate(forceOverride = false) {
         }
 
         const isLeader = currentUserRole === 'leader';
-        const targetVer = String(isLeader ? data.draftVersion : data.liveVersion || "").trim();
+        const rawTargetVer = String(isLeader ? data.draftVersion : data.liveVersion || "").trim();
+        const targetVer = isValidNumericVersion(rawTargetVer) ? rawTargetVer : "";
         const targetUrl = String(isLeader ? data.draftApkUrl : data.liveApkUrl || "").trim();
         const targetNotes = String(isLeader ? data.draftReleaseNotes : data.liveReleaseNotes || "").trim();
         const needsUpdate = Boolean(
@@ -11470,7 +11476,11 @@ function updateLiveStatusBox(data) {
     const liveUpdated = (data && data.liveUpdatedAt) ? data.liveUpdatedAt : "";
 
     if (liveVer || liveUrl) {
-        liveVerEl.innerText = liveVer || "منشور";
+        if (liveVer && !isValidNumericVersion(liveVer)) {
+            liveVerEl.innerText = `غير صالح (${liveVer}) — لازم يتنشر من جديد`;
+        } else {
+            liveVerEl.innerText = liveVer || "لم يُسجّل رقم — لازم يتنشر من جديد";
+        }
         liveUrlEl.innerText = liveUrl || "تم النشر بدون رابط APK محدد";
         if (liveUpdated) {
             const d = new Date(liveUpdated);
@@ -11657,7 +11667,7 @@ async function confirmVersionNotDowngrade(targetVersion, mode) {
                 ? (s.liveVersion || s.apkVersion || '')
                 : (s.draftVersion || s.liveVersion || s.apkVersion || '')
         ).trim();
-        if (prevVer && !isVersionOutdated(prevVer, targetVersion)) {
+        if (prevVer && isValidNumericVersion(prevVer) && !isVersionOutdated(prevVer, targetVersion)) {
             const label = mode === 'live' ? 'المنشور للشباب' : 'المحفوظ للتجربة';
             return await shineConfirm(
                 `رقم الإصدار الحالي (${targetVersion}) مش أحدث من الإصدار ${label} حالياً (${prevVer}). متأكد إنك عايز تكمل؟`,
