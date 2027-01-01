@@ -145,7 +145,7 @@ function detectAppVersionFromScript() {
             if (m && m[1]) return `V.${m[1]}`;
         }
     } catch {}
-    return "V.1.0.3";
+    return "V.1.0.4";
 }
 const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";
@@ -186,8 +186,8 @@ try { localStorage.removeItem('shine_layout_prefs_v1'); } catch {}
 const SUPER_NAME_KEY = 'shine_super_name_v1';
 const DEFAULT_LAYOUT = {
     tabOrder: [],
-    iconOrder: ['refresh', 'notif', 'prefs', 'exit'],
-    iconSide: { refresh: 'end', notif: 'end', prefs: 'end', exit: 'end' },
+    iconOrder: ['refresh', 'notif', 'prefs'],
+    iconSide: { refresh: 'end', notif: 'end', prefs: 'end' },
     place: {},
     size: {},
     namePos: 'top',
@@ -229,7 +229,6 @@ const ICON_ITEMS = [
     { key: 'refresh', label: 'تحديث البيانات' },
     { key: 'notif', label: 'الإشعارات' },
     { key: 'prefs', label: 'الإعدادات' },
-    { key: 'exit', label: 'الخروج' },
 ];
 
 // --- ذاكرة مكان الوقوف (Scroll Memory) ---
@@ -669,16 +668,16 @@ function normalizeIconOrder(arr) {
 }
 
 function normalizeIconSide(obj) {
-    const out = { refresh: 'end', notif: 'end', prefs: 'end', exit: 'end' };
+    const out = { refresh: 'end', notif: 'end', prefs: 'end' };
     if (obj && typeof obj === 'object') {
         Object.keys(obj).forEach(key => {
-            if (obj[key] === 'start' || obj[key] === 'end') out[key] = obj[key];
+            if ((obj[key] === 'start' || obj[key] === 'end') && isIconKey(key)) out[key] = obj[key];
         });
     }
     return out;
 }
 
-function normalizePlace(obj, legacyExitPos) {
+function normalizePlace(obj) {
     const validIds = getAllKnownLayoutIds();
     const out = {};
     if (obj && typeof obj === 'object') {
@@ -686,16 +685,13 @@ function normalizePlace(obj, legacyExitPos) {
             if (!validIds.includes(key)) return;
             const val = obj[key];
             if (isIconKey(key)) {
-                if (val === 'header' || val === 'tab' || (key === 'exit' && val === 'bottom')) {
+                if (val === 'header' || val === 'tab') {
                     out[key] = val;
                 }
             } else if (val === 'hub' || val === 'header') {
                 out[key] = val;
             }
         });
-    }
-    if (!out.exit && legacyExitPos === 'bottom') {
-        out.exit = 'bottom';
     }
     return out;
 }
@@ -715,7 +711,7 @@ function normalizeSize(obj) {
 function getEffectivePlace(prefs, id) {
     const p = prefs?.place?.[id];
     if (isIconKey(id)) {
-        if (p === 'header' || p === 'tab' || (id === 'exit' && p === 'bottom')) return p;
+        if (p === 'header' || p === 'tab') return p;
         return 'header';
     }
     if (p === 'hub' || p === 'header') return p;
@@ -730,7 +726,7 @@ function loadLayoutPrefs() {
         tabOrder: Array.isArray(saved.tabOrder) ? saved.tabOrder.filter(Boolean) : [],
         iconOrder: normalizeIconOrder(saved.iconOrder || DEFAULT_LAYOUT.iconOrder),
         iconSide: normalizeIconSide(saved.iconSide),
-        place: normalizePlace(saved.place, saved.exitPos),
+        place: normalizePlace(saved.place),
         size: normalizeSize(saved.size),
         namePos: saved.namePos === 'bottom' ? 'bottom' : 'top',
         groupMode: saved.groupMode === 'together' ? 'together' : 'separate',
@@ -778,7 +774,6 @@ function getIconKeyFromBtn(btn, prefix) {
     if (btn.id === `${prefix}-refresh-btn`) return 'refresh';
     if (btn.id === `${prefix}-notif-btn`) return 'notif';
     if (btn.id === `${prefix}-prefs-btn`) return 'prefs';
-    if (btn.id === `${prefix}-exit-btn`) return 'exit';
     return '';
 }
 
@@ -816,7 +811,7 @@ function captureLayoutSnapshot(sectionEl, prefix) {
         }
     });
 
-    const containers = [hub, rightWrap, endWrap, document.getElementById(`${prefix}-exit-bottom`)].filter(Boolean);
+    const containers = [hub, rightWrap, endWrap].filter(Boolean);
     containers.forEach(c => {
         c.querySelectorAll('.admin-hub-card').forEach(card => {
             const tid = getHubCardTabId(card);
@@ -866,7 +861,6 @@ function applyLayoutPrefs() {
     const prefs = loadLayoutPrefs();
     const hub = document.getElementById(hubId);
     const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
-    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
     const titleEl = document.getElementById(`${prefix}-header-title`);
     const snapMap = captureLayoutSnapshot(sectionEl, prefix);
 
@@ -886,14 +880,11 @@ function applyLayoutPrefs() {
 
     const hubItems = [];
     const headerItems = [];
-    let exitBottomEl = null;
 
     snapMap.forEach(({ id, el }) => {
         if (!el) return;
         const place = getEffectivePlace(prefs, id);
-        if (id === 'exit' && place === 'bottom') {
-            exitBottomEl = el;
-        } else if (place === 'header') {
+        if (place === 'header') {
             if (!isIconKey(id)) el.classList.add('layout-as-icon');
             headerItems.push({ id, el });
         } else {
@@ -904,7 +895,7 @@ function applyLayoutPrefs() {
 
     const hasCustomPlacement = Object.keys(prefs.place).some(id => {
         const defaultPlace = isIconKey(id) ? 'header' : 'hub';
-        return getEffectivePlace(prefs, id) !== defaultPlace && !(id === 'exit' && getEffectivePlace(prefs, id) === 'bottom');
+        return getEffectivePlace(prefs, id) !== defaultPlace;
     });
 
     // ترتيب الهب بالـ CSS order (نقل العنصر فقط لو تغيرت حاويته)
@@ -986,17 +977,6 @@ function applyLayoutPrefs() {
         });
     }
 
-    // زر الخروج أسفل الصفحة
-    if (bottomWrap) {
-        if (exitBottomEl) {
-            if (exitBottomEl.parentNode !== bottomWrap) bottomWrap.appendChild(exitBottomEl);
-            exitBottomEl.style.order = '0';
-            bottomWrap.style.display = 'flex';
-        } else {
-            bottomWrap.style.display = 'none';
-        }
-    }
-
     // موضع عنوان الاسم (نقل فقط لو تغيرت الحاوية)
     if (titleEl && hub && hub.parentNode && headerBar) {
         if (prefs.namePos === 'bottom') {
@@ -1024,10 +1004,9 @@ function refreshLayoutEditHandles(sectionEl, prefix) {
     const hub = document.getElementById(`${prefix}-hub`);
     const titleEl = document.getElementById(`${prefix}-header-title`);
     const { rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
-    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
     hub?.querySelectorAll(':scope > [data-layout-id]').forEach(attachDragHandle);
     attachDragHandle(titleEl);
-    [rightWrap, endWrap, bottomWrap].forEach(w => {
+    [rightWrap, endWrap].forEach(w => {
         w?.querySelectorAll(':scope > [data-layout-id]').forEach(attachDragHandle);
     });
 }
@@ -1101,11 +1080,6 @@ function openItemSettingsPopover(itemId, el) {
             next.place[itemId] = isIconKey(itemId) ? 'tab' : 'hub';
             if (next.tabOrder.length > 0 && !next.tabOrder.includes(itemId)) next.tabOrder.push(itemId);
         });
-        if (itemId === 'exit') {
-            makeOpt(placeRow, 'تحت في آخر الصفحة', curPlace === 'bottom', (next) => {
-                next.place.exit = 'bottom';
-            });
-        }
 
         addSectionLabel('الحجم');
         const sizeRow = makeRow();
@@ -1431,7 +1405,6 @@ function enterLayoutEdit() {
 
     const titleEl = document.getElementById(`${prefix}-header-title`);
     const { headerBar, rightWrap, endWrap } = getHeaderIconWraps(sectionEl, prefix);
-    const bottomWrap = document.getElementById(`${prefix}-exit-bottom`);
     refreshLayoutEditHandles(sectionEl, prefix);
 
     // منع فتح التابات أو تنفيذ الأيقونات أثناء وضع التحرير
@@ -1668,25 +1641,13 @@ function enterLayoutEdit() {
         }));
     }
 
-    // النقر على زرار الخروج لو كان أسفل الصفحة يفتح نفس القائمة
-    if (bottomWrap) {
-        const onBottomTap = (e) => {
-            const btn = e.target.closest('[data-layout-id]');
-            if (!btn) return;
-            const id = getLayoutItemId(btn, prefix);
-            if (id) openItemSettingsPopover(id, btn);
-        };
-        bottomWrap.addEventListener('click', onBottomTap);
-        layoutEditCleanup.push(() => bottomWrap.removeEventListener('click', onBottomTap));
-    }
-
     // شريط التحكم السفلي الثابت
     const editBar = document.createElement('div');
     editBar.id = 'layout-edit-bar';
     editBar.innerHTML = `
         <p class="layout-edit-hint">اسحب العناصر للترتيب أو اضغط على أي عنصر لتغيير مكانه وحجمه</p>
         <div class="layout-group-row">
-            <button type="button" id="layout-group-together">الأربعة مع بعض</button>
+            <button type="button" id="layout-group-together">الثلاثة مع بعض</button>
             <button type="button" id="layout-group-separate">كل واحد لوحده</button>
         </div>
         <button type="button" id="layout-edit-done">تم</button>
@@ -2799,15 +2760,6 @@ async function confirmExitShineApp() {
         isExitConfirmOpen = false;
     }
 }
-
-['login-exit-btn', 'child-exit-btn', 'leader-exit-btn', 'super-exit-btn'].forEach(id => {
-    const btn = document.getElementById(id);
-    if (btn) btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        confirmExitShineApp();
-    });
-});
 
 
 if (customAlertBtn && customAlertModal) {

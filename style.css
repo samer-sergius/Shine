@@ -283,6 +283,7 @@ html.light-theme .container {
 /* شاشة الدخول */
 #login-section {
     margin: auto 0;
+    flex: 1 0 auto;
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -311,27 +312,41 @@ html.light-theme .main-logo {
     filter: drop-shadow(0 4px 10px rgba(198, 166, 107, 0.16));
 }
 #login-section h2 {
-    color: var(--text-muted);
-    font-weight: 400;
-    margin-bottom: 20px;
+    color: var(--text-main);
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0 0 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+#login-section h2::after {
+    content: "";
+    display: block;
+    width: 60px;
+    height: 2px;
+    border-radius: 999px;
+    background: var(--xmas-gold);
 }
 .login-input-wrap,
 .pin-input-wrap {
     position: relative;
-    width: 88%;
+    width: 100%;
     max-width: 340px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
 }
 #login-username,
 #login-password,
 #login-totp-input {
     width: 100%;
-    padding: 14px 42px 14px 14px;
+    height: 56px;
+    padding: 0 42px 0 14px;
     font-size: 16px;
     border: 1px solid var(--border-input);
     background: var(--surface-input);
     color: var(--text-main);
-    border-radius: 12px;
+    border-radius: 14px;
     margin-bottom: 0;
     text-align: center;
     outline: none;
@@ -339,11 +354,11 @@ html.light-theme .main-logo {
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 #login-username {
-    padding: 14px 14px;
+    padding: 0 14px;
     letter-spacing: 0.4px;
 }
 #login-password {
-    padding: 14px 44px;
+    padding: 0 44px;
     letter-spacing: 1px;
 }
 #login-totp-input {
@@ -387,21 +402,23 @@ html.light-theme .main-logo {
     min-height: 34px;
 }
 #login-btn {
-    width: 88%;
+    width: 100%;
     max-width: 340px;
-    padding: 14px;
-    background: #d3c195;
+    min-height: 56px;
+    padding: 16px 20px;
+    margin-top: 6px;
+    background: linear-gradient(135deg, #e0c48c, #c6a66b 55%, #a8894f);
     color: #0e2b22;
     border: none;
-    border-radius: 12px;
-    font-weight: 700;
-    font-size: 16px;
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 17px;
     cursor: pointer;
-    box-shadow: 0 10px 24px rgba(198, 166, 107, 0.36);
+    box-shadow: 0 12px 28px rgba(198, 166, 107, 0.34);
     transition: 0.3s;
 }
 @media (hover: hover) and (pointer: fine) {
-    #login-btn:hover { background: #c6a66b; }
+    #login-btn:hover { filter: brightness(1.06); }
 }
 
 .admin-login-btn {
@@ -471,7 +488,7 @@ html.light-theme .main-logo {
     background: linear-gradient(145deg, rgba(198, 166, 107, 0.28), rgba(198, 166, 107, 0.22), rgba(4, 18, 13, 0.65));
     border-color: rgba(198, 166, 107, 0.45);
 }
-#child-prefs-btn, #leader-prefs-btn, #super-prefs-btn, #login-prefs-btn {
+#child-prefs-btn, #leader-prefs-btn, #super-prefs-btn {
     background: linear-gradient(145deg, rgba(211, 193, 149, 0.28), rgba(211, 193, 149, 0.22), rgba(37, 74, 60, 0.65));
     border-color: rgba(211, 193, 149, 0.45);
 }
@@ -483,16 +500,32 @@ html.light-theme .main-logo {
     background: linear-gradient(145deg, rgba(198, 166, 107, 0.32), rgba(78, 131, 105, 0.22), rgba(4, 18, 13, 0.65));
     border-color: rgba(211, 193, 149, 0.45);
 }
-.android-exit-btn {
-    display: none;
-    background: linear-gradient(145deg, rgba(198, 166, 107, 0.30), rgba(198, 166, 107, 0.42), rgba(4, 18, 13, 0.72));
-    border-color: rgba(198, 166, 107, 0.52);
-}
-body.capacitor-android .android-exit-btn {
+#login-prefs-btn {
+    position: fixed;
+    top: calc(28px + env(safe-area-inset-top, 0px));
+    left: max(12px, calc(50% - 225px));
+    width: 56px;
+    height: 56px;
+    min-width: 56px;
+    min-height: 56px;
+    padding: 0;
     display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: var(--text-main);
+    z-index: 20;
+}
+#login-prefs-btn .shine-ico {
+    width: 24px;
+    height: 24px;
 }
 @media (hover: hover) and (pointer: fine) {
     .icon-btn:hover { filter: brightness(1.12); border-color: rgba(198, 166, 107, 0.65); }
+    #login-prefs-btn:hover { background: transparent; border-color: transparent; opacity: 0.85; filter: none; }
 }
 html.light-theme .icon-btn {
     border: 2px solid transparent;
@@ -504,8 +537,15 @@ html.light-theme .icon-btn {
 html.light-theme #notif-btn, html.light-theme #leader-notif-btn, html.light-theme #super-notif-btn {
     background-image: linear-gradient(145deg, #f4efe2, #f4efe2), var(--candy-stripes);
 }
-html.light-theme #child-prefs-btn, html.light-theme #leader-prefs-btn, html.light-theme #super-prefs-btn, html.light-theme #login-prefs-btn {
+html.light-theme #child-prefs-btn, html.light-theme #leader-prefs-btn, html.light-theme #super-prefs-btn {
     background-image: linear-gradient(145deg, #f4efe2, #f4efe2), var(--candy-stripes);
+}
+html.light-theme #login-prefs-btn {
+    background: transparent;
+    background-image: none;
+    border: none;
+    box-shadow: none;
+    color: var(--text-main);
 }
 html.light-theme #leader-refresh-btn, html.light-theme #super-refresh-btn {
     background-image: linear-gradient(145deg, #f4efe2, #f4efe2), var(--candy-stripes);
@@ -2673,7 +2713,7 @@ html.light-theme .day-time-row.filled .day-time-row-badge {
     .pin-input-wrap,
     .totp-challenge-box,
     #login-btn {
-        width: 94%;
+        width: 100%;
     }
     .header-bar {
         flex-wrap: wrap;
@@ -2804,17 +2844,14 @@ html.light-theme .snowflake .shine-ico {
     width: 28px;
     height: 28px;
 }
-html.light-theme .android-exit-btn {
-    background-image: linear-gradient(145deg, #f4efe2, #f4efe2), var(--candy-stripes);
-    color: #e59579;
-}
-
 body{font-family:'Alexandria','Noto Sans Arabic',system-ui,sans-serif;font-weight:300}
 .shine-logo{display:inline-flex;align-items:center;line-height:0}
 .shine-logo>svg{display:block;height:40px;width:auto}
 .shine-logo>svg+svg{display:none}
 html.light-theme .shine-logo>svg:first-child{display:none}
 html.light-theme .shine-logo>svg+svg{display:block}
+#login-section .shine-logo{margin:0 auto 4px}
+#login-section .shine-logo>svg{height:52px;width:auto}
 
 .login-tagline{margin:10px 0 6px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;text-align:center}
 
@@ -2822,8 +2859,9 @@ html.light-theme .shine-logo>svg+svg{display:block}
 .festive-card{background:#122a21;border:1px solid rgba(198,166,107,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06),0 10px 26px rgba(0,0,0,0.30);}
 .stat-icon{background:#16332a;border:1px solid rgba(198,166,107,0.18);}
 .icon-btn{background:#16332a;border:1px solid rgba(198,166,107,0.18);}
-#login-btn{background-image:linear-gradient(135deg,#e0c48c,#c6a66b 55%,#a8894f);}
+#login-btn,html.light-theme #login-btn{background:linear-gradient(135deg,#e0c48c,#c6a66b 55%,#a8894f);background-image:linear-gradient(135deg,#e0c48c,#c6a66b 55%,#a8894f);border:none;color:#0e2b22;box-shadow:0 12px 28px rgba(198,166,107,0.34);}
 .tagline-x{display:inline-flex;align-items:center;gap:8px;font-size:15px;color:var(--text-muted);font-family:'Alexandria',sans-serif;line-height:1;}
+#login-section .tagline-x{margin:0 auto 24px;justify-content:center;}
 .tagline-x .tagline-star{width:18px;height:27px;flex:0 0 auto;color:var(--xmas-gold-text);}
 
 /* ===== عنوان الهوية ومحرر الترتيب داخل الشاشة ===== */
@@ -2833,11 +2871,7 @@ html.light-theme .shine-logo>svg+svg{display:block}
 .header-identity h1 { margin: 0; font-size: 22px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .header-identity-sub { margin: 0; font-size: 11.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .header-identity-sub[role="button"] { cursor: pointer; }
-.exit-bottom-wrap {
-    margin-top: 16px;
-    display: flex;
-    justify-content: center;
-}
+
 .layout-drag-handle { display: none; }
 .layout-edit .admin-hub-card,
 .layout-edit .header-identity,
