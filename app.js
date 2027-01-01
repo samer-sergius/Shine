@@ -145,7 +145,7 @@ function detectAppVersionFromScript() {
             if (m && m[1]) return `V.${m[1]}`;
         }
     } catch {}
-    return "V.2.15";
+    return "V.1.0.0";
 }
 const APP_VERSION = detectAppVersionFromScript();
 const DEFAULT_GITHUB_REPO = "samer-sergius/Shine";

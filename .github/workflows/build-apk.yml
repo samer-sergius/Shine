@@ -40,7 +40,7 @@ jobs:
       - name: Determine version from index.html
         id: meta
         run: |
-          NN=$(grep -oE 'app\.js\?v=[0-9]+' index.html | head -n1 | sed -E 's/^app\.js\?v=//')
+          NN=$(grep -oE 'app\.js\?v=[0-9]+(\.[0-9]+)*' index.html | head -n1 | sed -E 's/^app\.js\?v=//')
           if [ -z "$NN" ]; then
             echo "ERROR: Could not read app.js?v=NN from index.html"
             exit 1
@@ -61,8 +61,6 @@ jobs:
           cp index.html style.css app.js icon-512.png www/
           cp sw.js download.html www/ 2>/dev/null || true
           if [ -d icons ]; then cp -r icons www/; fi
-          sed -i -E "s/const APP_VERSION = \"[^\"]+\";/const APP_VERSION = \"${{ steps.meta.outputs.tag }}\";/" www/app.js
-          sed -i -E "s/الإصدار V\.[0-9A-Za-z._-]+/الإصدار ${{ steps.meta.outputs.tag }}/" www/index.html || true
 
           if command -v convert >/dev/null 2>&1; then
             convert icon-512.png -resize 1024x1024 assets/icon-only.png
