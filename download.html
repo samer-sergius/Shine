@@ -2510,6 +2510,11 @@
             var iconEl = notesEl ? notesEl.querySelector('svg') : null;
             var iconHTML = iconEl ? iconEl.outerHTML : '';
 
+            function updateNotesVisibility() {
+                if (notesEl) notesEl.style.display = notesEl.textContent.trim() ? '' : 'none';
+            }
+            updateNotesVisibility();
+
             function esc(t) {
                 return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             }
@@ -2637,6 +2642,7 @@
                 if (notesEl && rel && rel.body) {
                     var lines = noteLines(rel.body);
                     if (lines.length) notesEl.innerHTML = iconHTML + ' ' + esc(lines.join('\n'));
+                    updateNotesVisibility();
                 }
 
                 var relDate = rel && rel.published_at ? rel.published_at : '';
