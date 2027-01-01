@@ -37,11 +37,16 @@ jobs:
           distribution: 'zulu'
           java-version: '21'
 
-      - name: Determine version from GitHub run number
+      - name: Determine version from index.html
         id: meta
         run: |
-          TAG="V.2.${{ github.run_number }}"
-          VCODE=$((1000 + ${{ github.run_number }}))
+          NN=$(grep -oE 'app\.js\?v=[0-9]+' index.html | head -n1 | sed -E 's/^app\.js\?v=//')
+          if [ -z "$NN" ]; then
+            echo "ERROR: Could not read app.js?v=NN from index.html"
+            exit 1
+          fi
+          TAG="V.${NN}"
+          VCODE=$((1000 + NN))
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "vcode=$VCODE" >> "$GITHUB_OUTPUT"
 
@@ -225,7 +230,7 @@ jobs:
           gh release view latest --repo "${{ github.repository }}" >/dev/null 2>&1 || gh release create latest --repo "${{ github.repository }}" --title "SHINE Test APK" --notes "آخر نسخة تجريبية من SHINE"
           gh release upload latest "$APK" --clobber --repo "${{ github.repository }}"
           if [ -n "$TAG" ]; then
-            if ! { gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "SHINE $TAG" --notes "نسخة تجريبية $TAG" --prerelease; }; then
+            if ! { gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || gh release create "$TAG" --repo "$REPO" --title "SHINE $TAG" --notes "نسخة تجريبية $TAG"; }; then
               echo "::warning::Unable to create or find numbered release $TAG; latest release was still updated."
             elif ! gh release upload "$TAG" "$APK" --clobber --repo "$REPO"; then
               echo "::warning::Unable to upload APK to numbered release $TAG; latest release was still updated."

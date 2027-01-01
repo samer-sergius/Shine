@@ -11784,6 +11784,10 @@ if (fetchGhReleaseBtn) {
     fetchGhReleaseBtn.addEventListener('click', async () => {
         if (fetchGhReleaseBtn.disabled) return;
         const repo = detectGithubRepoForAdmin();
+        const urlEl = document.getElementById('site-apk-url-input');
+        if (urlEl) {
+            urlEl.value = `https://github.com/${repo}/releases/download/latest/SHINE.apk`;
+        }
         setButtonLoading(fetchGhReleaseBtn, true, "جاري الجلب...");
         try {
             const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
@@ -11791,15 +11795,7 @@ if (fetchGhReleaseBtn) {
             });
             if (!res.ok) throw new Error("تعذر الوصول لـ GitHub Releases");
             const rel = await res.json();
-            const apkAsset = Array.isArray(rel.assets)
-                ? rel.assets.find(a => (a.name || "").toLowerCase().endsWith(".apk"))
-                : null;
-            if (!apkAsset || !apkAsset.browser_download_url) {
-                return alert("تم العثور على Release، لكن ملف الـ APK لم يُرفع داخله بعد (انتظر اكتمال الـ Action).");
-            }
-            const urlEl = document.getElementById('site-apk-url-input');
             const notesEl = document.getElementById('site-apk-notes-input');
-            if (urlEl) urlEl.value = apkAsset.browser_download_url;
             if (notesEl && rel.body) {
                 const alreadyFetchedThisTag = notesEl.dataset.fetchedTag === (rel.tag_name || "");
                 if (!alreadyFetchedThisTag || !notesEl.value.trim()) {
